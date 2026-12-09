@@ -11,11 +11,9 @@ import { NewsAnchor, type AnchorRole } from "./newsAnchors";
 import { NewsCrew } from "./newsCrew";
 import { addDetail, addFloorReflection, PlanarReflection } from "./newsMaterials";
 import {
-  createCityNightBackdrop,
   createFloorMonitorScreen,
   createProgramLogo,
   createSideScreenBackground,
-  createVideoWallBackground,
 } from "./newsGraphicsTextures";
 import {
   createDeskStoneDetail,
@@ -30,7 +28,17 @@ import { NewsScreens, type NewsWallInfo } from "./newsScreens";
 // レースの後に流すニュース番組のスタジオ。競馬場とは別のシーン（単位はメートル）で、同じレンダラーで描く。
 // セット（news-studio.glb）とキャスター（news-anchors.glb）は Blender で作り、材質・照明・カメラワーク・画面の中身はここで付ける。
 
-export type NewsModels = [studio: GLTF, anchors: GLTF, crew: GLTF | null];
+export type NewsModels = [studio: GLTF, anchors: GLTF, crew: GLTF | null, portraits: HTMLImageElement, wall: HTMLImageElement, skyline: HTMLImageElement, director: HTMLImageElement];
+
+const loadPlate = (name: string) => new THREE.ImageLoader().loadAsync(`${import.meta.env.BASE_URL}models/news/${name}.webp`);
+
+const plateTexture = (image: HTMLImageElement) => {
+  const texture = new THREE.Texture(image);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  texture.needsUpdate = true;
+  return texture;
+};
 
 /** スタジオのモデルを読み込む（レースが始まったら先に読み始めておく）。AD は読めなくてもニュースは流す */
 export const loadNewsModels = (): Promise<NewsModels> =>
@@ -41,15 +49,17 @@ export const loadNewsModels = (): Promise<NewsModels> =>
       console.warn("Failed to load news crew", error);
       return null;
     }),
+    loadPlate("presenters"), loadPlate("editorial-wall"), loadPlate("skyline"), loadPlate("floor-director"),
   ]);
 
 /** ステージ（円形の床）の上面の高さ */
 const STAGE_TOP = 0.08;
+const WALL_ASPECT = 16 / 9;
 /** キャスターの席（main は画面の左、sub は右） */
 const SEAT_X: Record<AnchorRole, number> = { main: -0.85, sub: 0.85 };
 /**
  * AD の立ち位置。左と正面のスタジオカメラ（x = -1.6, 0）の間で、キャスターの方を向く。
- * 番組の頭のクレーン（右の高い所から降りる）では画面の左に小さく映り、手前に大きく入り込まない
+ * 正面の放送カメラと、その引きの画角から外れた位置でカンペを出す。
  */
 const CREW_POSITION = new THREE.Vector3(-0.75, 0, 4.3);
 
@@ -84,9 +94,9 @@ const easeInOut = (t: number) => {
  */
 const SHOTS: Record<Exclude<NewsShot, "vtr">, [CameraPose, CameraPose, number]> = {
   // 番組の頭: クレーンで高い所から降りてくる
-  opening: [pose([5.6, 3.9, 8.4], [0, 1.3, -1.2], 44), pose([3.3, 2.2, 5.6], [0, 1.15, -0.6], 34), 3],
+  opening: [pose([0.14, 1.93, 4.72], [0, 1.36, -1.10], 40), pose([0, 1.57, 4.32], [0, 1.27, -0.92], 36), 3],
   // メインキャスターを画面の左 1/3 に置き、右の空いた所に肩のパネル（HTML）を出す
-  mainSingle: [pose([-1.08, 1.36, 3.95], [-0.6, 1.2, -0.55], 12.5), pose([-1.06, 1.35, 3.75], [-0.6, 1.2, -0.55], 12), 6],
+  mainSingle: [pose([-0.92, 1.38, 3.95], [-0.60, 1.26, -0.32], 12.8), pose([-0.92, 1.38, 3.8], [-0.60, 1.26, -0.32], 12.5), 6],
   subSingle: [pose([1.08, 1.3, 3.95], [0.6, 1.14, -0.55], 12.5), pose([1.06, 1.29, 3.75], [0.6, 1.14, -0.55], 12), 6],
   // 2 人の頭が画面の上 1/3 に来るよう、少し上から
   twoShot: [pose([0, 1.5, 4.5], [0, 1.18, -0.6], 24), pose([0, 1.48, 4.2], [0, 1.18, -0.6], 23), 5],
@@ -96,7 +106,7 @@ const SHOTS: Record<Exclude<NewsShot, "vtr">, [CameraPose, CameraPose, number]> 
   // 切り替えの手違い: メインキャスターの左後ろから、スタジオカメラとカンペを掲げる AD を撮ってしまう（慌ててズームする）
   blooper: [pose([-1.9, 1.72, -1.25], [-0.5, 1.2, 4.3], 30), pose([-1.86, 1.7, -1.2], [-0.7, 1.3, 4.3], 19), 2.3],
   // 番組の終わり: ツーショットから引いて、スタジオ全体へ
-  closing: [pose([0, 1.48, 4.2], [0, 1.18, -0.6], 23), pose([5.4, 3.7, 8.2], [0, 1.2, -1.0], 44), 5],
+  closing: [pose([0, 1.48, 4.2], [0, 1.18, -0.6], 23), pose([0, 1.71, 4.72], [0, 1.31, -0.93], 37), 5],
 };
 
 /** 画面ごとのノード名 */
@@ -106,6 +116,9 @@ export class NewsStudio {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.05, 60);
   private readonly composer: EffectComposer;
+  private readonly graphics = new THREE.Scene();
+  private readonly graphicsCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
+  private readonly resultPanel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly bloom: UnrealBloomPass;
   private readonly reflection = new PlanarReflection(STAGE_TOP);
   private readonly anchors: Record<AnchorRole, NewsAnchor>;
@@ -124,7 +137,7 @@ export class NewsStudio {
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
-    [studio, anchors, crew]: NewsModels
+    [studio, anchors, crew, portraits, wall, skyline, director]: NewsModels
   ) {
     this.scene.background = new THREE.Color("#04060b");
     // 磨いた天板・艶のある床・ガラスに映る、スタジオらしい明るい部屋の環境光
@@ -134,20 +147,28 @@ export class NewsStudio {
     this.scene.environment = this.environment;
     this.scene.environmentIntensity = 0.35;
 
-    const city = this.track(createCityNightBackdrop());
+    const city = this.track(plateTexture(skyline));
+    const atlas = this.track(plateTexture(portraits));
     const art = {
-      wall: this.track(createVideoWallBackground()).image as CanvasImageSource,
+      wall, director,
       logo: this.track(createProgramLogo()).image as CanvasImageSource,
       side: this.track(createSideScreenBackground()).image as CanvasImageSource,
       floor: this.track(createFloorMonitorScreen()).image as CanvasImageSource,
     };
     this.screens = new NewsScreens(art);
     this.disposables.push(this.screens);
+    this.graphics.background = new THREE.Color("#0d1921");
+    this.resultPanel = new THREE.Mesh(
+      this.track(new THREE.PlaneGeometry(2, 2)),
+      this.track(new THREE.MeshBasicMaterial({ map: this.screens.wall, toneMapped: false }))
+    );
+    this.graphicsCamera.position.z = 1;
+    this.graphics.add(this.resultPanel);
 
     this.buildSet(studio, city);
     this.anchors = {
-      main: new NewsAnchor(anchors, "main", (part) => this.material(part)),
-      sub: new NewsAnchor(anchors, "sub", (part) => this.material(part)),
+      main: new NewsAnchor(anchors, "main", atlas, (part) => this.material(part)),
+      sub: new NewsAnchor(anchors, "sub", atlas, (part) => this.material(part)),
     };
     this.scene.add(this.anchors.main.group, this.anchors.sub.group);
     this.crew = crew ? new NewsCrew(crew, (part) => this.material(part)) : null;
@@ -163,7 +184,7 @@ export class NewsStudio {
     this.composer = new EffectComposer(renderer, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     // 光のライン・照明のレンズ・ハローだけがにじむ程度に（明るさ 1 を超える所だけ。画面全体が霞まないよう弱めに）
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.4, 1.0);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.09, 0.3, 1.18);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
   }
@@ -182,37 +203,49 @@ export class NewsStudio {
     this.segment = segment;
     this.segmentTime = 0;
     this.remainingAtStart = remaining;
-    this.screens.setMode(segment.wall);
+    const single = segment.shot === "mainSingle" || segment.shot === "subSingle";
+    this.screens.setMode(segment.shot === "blooper" ? "cue" : single ? "backdrop" : segment.wall);
     const { main, sub } = this.anchors;
+    main.setFrontCamera(segment.shot !== "blooper");
+    sub.setFrontCamera(segment.shot !== "blooper");
     main.setSpeaking(segment.speaker === "main" && segment.shot !== "vtr");
     sub.setSpeaking(segment.speaker === "sub" && segment.shot !== "vtr");
     // ひとことの場面は 2 人で顔を見合わせる。それ以外は正面のカメラを見る（聞いている人は少し相手の方へ）
     const isTalk = segment.id === "comment";
-    main.setLook(isTalk ? 0.32 : segment.speaker === "sub" ? 0.12 : 0);
-    sub.setLook(isTalk ? -0.42 : segment.speaker === "main" ? -0.12 : 0);
+    const closing = segment.id === "closing";
+    main.setLook(isTalk ? 0.32 : !closing && segment.speaker === "sub" ? 0.12 : 0);
+    sub.setLook(isTalk ? -0.42 : !closing && segment.speaker === "main" ? -0.12 : 0);
     this.updateCamera(0);
   }
 
-  update(dt: number) {
-    const before = this.segmentTime;
-    this.segmentTime += dt;
-    // 締めの言葉を言い終えたところで 2 人そろってお辞儀
-    const bowAt = 1.9;
-    const isBowTime = this.segment?.id === "closing" && before < bowAt && this.segmentTime >= bowAt;
-    if (isBowTime) {
-      this.anchors.main.bow();
-      this.anchors.sub.bow();
+  update(shotTime: number) {
+    const dt = Math.max(0, shotTime - this.segmentTime);
+    this.segmentTime = shotTime;
+    // 締めの挨拶のあとは、カメラが引く間、正面を向いて静かに待つ。
+    if (this.segment?.id === "closing" && this.segment.speaker && shotTime >= 1.9) {
+      this.anchors[this.segment.speaker].setSpeaking(false);
     }
     this.anchors.main.update(dt);
     this.anchors.sub.update(dt);
-    if (this.crew && this.info) {
-      this.crew.setCard(this.info.cueCard(Math.max(0, this.remainingAtStart - this.segmentTime)));
-      this.crew.update(dt);
+    if (this.info) {
+      const card = this.info.cueCard(Math.max(0, this.remainingAtStart - this.segmentTime));
+      this.crew?.setCard(card);
+      this.crew?.update(dt);
+      if (this.segment?.shot === "blooper") this.screens.setCueCard(card);
     }
     this.updateCamera(this.segmentTime);
   }
 
   render() {
+    const insert = this.segment?.shot === "blooper";
+    if (this.segment?.shot === "wall" || insert) {
+      // A short motorized zoom onto the floor director's actual cue.
+      this.graphicsCamera.zoom = insert ? 1 + 0.065 * easeInOut(this.segmentTime / 1.9) : 1;
+      this.graphicsCamera.updateProjectionMatrix();
+      // Take the results graphics feed directly to air, at the actual screen resolution.
+      this.renderer.render(this.graphics, this.graphicsCamera);
+      return;
+    }
     this.scene.updateMatrixWorld();
     this.reflection.render(this.renderer, this.scene, this.camera, this.floors);
     this.composer.render();
@@ -223,6 +256,8 @@ export class NewsStudio {
     this.bloom.resolution.set(width / 2, height / 2);
     this.reflection.setSize(width * this.renderer.getPixelRatio(), height * this.renderer.getPixelRatio());
     this.camera.aspect = width / height;
+    const panelAspect = WALL_ASPECT / this.camera.aspect;
+    this.resultPanel.scale.set(Math.min(1, panelAspect), Math.min(1, 1 / panelAspect), 1);
     this.updateCamera(this.segmentTime);
   }
 
@@ -284,7 +319,7 @@ export class NewsStudio {
           material = this.cached("CityBackdrop", () => {
             const m = new THREE.MeshBasicMaterial({ map: city });
             // 窓の外の夜景は自分で光っている（照明に左右されない）
-            m.color.setScalar(1.15);
+            m.toneMapped = false;
             return m;
           });
         } else if (part.materialName === "DeskLogo" || child.name === "DeskLogo") {
@@ -320,7 +355,7 @@ export class NewsStudio {
     return this.cached(`screen:${node}`, () => {
       const m = new THREE.MeshBasicMaterial({ map: texture });
       // LED の画面はまわりより明るい（トーンマップで沈まないよう 1 より大きく）
-      m.color.setScalar(node === "VideoWallScreen" ? 1.2 : 1.1);
+      m.toneMapped = false;
       return m;
     });
   }

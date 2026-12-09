@@ -177,7 +177,7 @@ export const buildRaceNews = (input: RaceNewsInput): NewsSegment[] => {
       script: { key: `race.news.comment.${tone}`, params: { winner } },
       wall: "photo",
     },
-    // 締めの言葉 → 2 人でお辞儀 → 引きの画にエンドカード → 溶暗（いきなり競馬場に戻らないように）
+    // 締めの言葉のあと、正面のツーショットから引いてエンドカードを出し、溶暗する。
     {
       id: "closing",
       seconds: 5,

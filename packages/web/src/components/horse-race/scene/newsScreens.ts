@@ -38,6 +38,7 @@ export interface NewsWallInfo {
 /** 背景の絵柄（agy が描いたテクスチャの画像） */
 export interface NewsScreenArt {
   wall: CanvasImageSource;
+  director: CanvasImageSource;
   logo: CanvasImageSource;
   side: CanvasImageSource;
   floor: CanvasImageSource;
@@ -92,7 +93,8 @@ export class NewsScreens {
   readonly logo: THREE.CanvasTexture;
   private readonly wallCtx: CanvasRenderingContext2D;
   private info: NewsWallInfo | null = null;
-  private mode: NewsWall = "logo";
+  private lastCue = "";
+  private mode: NewsWall | "backdrop" | "cue" = "logo";
 
   constructor(private readonly art: NewsScreenArt) {
     const wall = createCanvas(WALL_WIDTH, WALL_HEIGHT);
@@ -119,10 +121,30 @@ export class NewsScreens {
     this.draw();
   }
 
-  setMode(mode: NewsWall) {
+  setMode(mode: NewsWall | "backdrop" | "cue") {
     if (mode === this.mode) return;
     this.mode = mode;
+    this.lastCue = "";
     this.draw();
+  }
+
+  setCueCard(card: CueCardText) {
+    if (this.mode !== "cue") return;
+    const key = card.lines.join("\n") + "|" + card.accent.join(",");
+    if (key === this.lastCue) return;
+    this.lastCue = key;
+    const ctx = this.wallCtx;
+    ctx.drawImage(this.art.director, 0, 0, WALL_WIDTH, WALL_HEIGHT);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const midY = WALL_HEIGHT * 0.65;
+    const lineHeight = card.lines.length > 1 ? 95 : 125;
+    card.lines.forEach((line, index) => {
+      ctx.fillStyle = card.accent.includes(index) ? "#ad3027" : "#232321";
+      fitText(ctx, line, lineHeight * 0.82, WALL_WIDTH * 0.305);
+      ctx.fillText(line, WALL_WIDTH * 0.5, midY + (index - (card.lines.length - 1) / 2) * lineHeight);
+    });
+    this.wall.needsUpdate = true;
   }
 
   dispose() {
@@ -138,15 +160,23 @@ export class NewsScreens {
     const info = this.info;
     if (this.mode === "photo" && info?.photo) this.drawPhoto(ctx, info, info.photo);
     else if (this.mode === "result" && info) this.drawResult(ctx, info);
-    else this.drawLogo(ctx);
+    else if (this.mode !== "backdrop") this.drawLogo(ctx);
     this.wall.needsUpdate = true;
   }
 
   private drawLogo(ctx: CanvasRenderingContext2D) {
-    // 番組ロゴを画面の中央に大きく
-    const width = 1100;
-    const height = (width * 320) / 1200;
-    ctx.drawImage(this.art.logo, (WALL_WIDTH - width) / 2, (WALL_HEIGHT - height) / 2, width, height);
+    ctx.textAlign = "left";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#e6bd79";
+    ctx.fillRect(126, 403, 92, 5);
+    ctx.font = `600 33px ${FONT}`;
+    ctx.fillText(this.info?.corner ?? "RACING", 127, 477);
+    ctx.fillStyle = "#faf7ef";
+    ctx.font = 'italic 151px Georgia, "Times New Roman", serif';
+    ctx.fillText("NEWS", 115, 646);
+    const width = ctx.measureText("NEWS").width;
+    ctx.fillStyle = "#e6bd79";
+    ctx.fillText("R", 135 + width, 646);
   }
 
   /**
@@ -176,69 +206,64 @@ export class NewsScreens {
 
   /** レース結果の表（着順・馬番・馬名・着差）と勝ち時計 */
   private drawResult(ctx: CanvasRenderingContext2D, info: NewsWallInfo) {
-    ctx.fillStyle = "rgba(3, 9, 26, 0.72)";
+    const left = 100;
+    const split = 771;
+    ctx.fillStyle = "#0d1c25";
     ctx.fillRect(0, 0, WALL_WIDTH, WALL_HEIGHT);
-
-    ctx.textBaseline = "middle";
+    if (info.photo) {
+      drawCover(ctx, info.photo, 0, 0, split, WALL_HEIGHT);
+      const shade = ctx.createLinearGradient(0, 260, 0, 1000);
+      shade.addColorStop(0, "rgba(6, 17, 22, .05)");
+      shade.addColorStop(0.58, "rgba(6, 17, 22, .7)");
+      shade.addColorStop(1, "#091922");
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, split, WALL_HEIGHT);
+    }
+    ctx.fillStyle = "#e3b873";
+    ctx.fillRect(split, 0, 6, WALL_HEIGHT);
     ctx.textAlign = "left";
-    ctx.fillStyle = "#1565c0";
-    ctx.fillRect(120, 96, 10, 96);
-    ctx.fillStyle = "#ffffff";
-    fitText(ctx, info.resultTitle, 76, 700);
-    ctx.fillText(info.resultTitle, 160, 146);
-    ctx.fillStyle = "#9fc4ff";
-    fitText(ctx, info.race, 46, WALL_WIDTH - 1000, "600");
-    ctx.textAlign = "right";
-    ctx.fillText(info.race, WALL_WIDTH - 120, 146);
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "#ead2a6";
+    fitText(ctx, info.course, 40, split - left * 2, "600");
+    ctx.fillText(info.course, left, 604);
+    ctx.fillStyle = "#faf8f4";
+    fitText(ctx, info.race, 72, split - left * 1.45);
+    ctx.fillText(info.race, left, 707);
+    fitText(ctx, info.time, 47, split - left * 1.45, "500");
+    ctx.fillText(info.time, left, 796);
 
+    const x = split + 75;
+    ctx.fillStyle = "#e3b873";
+    ctx.fillRect(x, 155, 82, 5);
+    ctx.fillStyle = "#fbf9f0";
+    fitText(ctx, info.resultTitle, 62, 850);
+    ctx.fillText(info.resultTitle, x, 242);
     const rows = info.rows.slice(0, 5);
-    const top = 250;
-    const rowHeight = 132;
-    rows.forEach((row, k) => {
-      const y = top + k * rowHeight;
-      // 1 着の行は明るく
-      ctx.fillStyle = k === 0 ? "rgba(255, 214, 102, 0.2)" : "rgba(255, 255, 255, 0.07)";
-      ctx.fillRect(120, y, WALL_WIDTH - 240, rowHeight - 18);
-      const mid = y + (rowHeight - 18) / 2;
-
+    rows.forEach((row, index) => {
+      const y = 292 + index * 115;
+      const w = WALL_WIDTH - x - 90;
+      ctx.fillStyle = index === 0 ? "#274755" : (index % 2 ? "#152b36" : "#1b323e");
+      ctx.fillRect(x, y, w, 104);
+      ctx.fillStyle = index === 0 ? "#f4cd8d" : "#d8e0e1";
       ctx.textAlign = "left";
-      ctx.fillStyle = k === 0 ? "#ffd666" : "#ffffff";
-      fitText(ctx, row.rank, 60, 200);
-      ctx.fillText(row.rank, 160, mid);
-
-      // 馬番の札（枠の色）
+      ctx.textBaseline = "middle";
+      fitText(ctx, row.rank, 40, 98, "600");
+      ctx.fillText(row.rank, x + 24, y + 52);
       ctx.fillStyle = row.color;
-      ctx.fillRect(390, mid - 44, 88, 88);
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.85)";
-      ctx.lineWidth = 4;
-      ctx.strokeRect(390, mid - 44, 88, 88);
-      // 札の色が明るいと白い数字が読めないので、明るい札は黒い数字にする。
-      // 明るさは目に感じる明るさ（輝度）で比べる（HSL の明度だと黄色が暗い色と同じに扱われる）
+      ctx.fillRect(x + 135, y + 22, 60, 60);
       const badge = new THREE.Color(row.color);
-      const isLightBadge = 0.2126 * badge.r + 0.7152 * badge.g + 0.0722 * badge.b > 0.35;
-      ctx.fillStyle = isLightBadge ? "#111111" : "#ffffff";
+      ctx.fillStyle = 0.2126 * badge.r + 0.7152 * badge.g + 0.0722 * badge.b > 0.35 ? "#132029" : "#fff";
       ctx.textAlign = "center";
-      ctx.font = `bold 56px ${FONT}`;
-      ctx.fillText(String(row.number), 434, mid + 2);
-
+      ctx.font = `bold 40px ${FONT}`;
+      ctx.fillText(String(row.number), x + 165, y + 52);
       ctx.textAlign = "left";
-      ctx.fillStyle = "#ffffff";
-      fitText(ctx, row.name, 66, 1000);
-      ctx.fillText(row.name, 530, mid);
-
-      if (row.margin) {
-        ctx.textAlign = "right";
-        ctx.fillStyle = "#9fc4ff";
-        fitText(ctx, row.margin, 52, 260, "600");
-        ctx.fillText(row.margin, WALL_WIDTH - 160, mid);
-      }
+      ctx.fillStyle = "#fffdf8";
+      fitText(ctx, row.name, 47, w - 390);
+      ctx.fillText(row.name, x + 225, y + 52);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#d4dbda";
+      fitText(ctx, row.margin, 32, 150, "500");
+      ctx.fillText(row.margin, x + w - 24, y + 52);
     });
-
-    ctx.textAlign = "left";
-    ctx.fillStyle = "#ffffff";
-    // 時計とコースの間は全角の空き
-    const footer = `${info.time}\u3000${info.course}`;
-    fitText(ctx, footer, 50, WALL_WIDTH - 240, "600");
-    ctx.fillText(footer, 120, WALL_HEIGHT - 90);
   }
 }

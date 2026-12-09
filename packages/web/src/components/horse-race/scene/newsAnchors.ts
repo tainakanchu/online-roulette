@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { createPresenter } from "./newsPresenter";
 import { takeNode, type ModelPart } from "./models";
 
 // ニュースのキャスター。Blender で作った glb（news-anchors.glb）の部品を組み立て、
@@ -10,9 +11,6 @@ import { takeNode, type ModelPart } from "./models";
 //   <接頭辞>Lids: 閉じたまぶた。表示している間がまばたき
 
 export type AnchorRole = "main" | "sub";
-
-/** 座面の高さ（ステージの上面 0.08 + 座面 0.48） */
-const SEAT_HEIGHT = 0.56;
 
 const PREFIX: Record<AnchorRole, string> = { main: "AnchorM_", sub: "AnchorF_" };
 
@@ -39,13 +37,10 @@ export class NewsAnchor {
   readonly group = new THREE.Group();
   /** 首の回転の中心。頭・口・まぶたはこの下にぶら下げる */
   private readonly head = new THREE.Group();
+  private readonly portrait: ReturnType<typeof createPresenter>;
   private readonly mouth = new THREE.Group();
   private readonly lids = new THREE.Group();
   private readonly body = new THREE.Group();
-  /** お辞儀で上体を前へ傾ける支点（座面の高さ） */
-  private readonly lean = new THREE.Group();
-  /** お辞儀を始めた時刻（しないときは -Infinity） */
-  private bowStart = -Infinity;
   private readonly random: () => number;
   private speaking = false;
   /** 口の開き 0..1 */
@@ -66,6 +61,7 @@ export class NewsAnchor {
   constructor(
     gltf: GLTF,
     readonly role: AnchorRole,
+    atlas: THREE.Texture,
     material: (part: ModelPart) => THREE.Material
   ) {
     const prefix = PREFIX[role];
@@ -87,11 +83,7 @@ export class NewsAnchor {
 
     const bodyOrigin = addPart("Body", this.body) ?? new THREE.Vector3();
     this.group.position.copy(bodyOrigin);
-    // 体は座面の高さを支点にして傾ける（床を支点にすると脚まで傾く）
-    this.lean.position.y = SEAT_HEIGHT;
-    this.body.position.y = -SEAT_HEIGHT;
-    this.lean.add(this.body);
-    this.group.add(this.lean);
+    this.group.add(this.body);
     // 首の回転の中心は Head の原点（無ければ extras の head_joint）
     const headOrigin =
       addPart("Head", this.head) ??
@@ -112,6 +104,14 @@ export class NewsAnchor {
     this.mouth.scale.y = 0.001;
     this.mouth.visible = false;
     this.lids.visible = false;
+    this.portrait = createPresenter(atlas, role);
+    this.group.add(this.portrait.object);
+    this.setFrontCamera(true);
+  }
+
+  setFrontCamera(front: boolean) {
+    this.portrait.object.visible = front;
+    this.body.visible = !front;
   }
 
   /** 話し始める / 話し終える。話し始めにうなずく */
@@ -121,11 +121,6 @@ export class NewsAnchor {
       this.pauseUntil = this.time + 0.12;
     }
     this.speaking = speaking;
-  }
-
-  /** 番組の終わりのお辞儀（頭を下げ、上体を少し前へ倒し、ひと呼吸おいて戻す） */
-  bow() {
-    this.bowStart = this.time;
   }
 
   /** 顔を向ける方向（ラジアン）。0 で正面のカメラ */
@@ -139,8 +134,15 @@ export class NewsAnchor {
     this.updateBlink();
 
     // うなずきは減衰するバネ。話している間は文の区切りで小さくうなずく
-    this.nodVelocity += (-this.nod * 60 - this.nodVelocity * 9) * dt;
-    this.nod += this.nodVelocity * dt;
+    // Analytic damped spring. A delayed rendering frame cannot inject energy into the motion.
+    const damping = 4.5;
+    const frequency = Math.sqrt(60 - damping * damping);
+    const decay = Math.exp(-damping * dt);
+    const sine = Math.sin(frequency * dt), cosine = Math.cos(frequency * dt);
+    const displacement = this.nod;
+    const velocity = this.nodVelocity;
+    this.nod = decay * (displacement * cosine + (velocity + damping * displacement) / frequency * sine);
+    this.nodVelocity = decay * (velocity * cosine - (60 * displacement + damping * velocity) / frequency * sine);
     this.yaw += (this.targetYaw - this.yaw) * (1 - Math.exp(-dt * 3.5));
     const t = this.time;
     const idle = this.role === "main" ? 0 : 1.7;
@@ -152,14 +154,12 @@ export class NewsAnchor {
       Math.sin(t * 0.53 + idle) * 0.012,
       "YXZ"
     );
-    // お辞儀: 0.5 秒で下げ、0.5 秒止めて、0.7 秒で戻す
-    const b = t - this.bowStart;
-    const bow = b < 0 ? 0 : b < 0.5 ? Math.sin((b / 0.5) * Math.PI * 0.5) : b < 1 ? 1 : b < 1.7 ? 0.5 + 0.5 * Math.cos(((b - 1) / 0.7) * Math.PI) : 0;
-    this.head.rotation.x += bow * 0.38;
-    // 上体の傾きは、デスクに置いた手が天板に沈まないよう小さく
-    this.lean.rotation.x = bow * 0.05;
     // 呼吸で胸がわずかに上下する
     this.body.scale.y = 1 + Math.sin(t * 1.6 + idle) * 0.0025;
+    this.portrait.object.scale.y = this.body.scale.y;
+    const blink = Math.sin(Math.PI * THREE.MathUtils.clamp((this.blinkUntil - t) / 0.13, 0, 1));
+    this.portrait.expression.set(this.open, blink, this.head.rotation.x, this.head.rotation.y * 0.55);
+    this.portrait.object.rotation.z = this.head.rotation.z * 0.28;
   }
 
   /**
@@ -170,7 +170,7 @@ export class NewsAnchor {
     if (this.speaking && this.time >= this.pauseUntil) {
       this.syllablePhase += dt * this.syllableRate;
       if (this.syllablePhase >= 1) {
-        this.syllablePhase -= 1;
+        this.syllablePhase %= 1;
         this.syllableAmp = 0.35 + this.random() * 0.65;
         // 息継ぎ（読点・句点）
         if (this.random() < 0.1) {
@@ -196,6 +196,7 @@ export class NewsAnchor {
   }
 
   dispose() {
+    this.portrait.material.dispose();
     this.group.traverse((object) => {
       if (object instanceof THREE.Mesh) object.geometry.dispose();
     });

@@ -1312,7 +1312,7 @@ export class RaceScene {
     const studio = this.studio;
     const inStudio = studio && this.news && this.news.index >= 0 && !this.replay;
     if (inStudio) {
-      studio.update(dt);
+      studio.update(this.news?.time ?? 0);
       studio.render();
       // 録画はニュースの最後まで続ける（スタジオも同じキャンバスに描いている）
       this.frameListener?.(this.renderer.domElement);
