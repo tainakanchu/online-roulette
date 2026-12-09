@@ -27,8 +27,10 @@ function trackQuads(sections: readonly CourseSection[]) {
       const next = edges(i);
       const corners: Quad["corners"] = [last[0], next[0], next[1], last[1]];
       const xs = corners.map(p => p.x), zs = corners.map(p => p.z);
-      strip.push({ section: index, corners, minX: Math.min(...xs), maxX: Math.max(...xs),
-        minZ: Math.min(...zs), maxZ: Math.max(...zs) });
+      // Use the clipping tolerance for both spatial indexing and bounds checks.
+      // A tangent chute and the oval can round the same edge to adjacent floats.
+      strip.push({ section: index, corners, minX: Math.min(...xs) - EPS, maxX: Math.max(...xs) + EPS,
+        minZ: Math.min(...zs) - EPS, maxZ: Math.max(...zs) + EPS });
       last = next;
     }
     quads.push(strip);
@@ -44,9 +46,10 @@ function coveredInterval(a: Point, b: Point, awayX: number, awayZ: number, secti
   for (let i = 0; i < 4; i++) {
     const p = quad.corners[i], q = quad.corners[(i + 1) % 4];
     const dx = q.x - p.x, dz = q.z - p.z;
+    const tolerance = EPS * Math.hypot(dx, dz); // cross product is distance times edge length
     const distance = (r: Point) => {
       const value = dx * (r.z - p.z) - dz * (r.x - p.x);
-      return Math.abs(value) < EPS ? 0 : value;
+      return Math.abs(value) <= tolerance ? 0 : value;
     };
     const start = distance(a), end = distance(b);
     if (start < 0 && end < 0) return;
@@ -108,7 +111,7 @@ export function createCourseRails(sections: readonly CourseSection[] = COURSE_SE
       const addJoiningCap = (one: Point, two: Point, next: Point) => {
         const mid = lerp(one, two, 0.5);
         const isJunction = [...nearby].some(cell =>
-          mid.x >= cell.minX - EPS && mid.x <= cell.maxX + EPS && mid.z >= cell.minZ - EPS && mid.z <= cell.maxZ + EPS &&
+          mid.x >= cell.minX && mid.x <= cell.maxX && mid.z >= cell.minZ && mid.z <= cell.maxZ &&
           coveredInterval(mid, mid, 0, 0, section, cell));
         if (!isJunction) return;
         const awayX = one.x - next.x, awayZ = one.z - next.z;

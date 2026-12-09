@@ -14,8 +14,8 @@ const straight = (from: number, to: number, z: number, halfWidth: number): Cours
 });
 
 describe("中山の走路とラチ", () => {
-  it("重なる直線の外縁は1本につながり、馬場の内側には置かない", () => {
-    const edges = createCourseRails([straight(0, 20, 0, 5), straight(11.4, 30, 0, 5)]);
+  it.each([0, 2 ** -44, -(2 ** -44)])("重なる直線の座標差 %f m で外縁が二重にならない", difference => {
+    const edges = createCourseRails([straight(0, 20, 0, 5), straight(11.4, 30, difference, 5)]);
     const length = edges.reduce((total, {a, b}) => total + Math.hypot(b.x - a.x, b.z - a.z), 0);
     expect(length).toBeCloseTo(60, 8);
     for (const {a, b} of edges) {
@@ -24,10 +24,25 @@ describe("中山の走路とラチ", () => {
     }
   });
 
+  it("空間索引の境界の両側に丸められた共通の縁に、馬路を隔てる柵を置かない", () => {
+    const edge = 32, width = 5, offsetWidth = width + 0.15;
+    const gap = 2 ** -44;
+    const edges = createCourseRails([
+      straight(0, 30, edge - offsetWidth - gap, width),
+      straight(0, 30, edge + offsetWidth + gap, width),
+    ]);
+    expect(edges).toHaveLength(20);
+    for (const {a, b} of edges) {
+      expect(Math.abs(a.z - edge)).toBeCloseTo(2 * offsetWidth, 8);
+      expect(Math.abs(b.z - edge)).toBeCloseTo(2 * offsetWidth, 8);
+    }
+  });
+
   it("すべてのラチが端でつながり、引込線の発走側だけが開く", () => {
     const degree = new Map<typeof rails[number]["a"], number>();
     for (const {a, b} of rails) for (const point of [a, b]) degree.set(point, 1 + (degree.get(point) ?? 0));
     const ends = [...degree].filter(([, count]) => count === 1).map(([point]) => point);
+    expect([...degree.values()].every(count => count <= 2)).toBe(true);
     expect(ends).toHaveLength(6);
     for (const chute of [MILE_CHUTE, TURF_2200_CHUTE, DIRT_CHUTE]) {
       const gate = chute.pointAt(chute.mergeS - chute.length);
