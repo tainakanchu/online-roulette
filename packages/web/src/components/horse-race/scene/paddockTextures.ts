@@ -20,9 +20,9 @@ import { drawAvatarBadge } from "./githubAvatar";
  *      - G: 蹄の跡や擦れ（周回路の歩行ラインに沿う低周波の擦れ・明度変化。平均 0.5）
  *      - B: 粗さの揺らぎ（ゴム舗装のつや消し質感。平均 0.7）
  *      - A: 高さ（チップ粒の細かな凹凸。平均 0.5）
- * 2. createPaddockLawnTexture(): 内側芝生（2048x716、アスペクト比 40:14、CanvasTexture、sRGB）。
+ * 2. createPaddockLawnTexture(): 芝面に重ねる白文字（1536x400、CanvasTexture、sRGB）。
  *    - UV: u が長軸方向（X）0..1、v が短軸方向 0..1（v = 1 が奥）。
- *    - 内容: 6〜8 本の芝刈り縞、中央の馬蹄＆ルーレットエンブレム、左右の「LUCKY ROULETTE」ロゴ、微細な芝粒子。
+ *    - 内容: 芝目ののぞく「NAKAYAMA」の文字。
  * 3. createPaddockBoardBackground(): 電光掲示板背景（1920x1080、16:9、CanvasTexture、sRGB）。
  *    - UV: 0..1（正面から見て左上 0,0、右下 1,1）。
  *    - 内容: 微細な黒 LED ドットマトリクス、上 12% の濃緑見出し帯「パドック PADDOCK」、
@@ -292,233 +292,19 @@ export const createPaddockTrackDetail = (): THREE.Data3DTexture => {
 // 2. 内側芝生グラフィックテクスチャ (createPaddockLawnTexture)
 // =============================================================================
 
-/**
- * 馬蹄とルーレットを組み合わせた円形エンブレムを Canvas に描画する。
- *
- * @param ctx 描画先 2D コンテキスト
- * @param cx 中心の X 座標
- * @param cy 中心の Y 座標
- * @param radius エンブレムの外半径
- */
-const drawPaddockEmblem = (
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  radius: number
-): void => {
-  ctx.save();
-  ctx.translate(cx, cy);
-
-  // 外枠リング（二重の刈り込みライン）
-  ctx.strokeStyle = "rgba(144, 238, 126, 0.82)";
-  ctx.lineWidth = radius * 0.04;
-  ctx.beginPath();
-  ctx.arc(0, 0, radius, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = "rgba(180, 248, 160, 0.65)";
-  ctx.lineWidth = radius * 0.02;
-  ctx.beginPath();
-  ctx.arc(0, 0, radius * 0.94, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // ルーレットのポケット分割（外周リング内の 24 分割セパレータ）
-  const pocketCount = 24;
-  const rOuter = radius * 0.92;
-  const rInner = radius * 0.74;
-  ctx.lineWidth = radius * 0.015;
-  ctx.strokeStyle = "rgba(160, 240, 140, 0.75)";
-
-  for (let i = 0; i < pocketCount; i += 1) {
-    const angle = (i * Math.PI * 2) / pocketCount;
-    const cosA = Math.cos(angle);
-    const sinA = Math.sin(angle);
-
-    ctx.beginPath();
-    ctx.moveTo(cosA * rInner, sinA * rInner);
-    ctx.lineTo(cosA * rOuter, sinA * rOuter);
-    ctx.stroke();
-
-    // 交互のトーンでセクタを淡く色分け
-    const isAlt = i % 2 === 0;
-    if (isAlt) {
-      ctx.fillStyle = "rgba(170, 245, 150, 0.18)";
-      ctx.beginPath();
-      ctx.arc(0, 0, rOuter, angle, angle + (Math.PI * 2) / pocketCount);
-      ctx.arc(0, 0, rInner, angle + (Math.PI * 2) / pocketCount, angle, true);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-
-  // 中央寄りの境界サークル
-  ctx.beginPath();
-  ctx.arc(0, 0, rInner, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // 馬蹄（Horseshoe）の描画: 上部が開いた U 字形の肉厚な蹄鉄
-  const rShoe = radius * 0.54;
-  ctx.lineWidth = radius * 0.12;
-  ctx.strokeStyle = "rgba(215, 255, 205, 0.88)";
-  ctx.lineCap = "round";
-
-  // 下部中心を円弧、上部左右へ立ち上がり
-  ctx.beginPath();
-  ctx.arc(0, -radius * 0.02, rShoe, Math.PI * 0.22, Math.PI * 0.78, false);
-  ctx.stroke();
-
-  // 蹄鉄の左右の枝（上に向かって垂直に伸びる）
-  const branchX = rShoe * Math.cos(Math.PI * 0.22);
-  const bottomY = -radius * 0.02 + rShoe * Math.sin(Math.PI * 0.22);
-  const topY = -radius * 0.38;
-
-  ctx.beginPath();
-  ctx.moveTo(branchX, bottomY);
-  ctx.lineTo(branchX, topY);
-  ctx.moveTo(-branchX, bottomY);
-  ctx.lineTo(-branchX, topY);
-  ctx.stroke();
-
-  // 蹄鉄の鋲穴（Nail holes）: 左右 3 箇所ずつ
-  ctx.fillStyle = "rgba(40, 85, 30, 0.85)";
-  const holeRadius = radius * 0.022;
-  const holeYs = [-radius * 0.26, -radius * 0.10, radius * 0.08];
-  for (const hy of holeYs) {
-    ctx.beginPath();
-    ctx.arc(branchX, hy, holeRadius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.arc(-branchX, hy, holeRadius, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // ルーレットのセンターターレット（中心軸と放射状ハンドル）
-  ctx.fillStyle = "rgba(230, 255, 220, 0.92)";
-  ctx.beginPath();
-  ctx.arc(0, -radius * 0.02, radius * 0.11, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = "rgba(45, 95, 35, 0.80)";
-  ctx.lineWidth = radius * 0.02;
-  ctx.beginPath();
-  ctx.arc(0, -radius * 0.02, radius * 0.11, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // 4 本の放射状ハンドル
-  ctx.strokeStyle = "rgba(220, 255, 210, 0.90)";
-  ctx.lineWidth = radius * 0.035;
-  ctx.lineCap = "round";
-  for (let k = 0; k < 4; k += 1) {
-    const handleAngle = (k * Math.PI) / 2 + Math.PI / 4;
-    ctx.beginPath();
-    ctx.moveTo(0, -radius * 0.02);
-    ctx.lineTo(
-      Math.cos(handleAngle) * radius * 0.24,
-      -radius * 0.02 + Math.sin(handleAngle) * radius * 0.24
-    );
-    ctx.stroke();
-  }
-
-  // 中央の小さな宝石/ボール
-  ctx.fillStyle = "rgba(255, 255, 255, 0.95)";
-  ctx.beginPath();
-  ctx.arc(0, -radius * 0.02, radius * 0.045, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.restore();
-};
-
-/**
- * 2. 内側の芝生の中央に貼るグラフィックテクスチャを生成する。
- *
- * 【仕様】
- * - 解像度: 2048 x 716（縦横比 40:14 ≒ 2.857）。
- * - UV: u は長軸方向（X）0..1、v は短軸方向 0..1（v = 1 が奥）。
- * - 色空間: sRGB (THREE.SRGBColorSpace)。
- * - 描画内容: 手入れされた美しい緑の芝生ベース、平行な芝刈り縞（7 本）、
- *   微細な芝目ノイズ、中央の馬蹄＆ルーレットエンブレム、左右の「LUCKY」「ROULETTE」刈り分け文字。
- */
+/** The white turf lettering at Nakayama sits directly on the mown grass. */
 export const createPaddockLawnTexture = (): THREE.CanvasTexture => {
-  const WIDTH = 2048;
-  const HEIGHT = 716;
-  const { canvas, ctx } = makeCanvas(WIDTH, HEIGHT);
-  const rng = createSeededRandom(8912345);
-
-  // 1. ベースの芝生グラデーション（手入れされた鮮やかな緑）
-  const baseGrad = ctx.createLinearGradient(0, 0, 0, HEIGHT);
-  baseGrad.addColorStop(0, "#3c762b");
-  baseGrad.addColorStop(0.5, "#438230");
-  baseGrad.addColorStop(1, "#366d27");
-  ctx.fillStyle = baseGrad;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-
-  // 2. 芝刈りの縞（長軸に平行な 7 本の明暗ストライプ）
-  const stripeCount = 7;
-  const stripeH = HEIGHT / stripeCount;
-  for (let i = 0; i < stripeCount; i += 1) {
-    const isAlternate = i % 2 === 1;
-    if (isAlternate) {
-      ctx.fillStyle = "rgba(78, 150, 52, 0.28)";
-      ctx.fillRect(0, i * stripeH, WIDTH, stripeH);
-    } else {
-      ctx.fillStyle = "rgba(32, 70, 22, 0.18)";
-      ctx.fillRect(0, i * stripeH, WIDTH, stripeH);
-    }
-  }
-
-  // 3. 微細な芝生の粒（決定的なスプリンクルで質感向上）
-  // Why not: fillStyle を都度切り替えながら矩形を何万回も描画すると Canvas 2D の描画オーバーヘッドで
-  // 500ms 以上要してしまうため、明色・暗色それぞれをまとめてバッチ描画し、生成時間を数ミリ秒に抑える。
-  ctx.fillStyle = "rgba(180, 240, 140, 0.12)";
-  for (let i = 0; i < 2500; i += 1) {
-    const px = rng() * WIDTH;
-    const py = rng() * HEIGHT;
-    ctx.fillRect(px, py, 1.5, 2.5 + rng() * 2.0);
-  }
-
-  ctx.fillStyle = "rgba(18, 48, 14, 0.15)";
-  for (let i = 0; i < 2500; i += 1) {
-    const px = rng() * WIDTH;
-    const py = rng() * HEIGHT;
-    ctx.fillRect(px, py, 1.5, 2.5 + rng() * 2.0);
-  }
-
-  // 4. 中央の馬蹄＆ルーレットエンブレム
-  const emblemCenterX = WIDTH / 2;
-  const emblemCenterY = HEIGHT / 2;
-  const emblemRadius = HEIGHT * 0.38; // 約 272px
-  drawPaddockEmblem(ctx, emblemCenterX, emblemCenterY, emblemRadius);
-
-  // 5. 左右の芝刈りロゴ文字「LUCKY」「ROULETTE」
-  // 芝を刈り分けたような明るいトーン（白に近い薄緑）
+  const { canvas, ctx } = makeCanvas(1536, 400);
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.font = `900 112px ${SYSTEM_FONT_FAMILY}`;
-
-  // 刈り込みシャドウ（芝の窪み感を出す暗い縁取り）
-  ctx.lineWidth = 14;
-  ctx.strokeStyle = "rgba(26, 60, 20, 0.70)";
-  ctx.lineJoin = "round";
-
-  const leftTextX = WIDTH * 0.22;
-  const rightTextX = WIDTH * 0.78;
-  const textY = HEIGHT * 0.50;
-
-  // 左文字: "LUCKY"
-  ctx.strokeText("LUCKY", leftTextX, textY);
-  ctx.fillStyle = "rgba(215, 255, 195, 0.90)";
-  ctx.fillText("LUCKY", leftTextX, textY);
-
-  // 右文字: "ROULETTE"
-  ctx.strokeText("ROULETTE", rightTextX, textY);
-  ctx.fillStyle = "rgba(215, 255, 195, 0.90)";
-  ctx.fillText("ROULETTE", rightTextX, textY);
-
-  // 文字の下に小さな補助装飾ライン
-  ctx.fillStyle = "rgba(180, 240, 160, 0.65)";
-  ctx.fillRect(leftTextX - 160, textY + 70, 320, 5);
-  ctx.fillRect(rightTextX - 210, textY + 70, 420, 5);
-
+  ctx.font = 'italic 800 192px "Arial", sans-serif';
+  ctx.fillStyle = "#e3e5cf";
+  ctx.fillText("NAKAYAMA", 768, 207, 1460);
+  // Occasional blades show through the turf paint along the face of each letter.
+  const random = createSeededRandom(5411);
+  ctx.globalCompositeOperation = "destination-out";
+  ctx.fillStyle = "rgba(0,0,0,0.28)";
+  for (let i = 0; i < 14000; i++) ctx.fillRect(random() * 1536, 110 + random() * 200, 1, 2.4);
   return toPaddockCanvasTexture(canvas);
 };
 
@@ -751,7 +537,7 @@ export const createPaddockSignTexture = (
  *   - 枠色の地（指定された color）
  *   - 外周の縫い目ステッチライン
  *   - 布らしいごく微細な綾織り（ツイル）テクスチャ
- *   - 中央上の白い四角プレート＋太字黒文字の馬番
+ *   - 布に直接印刷した大きな馬番
  *   - 下部の白太字の馬名（カタカナ最大 9 文字。長い場合は長体をかけて収める）
  */
 export const createZekkenTexture = (
@@ -813,39 +599,16 @@ export const createZekkenTexture = (
   ctx.lineWidth = 1;
   ctx.strokeRect(9, 9, WIDTH - 18, HEIGHT - 18);
 
-  // 4. 馬番プレート（中央上の白い四角プレート）
-  const plateW = 120;
-  const plateH = 92;
-  const plateX = (WIDTH - plateW) / 2;
-  const plateY = 16;
-  const plateRadius = 8;
-
-  // 白四角プレートの角丸矩形
-  ctx.save();
-  ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
-  ctx.beginPath();
-  ctx.roundRect(plateX, plateY, plateW, plateH, plateRadius);
-  ctx.fill();
-
-  // プレートの外周細枠
-  ctx.strokeStyle = "rgba(0, 0, 0, 0.18)";
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  // 大きな馬番数字
-  ctx.fillStyle = "#111111";
+  // 同じ枠色の布に直接馬番を刷る。白・黄系の布には黒インクを使う。
+  const ink = new THREE.Color(color).getHSL({ h: 0, s: 0, l: 0 });
+  const base = new THREE.Color(color);
+  ctx.fillStyle = ink.l > 0.78 || base.g * 0.715 + base.r * 0.213 + base.b * 0.072 > 0.48 ? "#18191c" : "#f6f3ed";
+  const numberInk = ctx.fillStyle;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const numStr = String(number);
-  const isSingleDigit = number < 10;
-  ctx.font = isSingleDigit
-    ? `bold 76px ${SYSTEM_FONT_FAMILY}`
-    : `bold 64px ${SYSTEM_FONT_FAMILY}`;
-  ctx.fillText(numStr, WIDTH / 2, plateY + plateH / 2 + 2);
-  ctx.restore();
-
-  // GitHub 連携した馬は、馬番プレートの左にアバターを縫い付ける
-  if (avatar) drawAvatarBadge(ctx, avatar, plateX / 2 + 4, plateY + plateH / 2, 29);
+  ctx.font = `bold 105px ${SYSTEM_FONT_FAMILY}`;
+  ctx.fillText(String(number), WIDTH / 2, 75, WIDTH * 0.74);
+  if (avatar) drawAvatarBadge(ctx, avatar, 35, 66, 24);
 
   // 5. 下部の馬名（カタカナ 9 文字まで）
   // 枠色によらず明瞭に読めるよう、黒のドロップシャドウ/アウトライン付きの白文字で印字
@@ -866,14 +629,7 @@ export const createZekkenTexture = (
     ctx.translate(-WIDTH / 2, -nameY);
   }
 
-  // 視認性を担保する黒の太い輪郭
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = "rgba(10, 10, 10, 0.85)";
-  ctx.lineJoin = "round";
-  ctx.strokeText(name, WIDTH / 2, nameY);
-
-  // 本文の白文字
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = numberInk;
   ctx.fillText(name, WIDTH / 2, nameY);
 
   ctx.restore();

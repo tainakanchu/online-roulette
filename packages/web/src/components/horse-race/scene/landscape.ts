@@ -52,24 +52,27 @@ export const createHillMaterial = (detail: THREE.Data3DTexture) => {
 const GROUND_COLOR = /* glsl */ `
   {
     vec3 p = vLandWorld;
+    if (all(lessThan(abs(p.xz - uPaddockFloor.xy), uPaddockFloor.zw))) discard;
     // 草の濃淡の大きな塊と、ところどころ乾いて黄ばんだ場所
-    float patchy = noise3(p * 0.006).r * 0.6 + noise3(p * 0.03).g * 0.4;
-    float dry = smoothstep(0.55, 0.75, noise3(p * 0.0025 + 0.5).r);
-    diffuseColor.rgb *= 0.8 + 0.4 * patchy;
-    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.25, 1.1, 0.7), dry * 0.6);
+    float patchy = noise3(p * 0.018).r * 0.6 + noise3(p * 0.083).g * 0.4;
+    float dry = smoothstep(0.46, 0.69, noise3(p * 0.013 + 0.5).r);
+    vec3 turf = texture2D(map, p.xz / 1.54).rgb;
+    vec3 second = texture2D(map, mat2(0.55, 0.835, -0.835, 0.55) * p.xz / 2.9).rgb;
+    diffuseColor.rgb = mix(turf, second, 0.29) * vec3(0.77, 0.83, 0.68) * (0.70 + 0.56 * patchy);
+    diffuseColor.rgb *= mix(vec3(1.0), vec3(1.16, 0.99, 0.84), dry);
   }
 `;
 
 /** コースの外側の地面。芝のタイルテクスチャの繰り返しを大きなムラで隠す */
-export const createFarGroundMaterial = (map: THREE.Texture) => {
+export const createFarGroundMaterial = (map: THREE.Texture, paddockFloor: THREE.IUniform<THREE.Vector4>) => {
   const material = new THREE.MeshStandardMaterial({ map, roughness: 0.95 });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, noise3DUniform());
+    Object.assign(shader.uniforms, noise3DUniform(), { uPaddockFloor: paddockFloor });
     shader.vertexShader = "varying vec3 vLandWorld;\n" + shader.vertexShader.replace("#include <begin_vertex>", WORLD_VERTEX);
     shader.fragmentShader =
-      "varying vec3 vLandWorld;\n" +
+      "varying vec3 vLandWorld;\nuniform vec4 uPaddockFloor;\n" +
       NOISE3D_GLSL +
-      shader.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n" + GROUND_COLOR);
+      shader.fragmentShader.replace("#include <map_fragment>", GROUND_COLOR);
   };
   return material;
 };

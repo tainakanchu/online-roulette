@@ -8,9 +8,11 @@ import { CoursePicker } from "./CoursePicker";
 import { DistancePicker } from "./DistancePicker";
 import { RaceCard } from "./RaceCard";
 import { Commentator, type CommentaryLine } from "./commentary";
-import { winningTimeSeconds } from "../../utils/raceResult";
+import { formatRaceTime, winningTimeSeconds } from "../../utils/raceResult";
+import { RaceBroadcastHud } from "./RaceBroadcastHud";
+import { courseGraphic, type BroadcastFrame } from "./broadcastGraphics";
 import { isRaceRecordingSupported, RaceRecorder, type RaceVideo } from "./raceRecorder";
-import { BLACKOUT_MS } from "./recorderNews";
+import { BLACKOUT_MS, type RecorderNews } from "./recorderNews";
 import { NewsOverlay } from "./NewsOverlay";
 import { PaddockTelop } from "./PaddockTelop";
 import { horseWeight, weightChange } from "../../utils/paddock";
@@ -19,7 +21,6 @@ import { buildRaceNews, cueCardAt, type NewsSegment } from "../../utils/raceNews
 import type { NewsWallInfo, PaddockFocus, RaceScene, RaceTick } from "./scene/RaceScene";
 
 const COUNTDOWN_INTERVAL_MS = 720;
-const GO_HOLD_MS = 650;
 /** ニュースが終わって競馬場に戻ってから、確定の表示を映すために録画を続ける時間 */
 const RECORD_TAIL_MS = 2500;
 /** 確定からレース後のニュースに切り替えるまで（確定の後に電光掲示板を映す時間） */
@@ -57,6 +58,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
 
   const stageRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<RaceScene | null>(null);
+  const attachResultPanel = useCallback((panel: HTMLDivElement | null) => sceneRef.current?.setResultPanel(panel), []);
   const timersRef = useRef<number[]>([]);
   const recorderRef = useRef<RaceRecorder | null>(null);
   const canRecord = useMemo(() => isRaceRecordingSupported(), []);
@@ -74,13 +76,14 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
   const [commentary, setCommentary] = useState<CommentaryLine | null>(null);
   const [liveOrder, setLiveOrder] = useState<number[]>([]);
   const [remaining, setRemaining] = useState<number | null>(null);
-  const [slowMotion, setSlowMotion] = useState(false);
-  const [photoFlash, setPhotoFlash] = useState(false);
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [tracking, setTracking] = useState({ speed: 0, meters: [] as number[] });
   const [outcome, setOutcome] = useState<RaceOutcome | null>(null);
   const [bet, setBet] = useState<number | null>(null);
+  const [showHorseNames, setShowHorseNames] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   // レース後のニュース。index は今のカット
-  const [news, setNews] = useState<{ segments: NewsSegment[]; index: number; shoulder: string | null; title: string } | null>(
+  const [news, setNews] = useState<{ segments: NewsSegment[]; index: number; startedAt: number; shoulder: HTMLCanvasElement | null; title: string } | null>(
     null
   );
   // 競馬場とスタジオの切り替えに挟む黒（in: 黒くなっていく / out: 黒から明けていく）
@@ -119,8 +122,9 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
       recorderRef.current = null;
       setIsRecording(false);
       setVideo(result);
+      if (result?.indexingFailed) onNotify?.(t("race.video.indexingFailed"));
     });
-  }, []);
+  }, [onNotify, t]);
 
   // ----- three.js シーンの生成（遅延ロード） -----
   useEffect(() => {
@@ -178,7 +182,6 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
     setCommentary(null);
     setLiveOrder([]);
     setRemaining(null);
-    setSlowMotion(false);
     setNews(null);
     setBlackout("none");
     setMountCall(false);
@@ -197,6 +200,10 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
     category: t(`race.categories.${distanceCategory(distance)}`),
     going: t(`race.course.goings.${surface}.${going}`),
   });
+
+  useEffect(() => {
+    sceneRef.current?.setHorseLabelsVisible(showHorseNames);
+  }, [showHorseNames, sceneVersion]);
 
   // ----- パドック（掲示板の馬体重と、中継のテロップ） -----
   // 馬体重はレースごとに変わる（前走からの増減）。戦績の数をレースの回数として使う
@@ -313,13 +320,6 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
           return { lines: card.lines.map((line) => t(line.key, line.params)), accent: card.accent };
         },
       };
-      // 肩のパネルに出すゴールの写真（JPEG にして軽くする）
-      let shoulder: string | null = null;
-      try {
-        shoulder = photo.toDataURL("image/jpeg", 0.85);
-      } catch {
-        shoulder = null;
-      }
       // レースの実況はここで終わり（ニュースの後に競馬場へ戻ったとき、ゴールの実況が残らないように）
       setCommentary(null);
       // 競馬場を黒に落としてからスタジオへ切り替え、スタジオは黒から明ける
@@ -331,7 +331,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
       later(() => {
         scene.startNews(segments, info, {
           onSegment: (index) => {
-            setNews({ segments, index, shoulder, title: raceTitle });
+            setNews({ segments, index, startedAt: performance.now(), shoulder: photo, title: raceTitle });
             if (index === 0) fadeFromBlack();
           },
           // 締めのカットの最後は黒に溶暗しているので、競馬場は黒から明ける。録画は競馬場に戻った所まで
@@ -406,11 +406,13 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
       }
 
       scene.resetToGate();
+      scene.prepareRace(race);
       scene.showGate();
       setOutcome(null);
       setLiveOrder([]);
       setRemaining(distance);
-      setSlowMotion(false);
+      setElapsedSeconds(0);
+      setTracking({ speed: 0, meters: [] });
       setCommentary({ key: "race.commentary.gate" });
       setPhase("countdown");
       setCountdown(3);
@@ -421,41 +423,36 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
           later(() => tickCountdown(value - 1), COUNTDOWN_INTERVAL_MS);
           return;
         }
-        setCountdown(0);
-        scene.openGate();
-        later(() => {
-          setCountdown(null);
-          setPhase("racing");
-          setCommentary(commentator.start());
-          scene.startRace(race, {
-            onTick: (tick: RaceTick) => {
-              setLiveOrder(tick.order);
-              setRemaining(tick.remainingMeters);
-              setSlowMotion(tick.slowMotion);
-              const line = commentator.feed(tick);
-              if (line) setCommentary(line);
-            },
-            onWinnerCross: () => {
-              setCommentary(commentator.finish(race.winner));
-              setSlowMotion(false);
-              setRemaining(0);
-              setPhotoFlash(true);
-              later(() => setPhotoFlash(false), 700);
-            },
-            onComplete: () => {
-              setPhase("finished");
-              setOutcome({ order: race.order, winner: race.winner, raceNumber: thisRaceNumber, field });
-              card.recordRace({
-                timestamp: Date.now(),
-                distance,
-                order: race.order.map((i) => names[i]),
-              });
-              onFinish?.(names[race.winner] ?? "");
-              // 録画はニュースの終わりまで続ける（止めるのは beginNews の後）
-              later(() => beginNews(scene, field), NEWS_DELAY_MS);
-            },
-          });
-        }, GO_HOLD_MS);
+        setCountdown(null);
+        setPhase("racing");
+        setCommentary(commentator.start());
+        scene.startRace(race, {
+          onTick: (tick: RaceTick) => {
+            setLiveOrder(tick.order);
+            setRemaining(tick.remainingMeters);
+            setElapsedSeconds(tick.elapsedSeconds);
+            setTracking({ speed: tick.speedKph, meters: tick.runnerMeters });
+            const line = commentator.feed(tick);
+            if (line) setCommentary(line);
+          },
+          onWinnerCross: (seconds) => {
+            setElapsedSeconds(seconds);
+            setCommentary(commentator.finish(race.winner));
+            setRemaining(0);
+          },
+          onComplete: () => {
+            setPhase("finished");
+            setOutcome({ order: race.order, winner: race.winner, raceNumber: thisRaceNumber, field });
+            card.recordRace({
+              timestamp: Date.now(),
+              distance,
+              order: race.order.map((i) => names[i]),
+            });
+            onFinish?.(names[race.winner] ?? "");
+            // 録画はニュースの終わりまで続ける（止めるのは beginNews の後）
+            later(() => beginNews(scene, field), NEWS_DELAY_MS);
+          },
+        }, field[race.winner]?.mark === "");
       };
       later(() => tickCountdown(2), COUNTDOWN_INTERVAL_MS);
     }
@@ -489,7 +486,6 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
     setCommentary(null);
     setLiveOrder([]);
     setRemaining(null);
-    setSlowMotion(false);
   }, [clearTimers, discardRecording]);
 
   // ----- 全画面 -----
@@ -541,64 +537,66 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
     });
   }, [betHit, betResult, courseLabel, i18n.language, outcome, t]);
 
-  const countdownLabel = countdown === 0 ? t("ui.go") : countdown !== null ? String(countdown) : "";
+  const countdownLabel = countdown === null ? "" : String(countdown);
 
   // 録画に焼き込むニュースのテロップの出方と、黒の濃さは、切り替わった時刻からの経過で決める
   const blackoutSinceRef = useRef(0);
   useEffect(() => {
     blackoutSinceRef.current = performance.now();
   }, [blackout]);
-  const newsStartedAtRef = useRef(0);
-  useEffect(() => {
-    newsStartedAtRef.current = performance.now();
-  }, [news]);
-  const shoulderImage = useMemo(() => {
-    if (!news?.shoulder) return null;
-    const image = new Image();
-    image.src = news.shoulder;
-    return image;
-  }, [news?.shoulder]);
+  const newsFrame = useMemo<RecorderNews | null>(() => {
+    const segment = news?.segments[news.index];
+    if (!news || !segment) return null;
+    return {
+      startedAt: news.startedAt,
+      seconds: segment.seconds,
+      shot: segment.shot,
+      isClosing: segment.id === "closing",
+      corner: t("race.news.corner"),
+      vtrMark: t("race.news.vtrMark"),
+      telop: segment.telop ? t(segment.telop.key, segment.telop.params) : "",
+      caption: segment.script ? t(segment.script.key, segment.script.params) : "",
+      shoulder: news.shoulder,
+      raceTitle: news.title,
+      endCard: t("race.news.endCard"),
+    };
+  }, [news, t]);
+
+  const raceStatus = remaining === null ? "" : remaining > 0 ? t("race.remaining", { meters: remaining }) : t("race.goal");
+  const raceClock = formatRaceTime(elapsedSeconds);
+  const map = useMemo(() => courseGraphic(surface, distance), [surface, distance]);
+  const broadcast = useMemo<BroadcastFrame | null>(() => {
+    if (phase !== "racing" || news) return null;
+    return {
+      title: `NAKAYAMA · ${raceNumber}R`,
+      course: `${t(`race.course.surfaces.${surface}`)} ${distance.toLocaleString()}m`,
+      clock: raceClock, status: raceStatus, speed: tracking.speed,
+      caption: commentary ? t(commentary.key, commentary.params) : "",
+      map,
+      runners: liveOrder.filter(i => entries[i]).map(i => ({
+        number: entries[i].number, color: entries[i].color, name: entries[i].name,
+        dot: map.at(tracking.meters[i] ?? 0),
+      })),
+    };
+  }, [phase, news, raceNumber, surface, distance, t, raceClock, raceStatus, tracking, commentary, map, liveOrder, entries]);
 
   // 録画に焼き込む HUD（毎フレームは recorder 側が ref から読む）
   useEffect(() => {
     const recorder = recorderRef.current;
     if (!recorder) return;
-    const segment = news?.segments[news.index];
+
     const status =
       countdown !== null
         ? countdownLabel
-        : phase === "racing" && remaining !== null
-          ? remaining > 0
-            ? t("race.remaining", { meters: remaining })
-            : t("race.goal")
+        : phase === "racing"
+          ? `${raceClock}   ${raceStatus}`
           : "";
     recorder.overlay = {
-      news:
-        news && segment
-          ? {
-              startedAt: newsStartedAtRef.current,
-              seconds: segment.seconds,
-              shot: segment.shot,
-              isClosing: segment.id === "closing",
-              corner: t("race.news.corner"),
-              vtrMark: t("race.news.vtrMark"),
-              telop: segment.telop ? t(segment.telop.key, segment.telop.params) : "",
-              caption: segment.script ? t(segment.script.key, segment.script.params) : "",
-              shoulder: shoulderImage,
-              raceTitle: news.title,
-              endCard: t("race.news.endCard"),
-            }
-          : null,
+      news: newsFrame,
       blackout: { kind: blackout, since: blackoutSinceRef.current },
       commentary: commentary && phase !== "idle" ? t(commentary.key, commentary.params) : "",
       status,
-      order:
-        phase === "racing"
-          ? liveOrder
-              .map((i) => entries[i])
-              .filter(Boolean)
-              .map((e) => ({ number: e.number, color: e.color }))
-          : [],
+      broadcast,
       // 画面と同じく、ニュースの間は確定の表を出さない
       result:
         phase === "finished" && outcome && !news
@@ -619,16 +617,16 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
     };
   }, [
     blackout,
+    broadcast,
     commentary,
     countdown,
     countdownLabel,
-    entries,
-    liveOrder,
     news,
     outcome,
     phase,
-    remaining,
-    shoulderImage,
+    raceClock,
+    raceStatus,
+    newsFrame,
     t,
   ]);
 
@@ -670,8 +668,6 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
 
       <div ref={wrapRef} className={`race-stage-wrap ${isFullscreen ? "is-fullscreen" : ""}`}>
         <div ref={stageRef} className="race-stage" />
-        {/* 映画のようなシネマスコープの黒帯。レースの間だけ上下から差し込む（文字や操作のボタンは帯の上に重なる） */}
-        <div className={`race-letterbox ${phase !== "idle" && !news ? "is-active" : ""}`} aria-hidden="true" />
 
         {sceneError && <div className="race-stage-error">{t("race.webglError")}</div>}
         {!sceneReady && !sceneError && <div className="race-stage-loading">{t("race.loading")}</div>}
@@ -680,24 +676,19 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
           <div className="race-stage-message">{t("race.needTwo")}</div>
         )}
 
-        {liveOrder.length > 0 && phase === "racing" && (
-          <div className="race-hud-order" aria-hidden="true">
-            {liveOrder.map((i) => {
-              const e = entries[i];
-              if (!e) return null;
-              return (
-                <span key={i} className="race-hud-chip" style={{ background: e.color }} title={e.name}>
-                  {e.number}
-                </span>
-              );
-            })}
-          </div>
-        )}
+        {broadcast && <RaceBroadcastHud frame={broadcast} />}
 
-        {remaining !== null && phase === "racing" && (
-          <div className="race-hud-remaining">
-            {remaining > 0 ? t("race.remaining", { meters: remaining }) : t("race.goal")}
-          </div>
+        {phase !== "idle" && !news && (
+          <button
+            type="button"
+            className="race-name-toggle"
+            aria-pressed={showHorseNames}
+            aria-label={t("race.showHorseNames")}
+            title={t("race.showHorseNames")}
+            onClick={() => setShowHorseNames(value => !value)}
+          >
+            {t("race.card.name")}
+          </button>
         )}
 
         <button
@@ -711,7 +702,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
         </button>
 
         {/* 全画面ではステージの外の操作パネルが見えないので、出走とゲートに戻すをステージの上に出す（走っている間は映像の邪魔なので隠す） */}
-        {isFullscreen && !locked && (
+        {isFullscreen && !locked && !news && (
           <div className="race-stage-actions">
             {phase !== "idle" && (
               <button type="button" className="race-reset-button" onClick={reset}>
@@ -730,18 +721,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
           </div>
         )}
 
-        {slowMotion && <div className="race-slowmo">{t("race.slowMotion")}</div>}
-        {photoFlash && <div className="race-photo-flash" aria-hidden="true" />}
-
-        {news && news.segments[news.index] && (
-          <NewsOverlay
-            segment={news.segments[news.index]}
-            index={news.index}
-            shoulder={news.shoulder}
-            raceTitle={news.title}
-            onSkip={skipNews}
-          />
-        )}
+        {newsFrame && <NewsOverlay news={newsFrame} onSkip={skipNews} />}
 
         {/* パドック中継のテロップ（馬番・馬名・馬体重）と、騎乗合図 */}
         {phase === "idle" && !news && paddockFocus && (
@@ -756,7 +736,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
         {blackout !== "none" && <div className={`news-blackout news-blackout--${blackout}`} aria-hidden="true" />}
 
         {commentary && phase !== "idle" && !news && (
-          <div className="race-commentary" aria-live="polite">
+          <div className={broadcast ? "race-caption-accessible" : "race-commentary"} aria-live="polite">
             <span className="race-commentary-mic">🎙</span>
             <span key={`${commentary.key}-${JSON.stringify(commentary.params)}`} className="race-commentary-text">
               {t(commentary.key, commentary.params)}
@@ -765,7 +745,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
         )}
 
         {phase === "finished" && outcome && winnerEntry && !news && (
-          <div className="race-result-overlay">
+          <div ref={attachResultPanel} className="race-result-overlay">
             <div className="race-result-title">{t("race.result.title")}</div>
             <ol className="race-result-list">
               {outcome.order.slice(0, 3).map((i, rank) => {

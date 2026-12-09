@@ -1,5 +1,6 @@
 // レース映像を 2D キャンバスに合成して MediaRecorder で録画する（1080p・H.264 の MP4 を優先）
 
+import { drawBroadcast, type BroadcastFrame } from "./broadcastGraphics";
 import { recordingBitsPerSecond } from "../../utils/raceTiming";
 import { drawBlackout, drawNews, RECORDER_FONT, roundRect, type RecorderBlackout, type RecorderNews } from "./recorderNews";
 
@@ -8,8 +9,7 @@ export interface RecorderOverlay {
   commentary: string;
   /** 残り距離 / ゴール / カウントダウンなどの短い表示 */
   status: string;
-  /** 現在の位置順 */
-  order: Array<{ number: number; color: string }>;
+  broadcast: BroadcastFrame | null;
   /** 確定後の上位着順 */
   result: { title: string; rows: Array<{ rank: string; number: number; color: string; name: string }> } | null;
   /** レース後のニュースの今のカット（ニュースの間だけ） */
@@ -21,6 +21,7 @@ export interface RecorderOverlay {
 export interface RaceVideo {
   blob: Blob;
   extension: string;
+  indexingFailed?: boolean;
 }
 
 // H.264 は 1080p・30fps を録れるレベル 4.0（avc1.xx0028）で、画質の良い High → Main → Baseline の順に試す。
@@ -74,7 +75,7 @@ export class RaceRecorder {
   overlay: RecorderOverlay = {
     commentary: "",
     status: "",
-    order: [],
+    broadcast: null,
     result: null,
     news: null,
     blackout: { kind: "none", since: 0 },
@@ -87,6 +88,7 @@ export class RaceRecorder {
   private chunks: Blob[] = [];
   private lastFrameAt = -Infinity;
   private stopped = false;
+  private stopping: Promise<RaceVideo | null> | null = null;
 
   /**
    * @param expectedSeconds 録画の長さの見込み（秒）。長いレースでもファイルが大きくなりすぎないよう、ビットレートを下げる
@@ -97,8 +99,13 @@ export class RaceRecorder {
   captureFrame(source: HTMLCanvasElement) {
     if (this.stopped || !this.ctx || !this.format || source.width === 0) return;
     const now = performance.now();
-    if (now - this.lastFrameAt < 1000 / FPS - 2) return;
-    this.lastFrameAt = now;
+    const period = 1000 / FPS;
+    const elapsed = now - this.lastFrameAt;
+    if (elapsed < period - 2) return;
+    // Keep the 30 Hz schedule anchored when a display frame arrives a little late.
+    this.lastFrameAt = Number.isFinite(elapsed)
+      ? this.lastFrameAt + Math.floor((elapsed + 2) / period) * period
+      : now;
     if (!this.recorder) this.begin();
     const ctx = this.ctx;
     const { width, height } = this.canvas;
@@ -118,6 +125,7 @@ export class RaceRecorder {
 
   /** 録画を止めて動画を返す（1 フレームも撮れていなければ null） */
   stop(): Promise<RaceVideo | null> {
+    if (this.stopping) return this.stopping;
     this.stopped = true;
     const recorder = this.recorder;
     const format = this.format;
@@ -125,23 +133,33 @@ export class RaceRecorder {
       this.release();
       return Promise.resolve(null);
     }
-    return new Promise((resolve) => {
-      recorder.onstop = () => {
-        const blob = new Blob(this.chunks, { type: recorder.mimeType || format.mimeType });
+    this.stopping = new Promise<Blob>((resolve) => {
+      // The final dataavailable event precedes stop. Keep every track alive until both have fired.
+      recorder.addEventListener("stop", () => {
+        resolve(new Blob(this.chunks, { type: recorder.mimeType || format.mimeType }));
         this.chunks = [];
         this.release();
-        resolve(blob.size > 0 ? { blob, extension: format.extension } : null);
-      };
+      }, { once: true });
       recorder.stop();
+    }).then(async (raw) => {
+      if (!raw.size) return null;
+      try {
+        const { finalizeRaceVideo } = await import("./finalizeRaceVideo");
+        return { blob: await finalizeRaceVideo(raw, format.extension, FPS), extension: format.extension };
+      } catch (error) {
+        console.warn("Could not index race video", error);
+        return { blob: raw, extension: format.extension, indexingFailed: true };
+      }
     });
+    return this.stopping;
   }
 
   /** 結果を捨てて破棄する */
   dispose() {
     this.stopped = true;
+    if (this.stopping) return;
     if (this.recorder) {
       this.recorder.ondataavailable = null;
-      this.recorder.onstop = null;
       if (this.recorder.state !== "inactive") this.recorder.stop();
     }
     this.chunks = [];
@@ -151,7 +169,8 @@ export class RaceRecorder {
   private begin() {
     this.canvas.width = VIDEO_WIDTH;
     this.canvas.height = VIDEO_HEIGHT;
-    this.stream = this.canvas.captureStream(FPS);
+    // captureFrame already selects the exposures. A second 30 Hz sampler can miss a new frame.
+    this.stream = this.canvas.captureStream();
     this.recorder = new MediaRecorder(this.stream, {
       mimeType: this.format?.mimeType,
       videoBitsPerSecond: recordingBitsPerSecond(this.expectedSeconds, VIDEO_BITS_PER_SECOND),
@@ -173,31 +192,20 @@ export class RaceRecorder {
     if (!ctx) return;
     const u = height / 360;
     const pad = 8 * u;
-    const { commentary, status, order, result } = this.overlay;
+    const { commentary, status, broadcast, result } = this.overlay;
+    if (broadcast) {
+      drawBroadcast(ctx, width, height, broadcast);
+      return;
+    }
+    if (this.overlay.news) return;
     ctx.save();
     ctx.textBaseline = "middle";
-
-    // 位置順チップ
-    const chip = 16 * u;
-    order.forEach((horse, i) => {
-      const x = pad + i * (chip + 3 * u);
-      if (x + chip > width - pad) return;
-      ctx.fillStyle = horse.color;
-      roundRect(ctx, x, pad, chip, chip, 4 * u);
-      ctx.fill();
-      if (i === 0) {
-        ctx.strokeStyle = "#ffd23f";
-        ctx.lineWidth = 2 * u;
-        ctx.stroke();
-      }
-      this.text(String(horse.number), x + chip / 2, pad + chip / 2, 10 * u, "center");
-    });
 
     // 残り距離・ゴール
     if (status) {
       ctx.font = `700 ${11 * u}px ${FONT}`;
       const w = ctx.measureText(status).width + 14 * u;
-      const y = pad + chip + 5 * u;
+      const y = pad;
       ctx.fillStyle = "rgba(10, 8, 25, 0.65)";
       ctx.fillRect(pad, y, w, 18 * u);
       ctx.fillStyle = "#ffd23f";

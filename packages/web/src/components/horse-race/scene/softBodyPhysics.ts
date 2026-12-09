@@ -1,10 +1,10 @@
 import type * as THREE from "three";
 import type Jolt from "jolt-physics/wasm";
 
-// 物理エンジン Jolt Physics（WebAssembly 版）で、尻尾の毛束と旗の布をソフトボディとして動かす土台。
+// 物理エンジン Jolt Physics（WebAssembly 版）で、競馬場の旗の布をソフトボディとして動かす。
 // Jolt は JS と wasm で 3MB ほどあるので、競馬モードで使うときに初めて読み込む（動的 import で別のチャンクに分かれる）。
 // wasm を JS に埋め込んだ版（wasm-compat）は 1 ファイルが 3.5MB になり、PWA のオフライン用キャッシュの上限（2MiB）を超えるので、
-// wasm を別ファイルにした版を使う。オフラインで wasm を読めなければ、尻尾と旗は頂点シェーダーで揺らすまま。
+// wasm を別ファイルにした版を使う。オフラインで wasm を読めなければ、旗は頂点シェーダーで揺らす。
 //
 // ソフトボディの頂点は毎フレーム数百〜千個を読み書きするので、ラッパーオブジェクト経由ではなく
 // WebAssembly のメモリ（HEAPF32）を直接読む。頂点の配列の先頭アドレス・1 頂点の大きさ・位置と速度の位置（オフセット）は、
@@ -26,12 +26,12 @@ const loadJolt = () => {
   return joltPromise;
 };
 
-/** 動くもの（ソフトボディと馬の体の当たり判定）だけのレイヤー。止まっている物体は使わない */
+/** 動くもの（旗の布）だけのレイヤー。止まっている物体は使わない */
 const LAYER_MOVING = 0;
 
 export interface SoftBodyVertexSpec {
   position: THREE.Vector3;
-  /** 1 / 質量。0 にした頂点は物理では動かず、コードで位置を決める（尻尾の付け根・旗の竿の側） */
+  /** 1 / 質量。0 にした頂点は物理では動かず、コードで位置を決める（旗の竿の側） */
   invMass: number;
 }
 
@@ -134,28 +134,6 @@ export class SoftBody {
   }
 }
 
-/** 位置と向きをコードで決める当たり判定（馬の尻と後ろ脚）。ソフトボディの頂点がぶつかって押し出される */
-export class KinematicCollider {
-  constructor(
-    private readonly world: SoftBodyWorld,
-    private readonly body: Jolt.Body
-  ) {}
-
-  /** 次のステップまでにこの位置・向きへ動かす（動いた速さが当たったときの押し出しに効く） */
-  moveTo(position: THREE.Vector3, quaternion: THREE.Quaternion, dt: number) {
-    this.world.moveKinematic(this.body, position, quaternion, dt);
-  }
-
-  /** 瞬間移動（ゲートに戻したときなど） */
-  teleport(position: THREE.Vector3, quaternion: THREE.Quaternion) {
-    this.world.teleport(this.body, position, quaternion);
-  }
-
-  dispose() {
-    this.world.removeBody(this.body);
-  }
-}
-
 export class SoftBodyWorld {
   private readonly bodyInterface: Jolt.BodyInterface;
   // MoveKinematic などに渡す値は使い回す（呼ぶたびに WebAssembly 側のメモリを確保しない）
@@ -193,32 +171,6 @@ export class SoftBodyWorld {
     jolt.GetPhysicsSystem().SetGravity(gravityVector);
     J.destroy(gravityVector);
     return new SoftBodyWorld(J, jolt);
-  }
-
-  private setTemp(position: THREE.Vector3, quaternion: THREE.Quaternion) {
-    this.tempPosition.Set(position.x, position.y, position.z);
-    this.tempRotation.Set(quaternion.x, quaternion.y, quaternion.z, quaternion.w);
-  }
-
-  createSphere(radius: number) {
-    return this.createKinematic(new this.J.SphereShape(radius));
-  }
-
-  /** Y 軸に沿ったカプセル（中心が原点。halfHeight は円柱部分の半分の長さ） */
-  createCapsule(halfHeight: number, radius: number) {
-    return this.createKinematic(new this.J.CapsuleShape(halfHeight, radius));
-  }
-
-  private createKinematic(shape: Jolt.Shape) {
-    const J = this.J;
-    // 最初は地面の下に置いておき、馬の位置へは最初の更新で瞬間移動させる
-    this.tempPosition.Set(0, -1000, 0);
-    this.tempRotation.Set(0, 0, 0, 1);
-    const settings = new J.BodyCreationSettings(shape, this.tempPosition, this.tempRotation, J.EMotionType_Kinematic, LAYER_MOVING);
-    const body = this.bodyInterface.CreateBody(settings);
-    J.destroy(settings);
-    this.bodyInterface.AddBody(body.GetID(), J.EActivation_Activate);
-    return new KinematicCollider(this, body);
   }
 
   /**
@@ -290,21 +242,6 @@ export class SoftBodyWorld {
     return new SoftBody(this, body, vertices.length);
   }
 
-  moveKinematic(body: Jolt.Body, position: THREE.Vector3, quaternion: THREE.Quaternion, dt: number) {
-    this.setTemp(position, quaternion);
-    this.bodyInterface.MoveKinematic(body.GetID(), this.tempPosition, this.tempRotation, Math.max(dt, 1e-4));
-  }
-
-  teleport(body: Jolt.Body, position: THREE.Vector3, quaternion: THREE.Quaternion) {
-    this.setTemp(position, quaternion);
-    this.bodyInterface.SetPositionAndRotation(
-      body.GetID(),
-      this.tempPosition,
-      this.tempRotation,
-      this.J.EActivation_Activate
-    );
-  }
-
   removeBody(body: Jolt.Body) {
     if (this.disposed) return;
     const id = body.GetID();
@@ -313,7 +250,7 @@ export class SoftBodyWorld {
   }
 
   /**
-   * 時間を進める。速く動く馬の脚に毛がすり抜けないよう、当たり判定は 2 回に分けて解く
+   * 布の拘束を安定して解くため、1ステップを2回に分ける。
    */
   step(dt: number) {
     if (dt <= 0) return;

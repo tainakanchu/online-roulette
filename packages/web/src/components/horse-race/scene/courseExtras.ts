@@ -1,9 +1,12 @@
 import * as THREE from "three";
 import { PATROL_TOWER_X } from "./courseProps";
-import { COURSE_END, COURSE_START, FINISH_X, POND, STANDS, TRACK_HALF_WIDTH, VISION_BASE } from "./environment";
+import { nearestCoursePoint, tracksideOffset, type CoursePath } from "../../../utils/trackPath";
+import { TRACK, COURSE_END, COURSE_START, FINISH_X, POND, STANDS, TRACK_HALF_WIDTH, sceneryGroundY, trackMatrix, VISION_BASE } from "./environment";
 import { createExtrasTextures } from "./extrasTextures";
 import type { ClothFlags } from "./clothFlag";
 import { createFlagDepthMaterial, createFlagMaterial, createFlagUniforms, type FlagUniforms } from "./flag";
+import { createCourseFlowers } from "./paddockFlowers";
+import { createGateCrew } from "./gateCrew";
 import { loadModel, takeNode, type ModelNode, type ModelPart } from "./models";
 import { createConcreteMaterial } from "./props";
 import { createRustyMetalMaterial } from "./rust";
@@ -56,9 +59,9 @@ const FACE = {
 
 /** 内馬場の帯。走路の内側から順に、救急車などが待機する通路・障害コース・外周の生垣 */
 const INFIELD = {
-  serviceZ: TRACK_HALF_WIDTH + 9,
-  steepleZ: TRACK_HALF_WIDTH + 16,
-  hedgeZ: TRACK_HALF_WIDTH + 23,
+  serviceZ: TRACK_HALF_WIDTH + 47,
+  steepleZ: TRACK_HALF_WIDTH + 54,
+  hedgeZ: TRACK_HALF_WIDTH + 64,
 };
 
 export interface CourseExtraModels {
@@ -114,6 +117,7 @@ interface Placement {
   y?: number;
   angle?: number;
   scale?: number;
+  parent?: { at: Placement; offset: THREE.Vector3 };
 }
 
 // ----- 3D テクスチャで細部を描くマテリアル（extrasTextures.ts） -----
@@ -232,11 +236,9 @@ export class CourseExtras {
   private readonly disposables: Array<{ dispose: () => void }> = [];
   private layoutDisposables: Array<{ dispose: () => void }> = [];
   private readonly textures = createExtrasTextures();
+  private readonly radii = new Map<ExtraNode, number>();
   private readonly flagUniforms: FlagUniforms;
   private readonly flagDepth: THREE.Material;
-  private readonly matrix = new THREE.Matrix4();
-  private readonly quaternion = new THREE.Quaternion();
-  private readonly up = new THREE.Vector3(0, 1, 0);
   /** 物理エンジンで布を動かす旗。物理エンジンを読み込むまでは null で、旗は頂点シェーダーでなびかせる */
   private clothFlags: ClothFlags | null = null;
 
@@ -245,14 +247,25 @@ export class CourseExtras {
     return this.textures.foliage;
   }
 
+  private readonly crew = createGateCrew();
+  private readonly flowers = createCourseFlowers(7.70, 2.70, 0.33, [4, 3, 2, 0, 1]);
+
   constructor(
     private readonly models: CourseExtraModels,
     private readonly uniforms: CourseUniforms,
     sunDirection: THREE.Vector3
   ) {
-    this.disposables.push(this.textures);
+    this.disposables.push(this.textures, this.crew, this.flowers);
     this.flagUniforms = createFlagUniforms(sunDirection);
     this.flagDepth = this.track(createFlagDepthMaterial(this.flagUniforms));
+    for (const [name, node] of models.nodes) {
+      const bounds = new THREE.Box3();
+      for (const {geometry} of node.parts) {
+        geometry.computeBoundingBox();
+        if (geometry.boundingBox) bounds.union(geometry.boundingBox);
+      }
+      this.radii.set(name, Math.hypot(Math.max(-bounds.min.x, bounds.max.x), Math.max(-bounds.min.z, bounds.max.z)));
+    }
     const fixedGroup = new THREE.Group();
     this.disposables.push(...this.addInstances(this.fixedPlacements(), fixedGroup));
     this.group.add(fixedGroup, this.layoutGroup);
@@ -269,7 +282,7 @@ export class CourseExtras {
   }
 
   /** 発走地点に合わせて、ゲート車・係員・カンパイ係員・救急車を置き直す */
-  layout(startX: number) {
+  layout(startX: number, path: CoursePath = TRACK) {
     this.layoutDisposables.forEach((d) => d.dispose());
     this.layoutDisposables = [];
     this.layoutGroup.clear();
@@ -288,7 +301,7 @@ export class CourseExtras {
       { node: "StaffPerson", x: startX + 0.9, z: outside + 2.5, angle: FACE.stands - 0.3 }
     );
     // カンパイ係員はゲートの 200m 先で、走路の方を向いて白旗を持って立つ（やり直しのときに旗を振る）
-    const flagPerson: Placement = { node: "FlagPerson", x: startX + 32, z: -(outside + 1.8), angle: FACE.infield };
+    const flagPerson: Placement = { node: "FlagPerson", x: startX + 200, z: -(outside + 1.8), angle: FACE.infield, scale: 0.67 };
     placements.push(flagPerson);
 
     for (const x of this.ambulanceXs(startX)) {
@@ -298,8 +311,18 @@ export class CourseExtras {
       placements.push({ node: "StaffPerson", x: x - 4.6, z: INFIELD.serviceZ - 1.6, angle: FACE.stands });
     }
 
-    this.layoutDisposables.push(...this.addInstances(placements, this.layoutGroup));
-    this.addFlagCloth(flagPerson);
+    for (const item of placements) {
+      if (item.parent) continue;
+      const radius = this.radii.get(item.node) ?? 0;
+      item.z = tracksideOffset(path, item.x, item.z, radius);
+      let point = path.pointAt(item.x, item.z);
+      while (this.overPond(point.x, point.z, radius)) {
+        item.z = tracksideOffset(path, item.x, item.z + Math.sign(item.z || 1) * 5, radius);
+        point = path.pointAt(item.x, item.z);
+      }
+    }
+    this.layoutDisposables.push(...this.addInstances(placements, this.layoutGroup, path));
+    this.addFlagCloth(flagPerson, path);
   }
 
   /**
@@ -348,11 +371,9 @@ export class CourseExtras {
     }
 
     // 外周の生垣。内馬場は障害コースの奥（池の前は空ける）、スタンド側は外の帯の外（スタンドの前と地下馬道は空ける）
-    const pondHalf = POND.radiusX * Math.sqrt(1 - ((INFIELD.hedgeZ - 0.6 - POND.z) / POND.radiusZ) ** 2) + 4;
     const standSideZ = -(inside + 7.5);
     const runs = [
-      { z: INFIELD.hedgeZ, from: COURSE_START + 20, to: POND.x - pondHalf },
-      { z: INFIELD.hedgeZ, from: POND.x + pondHalf, to: COURSE_END - 10 },
+      { z: INFIELD.hedgeZ, from: COURSE_START + 20, to: COURSE_END - 10 },
       { z: standSideZ, from: COURSE_START + 20, to: STANDS.start - 25 },
       { z: standSideZ, from: FINISH_X + 110, to: COURSE_END - 10 },
     ];
@@ -387,43 +408,69 @@ export class CourseExtras {
 
   /** 親のノードのローカル座標 offset に、子のノードを載せる（救急車の屋根の回転灯など） */
   private attach(parent: Placement, node: ExtraNode, offset: THREE.Vector3): Placement {
-    const angle = parent.angle ?? 0;
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    return {
-      node,
-      x: parent.x + offset.x * cos + offset.z * sin,
-      y: (parent.y ?? 0) + offset.y,
-      z: parent.z - offset.x * sin + offset.z * cos,
-      angle,
-    };
+    return {node, x: parent.x, z: parent.z, parent: {at: parent, offset}};
   }
 
-  private placementMatrix(placement: Placement) {
-    const scale = placement.scale ?? 1;
-    this.quaternion.setFromAxisAngle(this.up, placement.angle ?? 0);
-    return this.matrix
-      .compose(
-        new THREE.Vector3(placement.x, placement.y ?? 0, placement.z),
-        this.quaternion,
-        new THREE.Vector3(scale, scale, scale)
-      )
-      .clone();
+  private overPond(x: number, z: number, radius: number) {
+    const dx = Math.max(0, Math.abs(x - POND.x) - radius) / POND.radiusX;
+    const dz = Math.max(0, Math.abs(z - POND.z) - radius) / POND.radiusZ;
+    return dx * dx + dz * dz <= 1;
+  }
+
+  /** 置き場所はコース上の位置（x = s、z = 横位置）。周回コースの形に沿って、位置と向きをワールドへ写す */
+  private placementMatrix(placement: Placement, path: CoursePath): THREE.Matrix4 {
+    if (placement.parent) {
+      const {at, offset} = placement.parent;
+      const relative = new THREE.Matrix4().makeTranslation(offset.x, offset.y, offset.z);
+      return this.placementMatrix(at, path).multiply(relative);
+    }
+    const matrix = trackMatrix(
+      placement.x,
+      placement.z,
+      placement.y ?? 0,
+      placement.angle ?? 0,
+      placement.scale ?? 1,
+      new THREE.Matrix4(), path
+    );
+    matrix.elements[13] = sceneryGroundY(matrix.elements[12], matrix.elements[14]) + (placement.y ?? 0);
+    return matrix;
   }
 
   /** ノードごとにまとめて、マテリアルごとの InstancedMesh にする（旗の布は個別に作るので除く） */
-  private addInstances(placements: Placement[], target: THREE.Group) {
+  private addInstances(placements: Placement[], target: THREE.Group, path: CoursePath = TRACK) {
     const byNode = new Map<ExtraNode, THREE.Matrix4[]>();
     for (const placement of placements) {
       const list = byNode.get(placement.node) ?? [];
-      list.push(this.placementMatrix(placement));
+      const matrix = this.placementMatrix(placement, path);
+      if (!placement.parent) {
+        const x = matrix.elements[12], z = matrix.elements[14];
+        const radius = (this.radii.get(placement.node) ?? 0) * (placement.scale ?? 1);
+        if (nearestCoursePoint(x, z).clearance < radius || this.overPond(x, z, radius)) continue;
+      }
+      list.push(matrix);
       byNode.set(placement.node, list);
     }
     const created: THREE.InstancedMesh[] = [];
     for (const [name, matrices] of byNode) {
       const node = this.models.nodes.get(name);
       if (!node) continue;
+      const isCrew = name === "StaffPerson" || name === "FlagPerson";
+      if (isCrew) {
+        const mesh = this.crew.batch(matrices);
+        target.add(mesh);
+        created.push(mesh);
+      }
+      if (name === "FlowerBed") {
+        const flowers = new THREE.InstancedMesh(this.flowers.geometry, this.flowers.material, matrices.length);
+        flowers.name = "Infield flowers";
+        matrices.forEach((matrix, index) => flowers.setMatrixAt(index, matrix));
+        flowers.receiveShadow = true;
+        target.add(flowers);
+        created.push(flowers);
+      }
       for (const part of node.parts) {
+        if (isCrew && part.materialName !== "Wood") continue;
+        if (name === "FlowerBed" && (part.materialName === "Flower" || part.materialName === "Foliage")) continue;
         const mesh = new THREE.InstancedMesh(part.geometry, this.material(name, part), matrices.length);
         matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
         mesh.computeBoundingSphere();
@@ -437,14 +484,14 @@ export class CourseExtras {
   }
 
   /** カンパイ係員の白旗。布は旗のシェーダー（flag.ts）でなびかせる */
-  private addFlagCloth(person: Placement) {
+  private addFlagCloth(person: Placement, path: CoursePath) {
     const node = this.models.nodes.get("FlagPersonCloth");
     if (!node) return;
     const at = this.attach(person, "FlagPersonCloth", this.models.clothAttachment);
     if (this.clothFlags) {
       // 布は物理で動かす。竿の上端の位置だけを置いておく
       const anchor = new THREE.Object3D();
-      anchor.position.set(at.x, at.y ?? 0, at.z);
+      anchor.applyMatrix4(this.placementMatrix(at, path));
       this.layoutGroup.add(anchor);
       this.layoutDisposables.push(this.clothFlags.create(anchor, this.simulatedFlagMaterial()));
       return;
@@ -452,8 +499,7 @@ export class CourseExtras {
     for (const part of node.parts) {
       const cloth = new THREE.Mesh(part.geometry, this.material("FlagPersonCloth", part));
       cloth.customDepthMaterial = this.flagDepth;
-      cloth.position.set(at.x, at.y ?? 0, at.z);
-      cloth.rotation.y = at.angle ?? 0;
+      cloth.applyMatrix4(this.placementMatrix(at, path));
       this.layoutGroup.add(cloth);
     }
   }

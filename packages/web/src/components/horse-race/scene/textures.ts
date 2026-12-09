@@ -54,47 +54,63 @@ export const createTurfTexture = (
 export const createGroundTexture = (repeat: [number, number]) =>
   createTurfTexture("#4f7a35", "#5a8740", repeat, 1);
 
-/** 勝負服（ベース色 + 柄） */
+/** The upper part of the atlas wraps the jacket. The sleeve panels have their
+ * own colours and bands, with a narrow cuff at the wrist. */
 export const createSilkTexture = (color: string, pattern: number, accent: string) => {
-  const { canvas, ctx } = makeCanvas(128, 128);
+  const size = 512, waist = 309;
+  const { canvas, ctx } = makeCanvas(size, size);
   ctx.fillStyle = color;
-  ctx.fillRect(0, 0, 128, 128);
-  ctx.fillStyle = accent;
-  switch (pattern % 5) {
-    case 0: // 縦縞
-      for (let x = 0; x < 128; x += 32) ctx.fillRect(x, 0, 14, 128);
+  ctx.fillRect(0, 0, size, size);
+  ctx.save();
+  ctx.beginPath(); ctx.rect(0, 0, size, waist); ctx.clip();
+  ctx.fillStyle = ctx.strokeStyle = accent;
+  const panel = (coords: number[][]) => {
+    ctx.beginPath(); ctx.moveTo(coords[0][0], coords[0][1]);
+    for (const [x, y] of coords.slice(1)) ctx.lineTo(x, y);
+    ctx.closePath(); ctx.fill();
+  };
+  switch (pattern % 6) {
+    case 0: // A continuous sash across the chest and back.
+      panel([[-16, 36], [0, 2], [256, 242], [512, 2], [528, 36], [256, 310]]);
       break;
-    case 1: // 横縞
-      for (let y = 0; y < 128; y += 32) ctx.fillRect(0, y, 128, 14);
+    case 1:
+      ctx.fillRect(0, 100, size, 53); ctx.fillRect(0, 164, size, 15);
       break;
-    case 2: // 星
-      for (let i = 0; i < 6; i += 1) {
-        ctx.beginPath();
-        ctx.arc(20 + (i % 3) * 44, 30 + Math.floor(i / 3) * 64, 10, 0, Math.PI * 2);
-        ctx.fill();
+    case 2:
+      for (let x = -64; x < size; x += 128) {
+        panel([[x, 152], [x + 64, 40], [x + 128, 152], [x + 64, 264]]);
       }
       break;
-    case 3: // たすき
-      ctx.save();
-      ctx.translate(64, 64);
-      ctx.rotate(Math.PI / 4);
-      ctx.fillRect(-90, -14, 180, 28);
-      ctx.restore();
+    case 3:
+      ctx.fillRect(0, 0, size / 4, waist); ctx.fillRect(size / 2, 0, size / 4, waist);
       break;
-    default: // 菱形
-      for (let y = 0; y < 128; y += 42) {
-        for (let x = 0; x < 128; x += 42) {
-          ctx.beginPath();
-          ctx.moveTo(x + 21, y);
-          ctx.lineTo(x + 42, y + 21);
-          ctx.lineTo(x + 21, y + 42);
-          ctx.lineTo(x, y + 21);
-          ctx.closePath();
-          ctx.fill();
-        }
+    case 4:
+      for (let x = -128; x < size; x += 256) {
+        panel([[x, 48], [x + 128, 154], [x + 256, 48], [x + 256, 109], [x + 128, 221], [x, 109]]);
+      }
+      break;
+    default:
+      for (let row = 0; row < 4; row++) for (let col = row % 2; col < 8; col += 2) {
+        ctx.fillRect(col * 64, row * 78, 64, 78);
       }
   }
-  return toTexture(canvas);
+  // Topstitching follows the real side seams independently of the printed motif.
+  for (const x of [128, 384]) {
+    ctx.fillStyle = "rgba(20,14,21,0.15)"; ctx.fillRect(x - 2, 0, 3, waist);
+    ctx.fillStyle = "rgba(255,247,230,0.3)";
+    for (let y = 3; y < waist; y += 6) ctx.fillRect(x + 2, y, 1, 3);
+  }
+  ctx.restore();
+  const contrastSleeve = ((pattern >>> 4) & 1) === 0;
+  ctx.fillStyle = contrastSleeve ? accent : color;
+  ctx.fillRect(0, waist, size, size - waist);
+  ctx.fillStyle = contrastSleeve ? color : accent;
+  ctx.fillRect(0, waist + 58, size, 25);
+  if (pattern & 2) ctx.fillRect(0, waist + 93, size, 19);
+  ctx.fillRect(0, 484, size, 28);
+  const texture = toTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  return texture;
 };
 
 /** 馬名ラベル（スプライト用） */

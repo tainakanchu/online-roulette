@@ -3,7 +3,7 @@ import type { RaceWind } from "../../../utils/raceWind";
 import type { CourseUniforms } from "./surfaceCommon";
 
 // 競馬場に吹く風。向きと平均の強さ（utils/raceWind.ts）から、時刻と場所ごとの風を求める。
-// 旗と尻尾の物理（clothFlag.ts・tailPhysics.ts）はここで求めた風を受け、芝と木のシェーダーには向きと強さを渡す。
+// 旗と馬の尾はここで求めた風を受け、芝と木のシェーダーには向きと強さを渡す。
 //
 // 風は一定ではなく、
 // - 突風（強弱のうねり）は風下へ流れていくので、風上の旗ほど先にはためき、少し遅れて風下の旗が続く

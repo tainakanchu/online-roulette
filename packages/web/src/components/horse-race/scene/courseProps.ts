@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { createCourseFlowers } from "./paddockFlowers";
+import { createSignTexture } from "./textures";
 import { createFinishPostArt, createFurlongNumberAtlas } from "./courseSignTextures";
 import type { ClothFlags } from "./clothFlag";
 import { createFlagMaterial, createFlagUniforms } from "./flag";
@@ -61,6 +63,7 @@ export class CourseProps {
   private readonly flagCloth = createFlagCloth();
   private readonly furlongAtlas = createFurlongNumberAtlas();
   private readonly finishArt = createFinishPostArt();
+  private readonly finishBed = createCourseFlowers(9.8, 1.25, 0.33, [0, 4, 1, 4, 0, 6]);
   /** 物理エンジンで布を動かす旗。物理エンジンを読み込むまでは null で、旗は頂点シェーダーでなびかせる */
   private clothFlags: ClothFlags | null = null;
 
@@ -69,7 +72,7 @@ export class CourseProps {
     sunDirection: THREE.Vector3
   ) {
     this.flagUniforms = createFlagUniforms(sunDirection);
-    this.disposables.push(this.furlongAtlas, this.finishArt, this.flagCloth);
+    this.disposables.push(this.furlongAtlas, this.finishArt, this.flagCloth, this.finishBed);
   }
 
   /** 物理エンジンの旗に切り替える（次に組み立てる旗から物理で動かす） */
@@ -198,7 +201,49 @@ export class CourseProps {
   }
 
   finishPost() {
-    return this.build(this.models.finishPost, { material: this.signMaterial("finish", this.finishArt.texture) });
+    const group = new THREE.Group();
+    const post = this.build(this.models.finishPost, { material: this.signMaterial("finish", this.finishArt.texture) });
+    post.scale.set(0.63, 0.84, 1);
+    group.add(post);
+
+    // Nakayama's decorated winning post has a high horseshoe-shaped arch around
+    // the photo slit. Keep the field visible between its narrow uprights.
+    const arch = new THREE.Shape();
+    arch.absarc(0, 2.95, 2.65, 0, Math.PI, false);
+    arch.lineTo(-2.65, 0.4);
+    arch.lineTo(-2.32, 0.4);
+    arch.lineTo(-2.32, 2.95);
+    arch.absarc(0, 2.95, 2.32, Math.PI, 0, true);
+    arch.lineTo(2.32, 0.4);
+    arch.lineTo(2.65, 0.4);
+    arch.closePath();
+    const archGeometry = new THREE.ExtrudeGeometry(arch, { depth: 0.3, bevelThickness: 0.045,
+      bevelSize: 0.045, bevelSegments: 2, curveSegments: 48 });
+    this.instanceDisposables.push(archGeometry);
+    const archMesh = new THREE.Mesh(archGeometry, this.material("GrandstandGreen", new THREE.Color("#21634d")));
+    archMesh.castShadow = true;
+    group.add(archMesh);
+
+    const signGeometry = new THREE.PlaneGeometry(2.15, 0.30);
+    const name = createSignTexture("NAKAYAMA", "#205743", "#f2eee0");
+    const nameMat = new THREE.MeshStandardMaterial({ map: name, roughness: 0.74 });
+    const panel = new THREE.Mesh(signGeometry, nameMat);
+    panel.position.set(0, 5.42, 0.36);
+    group.add(panel);
+    this.instanceDisposables.push(signGeometry, name, nameMat);
+
+    // Low planted borders flank the timing slit on both sides.
+    const planter = new THREE.BoxGeometry(9.8, 0.32, 1.25);
+    const bed = new THREE.Mesh(planter, this.material("PlantingBorder", new THREE.Color("#6f7466")));
+    bed.position.set(0, 0.17, 0.15);
+    group.add(bed);
+    const flowers = new THREE.Mesh(this.finishBed.geometry, this.finishBed.material);
+    flowers.name = "Winning post flowers";
+    flowers.position.z = bed.position.z;
+    flowers.receiveShadow = true;
+    group.add(flowers);
+    this.instanceDisposables.push(planter);
+    return group;
   }
 
   patrolTower() {

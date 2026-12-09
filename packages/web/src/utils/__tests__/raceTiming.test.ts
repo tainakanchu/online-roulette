@@ -6,21 +6,13 @@ import {
   winnerTime,
   type RunningStyle,
 } from "@tainakanchu/roulette-core";
-import { CAMERA_PLANS, CAMERA_PLAN_REFERENCE_METERS, shotForDistance, shotForFraction } from "../raceCamera";
 import { winningTimeSeconds } from "../raceResult";
 import {
-  isSlowMotion,
   MAX_POST_FINISH_SECONDS,
-  planReplay,
+  replayStartTime,
   POST_FINISH_FAST_FORWARD,
   recordingBitsPerSecond,
-  REPLAY_MAX_SPEEDUP,
-  REPLAY_NORMAL_METERS,
-  REPLAY_SLOW_AFTER_METERS,
-  REPLAY_SLOW_BEFORE_METERS,
-  SLOW_MOTION_REMAINING_METERS,
-  SLOW_MOTION_SCALE,
-  targetTimeScale,
+  liveRaceStep,
 } from "../raceTiming";
 
 // 再現性のある疑似乱数（mulberry32）
@@ -38,33 +30,27 @@ const STYLES: RunningStyle[] = ["front", "stalker", "closer", "deep"];
 const secondsPerUnit = (race: ReturnType<typeof simulateHorseRace>, meters: number) =>
   winningTimeSeconds(meters, "dirt", "soft") / winnerTime(race);
 
-describe("接戦のスローモーション", () => {
-  it("ゴールまでの残りが一定の距離を切ってから、1・2 着が接戦のときだけ", () => {
-    const base = { winnerCrossed: false, gapTop2: 0.1, closeGap: 0.3 };
-    expect(isSlowMotion({ ...base, remainingMeters: SLOW_MOTION_REMAINING_METERS + 1 })).toBe(false);
-    expect(isSlowMotion({ ...base, remainingMeters: SLOW_MOTION_REMAINING_METERS - 1 })).toBe(true);
-    expect(isSlowMotion({ ...base, remainingMeters: 10, gapTop2: 0.5 })).toBe(false);
-    expect(isSlowMotion({ ...base, remainingMeters: 10, winnerCrossed: true })).toBe(false);
-  });
-
-  it("距離が長くても、スローは実時間で十数秒以内に収まる（割合で決めると 3200m で 40 秒になっていた）", () => {
-    for (const meters of [1200, 2400, 3200, 3600]) {
-      // 勝ち馬の平均の速さで、スローの区間を走りきるのにかかる実時間
-      const speed = meters / winningTimeSeconds(meters, "dirt", "soft");
-      const slowSeconds = SLOW_MOTION_REMAINING_METERS / speed / SLOW_MOTION_SCALE;
-      expect(slowSeconds).toBeLessThan(15);
+describe("中継の時計", () => {
+  it.each([1200, 1600, 2500, 3200, 3600])("%im は描画の間隔が変わっても勝ち時計どおりに入線する", (meters) => {
+    const race = simulateHorseRace({ strengths: [1, 1], styles: ["front", "deep"], target: raceTarget(meters), random: seeded(19) });
+    const duration = winningTimeSeconds(meters, "turf", "firm");
+    const rate = winnerTime(race) / duration;
+    for (const frameSeconds of [1 / 60, 1 / 12, 0.42]) {
+      let elapsed = 0;
+      let raceTime = 0;
+      while (elapsed < duration) {
+        const dt = Math.min(frameSeconds, duration - elapsed);
+        raceTime += liveRaceStep(dt, false, false) * rate;
+        elapsed += dt;
+      }
+      expect(raceTime).toBeCloseTo(winnerTime(race), 7);
     }
   });
-});
 
-describe("ゴール後の確定", () => {
-  it("着順掲示板を映している間だけ、まだ走っている後続を早送りする", () => {
-    expect(targetTimeScale({ slowMotion: false, showingBoard: true, allFinished: false })).toBe(
-      POST_FINISH_FAST_FORWARD
-    );
-    expect(targetTimeScale({ slowMotion: false, showingBoard: true, allFinished: true })).toBe(1);
-    expect(targetTimeScale({ slowMotion: false, showingBoard: false, allFinished: false })).toBe(1);
-    expect(targetTimeScale({ slowMotion: true, showingBoard: false, allFinished: false })).toBe(SLOW_MOTION_SCALE);
+  it("ゴール後、掲示板を映している間だけ後続を早送りする", () => {
+    expect(liveRaceStep(0.2, true, false)).toBe(0.2 * POST_FINISH_FAST_FORWARD);
+    expect(liveRaceStep(0.2, true, true)).toBe(0.2);
+    expect(liveRaceStep(0.2, false, false)).toBe(0.2);
   });
 
   it("18 頭立て 3200m でも、早送りすれば上限の時間までに全馬がゴールする（後ろの馬が走っているうちに確定しない）", () => {
@@ -95,76 +81,16 @@ describe("ゴール後の確定", () => {
 });
 
 describe("ニュースの VTR", () => {
-  it("決まった秒数に収まり、等速の部分も実際の速さの数倍までにとどめる（速すぎるとカメラが追いつけない）", () => {
-    for (const meters of [1000, 1600, 3200, 3600]) {
-      const race = simulateHorseRace({
-        strengths: [1, 1, 1, 1, 1, 1],
-        styles: [...STYLES, ...STYLES].slice(0, 6),
-        target: raceTarget(meters),
-        random: seeded(meters),
-      });
-      const finish = winnerTime(race);
-      const metersPerTime = meters / finish;
-      const realRate = 1 / secondsPerUnit(race, meters);
-      for (const normalSeconds of [4, 6, 20]) {
-        const slowSeconds = 5.3;
-        const plan = planReplay({ finishTime: finish, metersPerTime, normalSeconds, slowSeconds, realRate });
-        // 等速の部分とスローの部分が、それぞれ決めた秒数で終わる
-        expect((plan.slowFrom - plan.from) / plan.normalRate).toBeCloseTo(normalSeconds, 5);
-        expect(
-          ((REPLAY_SLOW_BEFORE_METERS + REPLAY_SLOW_AFTER_METERS) / metersPerTime) / plan.slowRate
-        ).toBeCloseTo(slowSeconds, 5);
-        // 等速の部分は実際の速さの REPLAY_MAX_SPEEDUP 倍まで、スローは実際より遅い
-        expect(plan.normalRate).toBeLessThanOrEqual(realRate * REPLAY_MAX_SPEEDUP + 1e-9);
-        expect(plan.slowRate).toBeLessThan(realRate);
-        // 映す範囲は最長でも最後の直線の長さまで。4 秒あれば 100m 以上は映る
-        const shownMeters = (plan.slowFrom - plan.from) * metersPerTime;
-        expect(shownMeters).toBeLessThanOrEqual(REPLAY_NORMAL_METERS + 1e-6);
-        expect(shownMeters).toBeGreaterThan(100);
-      }
+  it.each([1200, 1600, 3200, 3600])("%im は本放送と同じ速さで入線し、入線後も2秒続く", (meters) => {
+    const race = simulateHorseRace({ strengths: [1, 1], styles: ["front", "deep"], target: raceTarget(meters), random: seeded(meters) });
+    const finish = winnerTime(race);
+    const rate = 1 / secondsPerUnit(race, meters);
+    const clip = 9.5;
+    const from = replayStartTime(finish, clip, rate);
+    for (const elapsed of [0, 3, 7.5, clip]) {
+      expect((from + elapsed * rate - finish) / rate).toBeCloseTo(elapsed - (clip - 2), 7);
     }
-  });
-});
-
-describe("距離で決めるカット割り", () => {
-  it("基準の距離以下は、進み具合の割合で決める（従来どおり）", () => {
-    for (const plan of CAMERA_PLANS) {
-      for (const meters of [500, CAMERA_PLAN_REFERENCE_METERS]) {
-        for (let run = 0; run < meters; run += 37) {
-          expect(shotForDistance(plan, run, meters)).toBe(shotForFraction(plan, run / meters));
-        }
-      }
-    }
-  });
-
-  it("長いレースでも、1 カットが基準の距離の 1 カットより長く続かない", () => {
-    for (const plan of CAMERA_PLANS) {
-      const longest = Math.max(
-        ...plan.cuts.map(([until], i) => (until - (i > 0 ? plan.cuts[i - 1][0] : 0)) * CAMERA_PLAN_REFERENCE_METERS)
-      );
-      for (const meters of [1000, 1600, 2400, 3200, 3600]) {
-        let current = shotForDistance(plan, 0, meters);
-        let since = 0;
-        for (let run = 1; run <= meters; run += 1) {
-          const shot = shotForDistance(plan, run, meters);
-          if (shot !== current) {
-            current = shot;
-            since = run;
-          }
-          // 同じカットが続く（同名のカットが連続する場合はつながって見えるので 2 カット分まで許す）
-          expect(run - since).toBeLessThanOrEqual(longest * 2 + 1);
-        }
-      }
-    }
-  });
-
-  it("長いレースでも、始まりとゴール前のカットは基準の距離のときと同じ", () => {
-    for (const plan of CAMERA_PLANS) {
-      const last = plan.cuts[plan.cuts.length - 1][1];
-      expect(shotForDistance(plan, 0, 3200)).toBe(plan.cuts[0][1]);
-      expect(shotForDistance(plan, 3199, 3200)).toBe(last);
-      expect(shotForDistance(plan, 3199, 3200)).toBe(shotForFraction(plan, 799 / 800));
-    }
+    expect(replayStartTime(0.01, clip, rate)).toBe(0);
   });
 });
 

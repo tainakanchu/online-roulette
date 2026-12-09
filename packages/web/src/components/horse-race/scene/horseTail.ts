@@ -1,164 +1,229 @@
 import * as THREE from "three";
+import { gallopCadence, gallopElevation, gallopPitch } from "./horseGait";
 
-// 馬の尻尾。細長い毛の房（リボン状の板）を束ね、なびきは頂点シェーダーで動かす。
-// 房は根元（原点）から -X 方向へ伸びる形で作り、尻尾全体の向き（垂れる・上がる）は親のグループの回転で決める。
+// The dock, switch and feathered ends form one continuous, camera-independent
+// surface. Each ring is weighted to the same centreline, including its fringe.
+const JOINTS = 11;
+const LENGTH = 1.35;
+const RINGS = 23;
+const SIDES = 42;
+const SAMPLE_HZ = 120;
+const HISTORY_SIZE = 36;
+const BACK = new THREE.Vector3(-1, 0, 0);
 
-const STRANDS = 34;
-const SEGMENTS = 8;
-
-/** 種から決まる乱数（mulberry32）。馬ごとに房の長さや広がりを変える */
-const seededRandom = (seed: number) => () => {
-  seed = (seed + 0x6d2b79f5) | 0;
-  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-};
-
-/**
- * 尻尾のジオメトリ。房 1 本 = 根元から先まで SEGMENTS 個の区間を持つ細い帯。
- * aStrand: x = 根元 0 〜 先 1、y = 房ごとの位相、z = 房ごとの揺れの大きさ
- */
-export const createTailGeometry = (seed: number, length = 0.95) => {
-  const random = seededRandom(seed);
-  const positions: number[] = [];
-  const normals: number[] = [];
-  const strands: number[] = [];
-  const indices: number[] = [];
-  for (let s = 0; s < STRANDS; s += 1) {
-    // 根元は小さな円の中に、先へ行くほど外へ広がる
-    const angle = random() * Math.PI * 2;
-    const rootRadius = Math.sqrt(random()) * 0.05;
-    const spread = 0.05 + random() * 0.09;
-    const strandLength = length * (0.82 + random() * 0.22);
-    const phase = random();
-    const amplitude = 0.7 + random() * 0.6;
-    const dirY = Math.cos(angle);
-    const dirZ = Math.sin(angle);
-    const base = positions.length / 3;
-    for (let k = 0; k <= SEGMENTS; k += 1) {
-      const t = k / SEGMENTS;
-      const radius = rootRadius + spread * t * t;
-      const x = -strandLength * t;
-      const y = dirY * radius;
-      const z = dirZ * radius;
-      // 帯の幅は根元が太く、先は細い。帯の向きは尻尾の軸を回る接線方向
-      const width = 0.034 * (1 - t) + 0.008;
-      for (const side of [-1, 1]) {
-        positions.push(x, y - dirZ * width * 0.5 * side, z + dirY * width * 0.5 * side);
-        // 法線は尻尾の軸から外向き。尻尾全体が 1 本の太い毛束として丸く照らされる
-        normals.push(0, dirY, dirZ);
-        strands.push(t, phase, amplitude);
-      }
-      if (k < SEGMENTS) {
-        const a = base + k * 2;
-        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+function makeSwitch(seed: number) {
+  const positions: number[] = [], uvs: number[] = [], colors: number[] = [];
+  const flutterSin: number[] = [], flutterCos: number[] = [];
+  const joints: number[] = [], weights: number[] = [], indices: number[] = [];
+  const seedAngle = (seed % 617) * 0.01;
+  // The inner hair stays dense behind the transparent ends of the longer
+  // outer locks. Both shells attach inside the rump, without an exposed cap.
+  for (const outer of [false, true]) {
+    const offset = positions.length / 3;
+    for (let row = 0; row <= RINGS; row++) for (let col = 0; col <= SIDES; col++) {
+      const u = col / SIDES, t = row / RINGS, phi = u * Math.PI * 2;
+      const wave = Math.sin(7 * phi + seedAngle + 0.63 * t) + 0.42 * Math.sin(13 * phi + 2 * t);
+      const tip = Math.pow(t, 3);
+      const feather = 0.054 + 0.030 * Math.sin(5 * phi + seedAngle) + 0.022 * Math.sin(11 * phi - seedAngle);
+      const along = t * (outer ? 1 : 0.91) - tip * feather;
+      const radius = 0.062 + 0.064 * THREE.MathUtils.smoothstep(t, 0, 0.29)
+        - 0.027 * THREE.MathUtils.smoothstep(t, 0.44, 0.89)
+        - 0.043 * THREE.MathUtils.smoothstep(t, 0.77, 1);
+      const width = radius * (outer ? 1 : 0.70) * (1 + (outer ? 0.052 : 0.025) * wave);
+      const angle = phi + 0.11 * Math.sin(3.6 * t + seedAngle) * t;
+      positions.push(-along * LENGTH, Math.cos(angle) * width * 0.82, Math.sin(angle) * width);
+      // A few neighbouring locks share their motion. Toward the cut ends,
+      // the translucent guard hairs can lag independently of the dense core.
+      const fringe = outer ? THREE.MathUtils.smoothstep(t, 0.54, 1) ** 2 : 0;
+      const lag = 1.28 * Math.sin(3 * phi + seedAngle) + 0.27 * Math.sin(5 * phi + 1.2 * t);
+      flutterSin.push(0.009 * fringe * Math.sin(lag), 0.057 * fringe * Math.cos(lag), 0.030 * fringe * Math.sin(lag + 0.45));
+      flutterCos.push(-0.009 * fringe * Math.cos(lag), 0.057 * fringe * Math.sin(lag), -0.030 * fringe * Math.cos(lag + 0.45));
+      uvs.push(u, 1 - (outer ? t * t : t * 0.70));
+      const shade = (outer ? 0.99 : 0.72) + 0.10 * wave + 0.13 * t;
+      colors.push(shade, shade * (1 - 0.025 * t), shade * (1 - 0.055 * t));
+      const joint = along * (JOINTS - 1), a = Math.min(Math.floor(joint), JOINTS - 2);
+      joints.push(a, a + 1, 0, 0);
+      weights.push(1 - (joint - a), joint - a, 0, 0);
+      if (row < RINGS && col < SIDES) {
+        const v = offset + row * (SIDES + 1) + col, w = v + SIDES + 1;
+        indices.push(v, w, v + 1, v + 1, w, w + 1);
       }
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute("aStrand", new THREE.Float32BufferAttribute(strands, 3));
+  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(joints, 4));
+  geometry.setAttribute("skinWeight", new THREE.Float32BufferAttribute(weights, 4));
+  geometry.morphTargetsRelative = true;
+  geometry.morphAttributes.position = [new THREE.Float32BufferAttribute(flutterSin, 3), new THREE.Float32BufferAttribute(flutterCos, 3)];
   geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  // Average the normal on the UV seam without joining the different UVs.
+  const normals = geometry.getAttribute("normal"), n = new THREE.Vector3(), m = new THREE.Vector3();
+  for (let row = 0; row < 2 * (RINGS + 1); row++) {
+    const a = row * (SIDES + 1), b = a + SIDES;
+    n.fromBufferAttribute(normals, a).add(m.fromBufferAttribute(normals, b)).normalize();
+    normals.setXYZ(a, n.x, n.y, n.z); normals.setXYZ(b, n.x, n.y, n.z);
+  }
   return geometry;
-};
-
-/** 尻尾 1 本ぶんのユニフォーム（馬ごと） */
-export interface TailUniforms {
-  uTailTime: { value: number };
-  /** 走る速さ 0..1（なびき具合） */
-  uTailSpeed: { value: number };
 }
 
-export const createTailUniforms = (): TailUniforms => ({
-  uTailTime: { value: 0 },
-  uTailSpeed: { value: 0 },
-});
+export class HorseTail {
+  readonly mesh: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
+  private readonly bones: THREE.Bone[] = [];
+  private readonly pitch = new Float32Array(JOINTS);
+  private readonly yaw = new Float32Array(JOINTS);
+  private readonly direction = new THREE.Vector3();
+  private readonly previous = new THREE.Quaternion();
+  private readonly orientation = new THREE.Quaternion();
+  private readonly offset: number;
+  private draft = 0;
+  private crosswind = 0;
+  private initialized = false;
+  private readonly heaveHistory = new Float32Array(HISTORY_SIZE);
+  private newest = 0;
+  private remainder = 0;
+  private lastHeave = 0;
 
-const TAIL_VERTEX = /* glsl */ `
-  #include <begin_vertex>
-  float tailT = aStrand.x;
-  float tailPhase = aStrand.y * 6.2831;
-  float tailAmp = aStrand.z;
-  float tailEnv = tailT * tailT;
-  // 根元から先へ走る波。走るほど速く大きく、止まっているとゆっくり小さく揺れる
-  float tailFreq = 2.0 + 9.0 * uTailSpeed;
-  float waveY = sin(uTailTime * tailFreq - tailT * 6.5 + tailPhase) * (0.035 + 0.11 * uTailSpeed);
-  float waveZ = cos(uTailTime * tailFreq * 0.8 - tailT * 5.0 + tailPhase * 1.7) * (0.03 + 0.07 * uTailSpeed);
-  transformed.y += waveY * tailEnv * tailAmp;
-  transformed.z += waveZ * tailEnv * tailAmp;
-  // 走ると毛先が広がってなびき、止まると先が重みで下へ垂れる（親の回転に対してローカルの -Y が下寄り）
-  transformed.yz *= 1.0 + uTailSpeed * 0.7 * tailT;
-  transformed.y -= (1.0 - uTailSpeed) * 0.12 * tailEnv;
-`;
-
-const TAIL_SHADING = /* glsl */ `
-  {
-    // 毛の流れに沿った帯状の光沢（Kajiya-Kay）。毛の向き（ローカルの -X）と、光と視線の中間の方向から求める
-    #if NUM_DIR_LIGHTS > 0
-      vec3 hairTangent = normalize(vTailTangent);
-      vec3 hairHalf = normalize(directionalLights[0].direction + normalize(vViewPosition));
-      float hairDot = dot(hairTangent, hairHalf);
-      float hairSpec = pow(sqrt(max(0.0, 1.0 - hairDot * hairDot)), 60.0);
-      outgoingLight += directionalLights[0].color * hairSpec * 0.18 * (0.3 + 0.7 * vTailT);
-    #endif
+  constructor(private readonly seed: number, color: string, map: THREE.Texture) {
+    this.offset = (seed % 503) * 0.043;
+    const material = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(color).lerp(new THREE.Color("#7c6c62"), 0.31),
+      vertexColors: true, map, roughness: 0.74, specularIntensity: 0.21,
+      sheen: 0.22, sheenRoughness: 0.80,
+      sheenColor: new THREE.Color(color).lerp(new THREE.Color("#8b7967"), 0.32),
+      alphaTest: 0.32, alphaToCoverage: true,
+    });
+    this.mesh = new THREE.SkinnedMesh(makeSwitch(seed), material);
+    for (let i = 0; i < JOINTS; i++) {
+      const joint = new THREE.Bone();
+      if (i === 0) this.mesh.add(joint);
+      else {
+        joint.position.x = -LENGTH / (JOINTS - 1);
+        this.bones[i - 1].add(joint);
+      }
+      this.bones.push(joint);
+    }
+    this.mesh.bind(new THREE.Skeleton(this.bones));
+    this.mesh.name = "Horse tail";
+    this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(-0.55, -0.53, 0), 0.94);
+    // Embed the first part of the dock under the croup in every gait.
+    this.mesh.position.set(-0.925, 1.635, 0);
+    this.update(0, 0, 0, 0);
   }
-`;
 
-/** 尻尾のマテリアル。毛色は鬣（たてがみ）と同じ色を渡す */
-export const createTailMaterial = (color: THREE.ColorRepresentation, uniforms: TailUniforms) => {
-  const material = new THREE.MeshStandardMaterial({ color, roughness: 0.7, side: THREE.DoubleSide });
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader =
-      "attribute vec3 aStrand;\nuniform float uTailTime;\nuniform float uTailSpeed;\nvarying float vTailT;\nvarying vec3 vTailTangent;\n" +
-      shader.vertexShader.replace(
-        "#include <begin_vertex>",
-        TAIL_VERTEX + "\n  vTailT = tailT;\n  vTailTangent = normalize((modelViewMatrix * vec4(-1.0, 0.0, 0.0, 0.0)).xyz);"
-      );
-    shader.fragmentShader =
-      "varying float vTailT;\nvarying vec3 vTailTangent;\n" +
-      shader.fragmentShader
-        // 根元は暗く、毛先は光を透かして少し明るい
-        .replace("#include <color_fragment>", "#include <color_fragment>\n  diffuseColor.rgb *= mix(0.55, 1.15, vTailT);")
-        // 両面とも外向きの法線のまま照らす（帯の裏表で明暗が反転しないように）
-        .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);")
-        .replace("#include <opaque_fragment>", TAIL_SHADING + "\n#include <opaque_fragment>");
-  };
-  return material;
-};
+  setWind(world: THREE.Vector3, heading: number) {
+    const c = Math.cos(heading), s = Math.sin(heading);
+    this.draft = -(world.x * c - world.z * s);
+    this.crosswind = world.x * s + world.z * c;
+  }
 
-/**
- * 物理エンジンで動かす尻尾（tailPhysics.ts）のマテリアル。頂点はワールド座標で毎フレーム書き換えるので、頂点シェーダーでは揺らさない。
- * 毛の流れの向き（aTangent、ワールド座標）は頂点ごとに渡し、毛色は頂点カラー（馬ごとに違う）
- */
-export const createSimulatedTailMaterial = () => {
-  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, side: THREE.DoubleSide });
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      "attribute vec3 aStrand;\nattribute vec3 aTangent;\nvarying float vTailT;\nvarying vec3 vTailTangent;\n" +
-      shader.vertexShader.replace(
-        "#include <begin_vertex>",
-        "#include <begin_vertex>\n  vTailT = aStrand.x;\n  vTailTangent = normalize((viewMatrix * vec4(aTangent, 0.0)).xyz);"
-      );
-    shader.fragmentShader =
-      "varying float vTailT;\nvarying vec3 vTailTangent;\n" +
-      shader.fragmentShader
-        .replace("#include <color_fragment>", "#include <color_fragment>\n  diffuseColor.rgb *= mix(0.55, 1.15, vTailT);")
-        .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\n  normal = normalize(vNormal);")
-        .replace("#include <opaque_fragment>", TAIL_SHADING + "\n#include <opaque_fragment>");
-  };
-  return material;
-};
+  /** Sample the rise and fall of the actual tail attachment at fixed time
+   * intervals. The same stored movement reaches each joint a little later. */
+  private recordHeave(height: number, dt: number, cut: boolean) {
+    if (cut || !this.initialized || dt >= HISTORY_SIZE / SAMPLE_HZ) {
+      this.heaveHistory.fill(height);
+      this.remainder = 0;
+    } else if (dt > 0) {
+      const span = this.remainder + dt;
+      const samples = Math.floor(span * SAMPLE_HZ);
+      for (let k = 1; k <= samples; k++) {
+        this.newest = (this.newest + 1) % HISTORY_SIZE;
+        const fraction = (k / SAMPLE_HZ - this.remainder) / dt;
+        this.heaveHistory[this.newest] = THREE.MathUtils.lerp(this.lastHeave, height, fraction);
+      }
+      this.remainder = span - samples / SAMPLE_HZ;
+    }
+    this.lastHeave = height;
+  }
 
-/** 影も揺れに合わせる（影を描くときも同じように頂点を動かす） */
-export const createTailDepthMaterial = (uniforms: TailUniforms) => {
-  const material = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
-  material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader =
-      "attribute vec3 aStrand;\nuniform float uTailTime;\nuniform float uTailSpeed;\n" +
-      shader.vertexShader.replace("#include <begin_vertex>", TAIL_VERTEX);
-  };
-  return material;
-};
+  private delayedHeave(seconds: number) {
+    if (seconds <= this.remainder) {
+      return THREE.MathUtils.lerp(this.lastHeave, this.heaveHistory[this.newest], seconds / Math.max(1e-8, this.remainder));
+    }
+    const age = (seconds - this.remainder) * SAMPLE_HZ;
+    const i = Math.floor(age), a = (this.newest + HISTORY_SIZE - i) % HISTORY_SIZE;
+    return THREE.MathUtils.lerp(this.heaveHistory[a], this.heaveHistory[(a + HISTORY_SIZE - 1) % HISTORY_SIZE], age - i);
+  }
+
+  attachmentHeight(elevation: number, pitch: number) {
+    const dock = this.mesh.position;
+    return elevation + dock.x * Math.sin(pitch) + dock.y * (Math.cos(pitch) - 1);
+  }
+
+  private strideHeight(phase: number, speedFraction: number) {
+    return this.attachmentHeight(gallopElevation(phase, speedFraction), gallopPitch(phase, speedFraction));
+  }
+
+  update(dt: number, speed: number, phase: number, time: number, cut = false, croupHeight?: number) {
+    const gallop = THREE.MathUtils.smoothstep(speed, 2.2, 16);
+    const air = THREE.MathUtils.clamp(gallop + this.draft * 0.011, 0, 1);
+    const speedFraction = THREE.MathUtils.clamp(speed / 16, 0, 1);
+    const heave = croupHeight ?? this.strideHeight(phase, speedFraction);
+    this.recordHeave(heave, Math.max(0, dt), cut);
+    if (cut && gallop > 0) {
+      // A replay may seek straight from a halted result pose into a gallop.
+      // Restore the preceding fraction of this stride before drawing its tip.
+      const rate = gallopCadence(speedFraction, this.seed) * Math.PI * 2;
+      const rest = heave - this.strideHeight(phase, speedFraction);
+      for (let age = 1; age < HISTORY_SIZE; age++) {
+        this.heaveHistory[(this.newest + HISTORY_SIZE - age) % HISTORY_SIZE] =
+          rest + this.strideHeight(phase - rate * age / SAMPLE_HZ, speedFraction);
+      }
+    }
+    const travelTime = 0.175 - 0.018 * air + 0.008 * Math.sin(this.offset);
+    const excitation = gallop * (1.35 + 0.10 * Math.sin(this.offset));
+    const side = Math.tanh(this.crosswind * 0.067) * (0.24 - gallop * 0.09);
+    const swish = Math.max(0, Math.sin(time * 0.62 + this.offset)) ** 6 * Math.sin(time * 2.3 + this.offset);
+    const fringePhase = phase - 1.9 + 0.38 * Math.sin(time * 1.9 + this.offset) + 0.18 * side;
+    const fringe = this.mesh.morphTargetInfluences!;
+    fringe[0] = gallop * Math.sin(fringePhase);
+    fringe[1] = gallop * Math.cos(fringePhase);
+    let currentHeave = heave;
+    this.previous.identity();
+    for (let i = 0; i < JOINTS; i++) {
+      const t = i / (JOINTS - 1);
+      // The short dock points rearward. Hair below it hangs close to the
+      // hocks at a walk and streams out under the relative wind at a gallop.
+      const fall = 1 - Math.exp(-t * 8);
+      const walkPitch = 0.35 + 1.22 * fall;
+      const arch = Math.exp(-(((t - 0.46) / 0.32) ** 2));
+      const freeEnd = THREE.MathUtils.smoothstep(t, 0.68, 1);
+      const runPitch = 0.43 - 0.53 * arch + 0.17 * t * t - 0.32 * freeEnd;
+      const walk = 0.016 * (1 - gallop) * t * Math.sin(phase - 4.2 * t + this.offset);
+      const aim = THREE.MathUtils.lerp(walkPitch, runPitch, air) + walk;
+      const sway = t * (side + (1 - gallop) * (0.055 * Math.sin(phase * 0.5 - 2.8 * t) + 0.22 * swish));
+      // Successive hind-leg push-offs carry the free end across the hocks.
+      // Accumulate this transverse motion downstream of the short dock.
+      const lateral = gallop * Math.sin(t * 1.5) * (0.14 * Math.sin(phase * 0.5 - 1.9 * t + this.offset)
+        + 0.045 * Math.sin(phase - 2.1 * t + this.offset * 0.3));
+      // Leave the root fixed to the rump. Inertia increases smoothly towards
+      // the tip, independent of camera cuts, world position and physics loading.
+      const blend = this.initialized && !cut ? -Math.expm1(-dt / (0.065 + 0.175 * t)) : 1;
+      this.pitch[i] += (aim - this.pitch[i]) * blend;
+      this.yaw[i] += (sway - this.yaw[i]) * blend;
+      // A passing wave has a displacement, not a succession of independent
+      // angular oscillations. Take its slope across this fixed-length segment.
+      // A rising croup thus lifts the dock first while the switch still trails.
+      const nextT = (i + 1) / (JOINTS - 1);
+      const lag = travelTime * nextT * (0.70 + 0.30 * nextT);
+      const nextHeave = this.delayedHeave(lag);
+      const slope = THREE.MathUtils.clamp((currentHeave - nextHeave) * excitation * (1 + 0.47 * freeEnd) * (JOINTS - 1) / LENGTH, -0.64, 0.64);
+      currentHeave = nextHeave;
+      const pitch = this.pitch[i] + slope, yaw = this.yaw[i] + lateral, spread = Math.cos(yaw);
+      this.direction.set(-Math.cos(pitch) * spread, -Math.sin(pitch) * spread, Math.sin(yaw));
+      this.orientation.setFromUnitVectors(BACK, this.direction);
+      this.bones[i].quaternion.copy(this.previous).invert().multiply(this.orientation);
+      this.previous.copy(this.orientation);
+    }
+    this.initialized = true;
+  }
+
+  dispose() {
+    this.mesh.skeleton.dispose();
+    this.mesh.material.dispose();
+  }
+}

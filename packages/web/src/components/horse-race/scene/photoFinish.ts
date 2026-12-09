@@ -19,6 +19,8 @@ const MIRROR_BAND = 168;
 const DIVIDER = PHOTO_HEIGHT - MAIN_BAND - MIRROR_BAND;
 /** 1 フレームで撮る帯の横の解像度 */
 const STRIP_WIDTH = 32;
+// Layer 0 is the broadcast, layer 1 contains name captions. Only runners move across the slit.
+export const FINISH_RUNNER_LAYER = 2;
 /** 写真に写す高さの範囲（地面から、騎手の帽子の上まで） */
 const VIEW_BOTTOM = -0.1;
 const VIEW_TOP = 4.1;
@@ -35,6 +37,7 @@ const COPY_VERTEX = /* glsl */ `
 
 const COPY_FRAGMENT = /* glsl */ `
   uniform sampler2D tStrip;
+  uniform sampler2D tBackdrop;
   uniform float uShade;
   uniform float uFlip;
   varying vec2 vUv;
@@ -44,23 +47,31 @@ const COPY_FRAGMENT = /* glsl */ `
   }
   void main() {
     float u = mix(vUv.x, 1.0 - vUv.x, uFlip);
-    vec3 color = acesFilm(texture2D(tStrip, vec2(u, vUv.y)).rgb * 1.05) * uShade;
+    vec4 runner = texture2D(tStrip, vec2(u, vUv.y));
+    vec3 background = texture2D(tBackdrop, vec2(0.5, vUv.y)).rgb;
+    vec3 color = acesFilm(mix(background, runner.rgb, runner.a) * 1.05) * uShade;
     gl_FragColor = vec4(color, 1.0);
     #include <colorspace_fragment>
   }
 `;
 
 export interface PhotoFinishSetup {
+  /** Position of a horse in the stalls, for the sensor's pre-race test exposure. */
+  gateRunner: THREE.Vector3;
   /** ゴール線の x */
   finishX: number;
-  /** スタンド側のカメラの z（負）。鏡の側は符号を反転した z から撮る */
-  cameraZ: number;
+  finishZ: number;
+  groundY: number;
+  /** 決勝線の中心から各カメラまでの距離 */
+  railOffset: number;
   /** 写真の 1 ピクセルあたりのレースの時刻（レースの内部時刻の単位） */
   timePerPixel: number;
   /** 写真の左端の時刻（勝ち馬がゴールする時刻より少し前） */
   startTime: number;
   /** ゴール付近の馬の速さ（ワールド単位 / レースの内部時刻）。帯の横の位置を時刻に直すのに使う */
   speed: number;
+  /** Race clock units in one camera exposure (30 Hz). */
+  exposure: number;
 }
 
 export class PhotoFinish {
@@ -68,11 +79,13 @@ export class PhotoFinish {
   private readonly mirrorCamera = new THREE.OrthographicCamera(0, 1, VIEW_TOP, VIEW_BOTTOM, 0.1, 220);
   private readonly mainStrip = new THREE.WebGLRenderTarget(STRIP_WIDTH, MAIN_BAND, { type: THREE.HalfFloatType });
   private readonly mirrorStrip = new THREE.WebGLRenderTarget(STRIP_WIDTH, MIRROR_BAND, { type: THREE.HalfFloatType });
+  private readonly mainBackdrop = new THREE.WebGLRenderTarget(1, MAIN_BAND, { type: THREE.HalfFloatType });
+  private readonly mirrorBackdrop = new THREE.WebGLRenderTarget(1, MIRROR_BAND, { type: THREE.HalfFloatType });
   private readonly target = new THREE.WebGLRenderTarget(PHOTO_WIDTH, PHOTO_HEIGHT);
   private readonly copyMaterial = new THREE.ShaderMaterial({
     vertexShader: COPY_VERTEX,
     fragmentShader: COPY_FRAGMENT,
-    uniforms: { tStrip: { value: null }, uShade: { value: 1 }, uFlip: { value: 0 } },
+    uniforms: { tStrip: { value: null }, tBackdrop: { value: null }, uShade: { value: 1 }, uFlip: { value: 0 } },
     depthTest: false,
     depthWrite: false,
   });
@@ -82,6 +95,8 @@ export class PhotoFinish {
   /** 次に書く列（ピクセル） */
   private column = 0;
   private finished = false;
+  private lastExposure = -Infinity;
+  private readonly clearColor = new THREE.Color();
 
   constructor() {
     this.quad.frustumCulled = false;
@@ -105,16 +120,18 @@ export class PhotoFinish {
   }
 
   /** レースごとに撮り直す。写真は暗い灰色で塗っておく */
-  start(renderer: THREE.WebGLRenderer, setup: PhotoFinishSetup) {
+  start(renderer: THREE.WebGLRenderer, scene: THREE.Scene, setup: PhotoFinishSetup | null, hidden: THREE.Object3D[]) {
     this.setup = setup;
     this.column = 0;
     this.finished = false;
+    this.lastExposure = -Infinity;
+    if (!setup) return;
     // カメラはゴール線の延長上から、真横（z の向き）を向く。平行投影なので、手前の馬も奥の馬も同じ大きさで写る
     const height = (VIEW_TOP + VIEW_BOTTOM) / 2;
-    this.mainCamera.position.set(setup.finishX, height, setup.cameraZ);
-    this.mainCamera.lookAt(setup.finishX, height, 0);
-    this.mirrorCamera.position.set(setup.finishX, height, -setup.cameraZ);
-    this.mirrorCamera.lookAt(setup.finishX, height, 0);
+    this.mainCamera.position.set(setup.finishX, setup.groundY + height, setup.finishZ - setup.railOffset);
+    this.mainCamera.lookAt(setup.finishX, setup.groundY + height, setup.finishZ);
+    this.mirrorCamera.position.set(setup.finishX, setup.groundY + height, setup.finishZ + setup.railOffset);
+    this.mirrorCamera.lookAt(setup.finishX, setup.groundY + height, setup.finishZ);
     for (const camera of [this.mainCamera, this.mirrorCamera]) {
       camera.top = VIEW_TOP - height;
       camera.bottom = VIEW_BOTTOM - height;
@@ -122,8 +139,40 @@ export class PhotoFinish {
       camera.far = 220;
     }
     const previous = renderer.getRenderTarget();
-    const clearColor = renderer.getClearColor(new THREE.Color());
+    const clearColor = renderer.getClearColor(this.clearColor);
     const clearAlpha = renderer.getClearAlpha();
+    const visible = hidden.map(object => object.visible);
+    hidden.forEach(object => { object.visible = false; });
+    renderer.setClearColor(SKY_COLOR, 1);
+    // A stationary object forms one horizontal stripe in a line-scan photo. Record both sightlines
+    // once while the track is empty instead of rendering the stands and scenery at every finish frame.
+    for (const [camera, backdrop] of [[this.mainCamera, this.mainBackdrop], [this.mirrorCamera, this.mirrorBackdrop]] as const) {
+      camera.layers.set(0);
+      camera.left = -0.005;
+      camera.right = 0.005;
+      camera.updateProjectionMatrix();
+      renderer.setRenderTarget(backdrop);
+      renderer.render(scene, camera);
+      camera.layers.set(FINISH_RUNNER_LAYER);
+    }
+    hidden.forEach((object, i) => { object.visible = visible[i]; });
+    renderer.setClearColor(clearColor, clearAlpha);
+    renderer.setRenderTarget(previous);
+    // A test exposure of the empty finish line would skip the skinned/alpha-tested
+    // runner materials. Frame a whole horse at the gate with both actual sensors.
+    // capture() exposes the band from the camera's world X toward increasing X.
+    const testWidth = 6;
+    const gate = setup.gateRunner;
+    const moveToGate = new THREE.Vector3(gate.x - testWidth / 2 - setup.finishX,
+      gate.y - setup.groundY, gate.z - setup.finishZ);
+    this.mainCamera.position.add(moveToGate);
+    this.mirrorCamera.position.add(moveToGate);
+    this.capture(renderer, scene, setup.startTime + testWidth / setup.speed);
+    this.mainCamera.position.sub(moveToGate);
+    this.mirrorCamera.position.sub(moveToGate);
+    this.column = 0;
+    this.finished = false;
+    this.lastExposure = -Infinity;
     renderer.setRenderTarget(this.target);
     renderer.setClearColor("#1a1b1f", 1);
     renderer.clear();
@@ -133,13 +182,13 @@ export class PhotoFinish {
 
   /**
    * 前に撮った列から、今のレースの時刻までの列を撮る
-   * @param hidden 写真に写さないもの（ゴール線の上に立っているゴール板は、毎フレーム写り込んで背景を埋めてしまう）
    */
-  capture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, time: number, hidden: THREE.Object3D[] = []) {
+  capture(renderer: THREE.WebGLRenderer, scene: THREE.Scene, time: number) {
     const setup = this.setup;
     if (!setup || this.finished) return;
     const next = Math.min(PHOTO_WIDTH, Math.floor((time - setup.startTime) / setup.timePerPixel));
-    if (next <= this.column) return;
+    if (next <= this.column || (next < PHOTO_WIDTH && time - this.lastExposure < setup.exposure)) return;
+    this.lastExposure = time;
 
     // 列 column..next は、時刻 from..to にゴール線を通ったもの。今（time）それは、ゴール線から速さ × (time - 通った時刻) だけ先にいる
     const from = setup.startTime + this.column * setup.timePerPixel;
@@ -161,23 +210,24 @@ export class PhotoFinish {
     // 影はメインの描画で更新したものをそのまま使う
     renderer.shadowMap.autoUpdate = false;
     renderer.autoClear = true;
-    const clearColor = renderer.getClearColor(new THREE.Color());
+    const clearColor = renderer.getClearColor(this.clearColor);
     const clearAlpha = renderer.getClearAlpha();
-    renderer.setClearColor(SKY_COLOR, 1);
-    const wasVisible = hidden.map((object) => object.visible);
-    hidden.forEach((object) => (object.visible = false));
+    const background = scene.background;
+    scene.background = null;
+    renderer.setClearColor(0, 0);
     renderer.setRenderTarget(this.mainStrip);
     renderer.render(scene, this.mainCamera);
     renderer.setRenderTarget(this.mirrorStrip);
     renderer.render(scene, this.mirrorCamera);
     renderer.setClearColor(clearColor, clearAlpha);
-    hidden.forEach((object, i) => (object.visible = wasVisible[i]));
+    scene.background = background;
 
     // 写真の column..next の範囲だけに、撮った帯を写す（ビューポートで書く範囲を区切る）
     renderer.autoClear = false;
     const width = next - this.column;
     const uniforms = this.copyMaterial.uniforms;
     uniforms.tStrip.value = this.mainStrip.texture;
+    uniforms.tBackdrop.value = this.mainBackdrop.texture;
     uniforms.uShade.value = 1;
     uniforms.uFlip.value = 0;
     this.target.viewport.set(this.column, 0, width, MAIN_BAND);
@@ -185,6 +235,7 @@ export class PhotoFinish {
     renderer.render(this.quad, this.quadCamera);
     // 鏡は少し暗い
     uniforms.tStrip.value = this.mirrorStrip.texture;
+    uniforms.tBackdrop.value = this.mirrorBackdrop.texture;
     uniforms.uShade.value = 0.72;
     uniforms.uFlip.value = 1;
     this.target.viewport.set(this.column, MAIN_BAND + DIVIDER, width, MIRROR_BAND);
@@ -200,6 +251,8 @@ export class PhotoFinish {
   }
 
   dispose() {
+    this.mainBackdrop.dispose();
+    this.mirrorBackdrop.dispose();
     this.mainStrip.dispose();
     this.mirrorStrip.dispose();
     this.target.dispose();

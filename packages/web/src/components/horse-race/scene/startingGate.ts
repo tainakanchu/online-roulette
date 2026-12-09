@@ -137,7 +137,7 @@ export class StartingGate {
         });
         break;
       case "GateSign": {
-        const texture = this.track(createSignTexture("LUCKY ROULETTE", "#f4f4f0", "#1f6b2e"));
+        const texture = this.track(createSignTexture("NAKAYAMA RACECOURSE", "#f4f4f0", "#1f6b2e"));
         texture.wrapS = THREE.RepeatWrapping;
         material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.5 });
         break;
@@ -314,7 +314,7 @@ export class StartingGate {
       if (this.lampOffIn <= 0) this.setLamp(false);
     }
     if (!this.opening || this.openAmount >= 1) return;
-    this.openAmount = Math.min(1, this.openAmount + dt * 4.5);
+    this.openAmount = Math.min(1, this.openAmount + dt * 8.5);
     this.apply();
   }
 
