@@ -1,5 +1,6 @@
+import type { CoursePath } from "../../../utils/trackPath";
 import * as THREE from "three";
-import { FINISH_X } from "./environment";
+import { FINISH_X, TRACK } from "./environment";
 import { loadModel, takeNode, type ModelNode, type ModelPart } from "./models";
 import { createPigeonFeatherDetail } from "./pigeonTextures";
 
@@ -205,14 +206,17 @@ export class Pigeons {
    * レースの前に群れを置き直す。発走地点からゴールまでの 3 か所に、走路の上に降りた群れを置く
    * @param startX 発走地点
    */
-  reset(startX: number) {
+  reset(startX: number, path: CoursePath = TRACK) {
     this.raceSeed += 1;
     this.random = seededRandom(this.raceSeed * 7919);
     const random = this.random;
     this.pigeons = [];
     const course = FINISH_X - startX;
     for (let f = 0; f < FLOCKS; f += 1) {
-      const center = new THREE.Vector3(startX + course * (0.3 + 0.25 * f) + (random() - 0.5) * 10, 0, (random() - 0.5) * 16);
+      // 群れの場所はコース上の位置で決め、周回コースの形に沿ってワールドへ写す
+      const along = startX + course * (0.3 + 0.25 * f) + (random() - 0.5) * 10;
+      const spot = path.pointAt(along, (random() - 0.5) * 16);
+      const center = new THREE.Vector3(spot.x, spot.y, spot.z);
       const count = 6 + Math.floor(random() * (MAX_PER_FLOCK - 5));
       for (let i = 0; i < count; i += 1) {
         // 群れの中心のまわりに、互いに少し離れて散らばる
@@ -228,7 +232,7 @@ export class Pigeons {
           roll: 0,
           state: "ground",
           // 馬群が 100〜150m 手前に来たら気づく（群れの中でも気づく早さは鳩ごとに違う）
-          triggerX: center.x - (17 + random() * 8),
+          triggerX: along - (100 + random() * 50),
           delay: random() * 0.35,
           alarmed: false,
           airTime: 0,
@@ -246,8 +250,8 @@ export class Pigeons {
   }
 
   /**
-   * @param dt 経過秒（スローモーション中は遅くなった時間）
-   * @param leaderX 先頭の馬の x。レース中でなければ -Infinity（飛び立たない）
+   * @param dt 前フレームからの経過秒
+   * @param leaderX 先頭の馬のコース上の位置 s。レース中でなければ -Infinity（飛び立たない）
    */
   update(dt: number, leaderX: number) {
     for (const pigeon of this.pigeons) {

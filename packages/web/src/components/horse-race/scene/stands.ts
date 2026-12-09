@@ -40,7 +40,7 @@ const SEAT_FRAGMENT = /* glsl */ `
     float block = floor(along / uBlockLength);
     float isAisle = step(along - block * uBlockLength, uAisleWidth);
     // ブロックごとに座席の色を変える
-    vec3 seatColor = mod(block, 2.0) < 0.5 ? vec3(0.32, 0.02, 0.04) : vec3(0.02, 0.07, 0.24);
+    vec3 seatColor = mod(block, 2.0) < 0.5 ? vec3(0.30, 0.12, 0.045) : vec3(0.055, 0.16, 0.115);
     float cell = fract(along / uSeatSpacing);
     seatColor *= 0.9 + 0.2 * hash21(vec2(floor(along / uSeatSpacing), floor(p.z)));
     float seatX = smoothstep(0.08, 0.12, cell) * (1.0 - smoothstep(0.88, 0.92, cell)) * (1.0 - isAisle);
@@ -96,52 +96,70 @@ export const createSeatMaterial = (options: SeatOptions) => {
 
 // ----- 観客 -----
 
-export interface CrowdUniforms {
-  uTime: { value: number };
-  /** 盛り上がりに応じた跳ねる高さ */
-  uAmp: { value: number };
+// Sixteen original photographed-style figures share one alpha-tested atlas.
+// The gently bowed mesh keeps its volume at oblique angles. Feet stay planted,
+// while the upper body can lean and the shoulder can rise at a ticket release.
+export function createSpectatorGeometry() {
+  const geometry = new THREE.PlaneGeometry(0.79, 1.56, 2, 4);
+  geometry.translate(0, -0.22, 0);
+  return geometry;
 }
 
-const CROWD_FRAGMENT = /* glsl */ `
-  {
-    // カプセル 1 つを人に見立てる。上から帽子 or 髪・顔・服に塗り分け、人ごとの違いは位相から作る
-    float seed = fract(vCrowdPhase * 0.15915);
-    float y = vCrowdLocal.y;
-    vec3 skin = mix(vec3(0.86, 0.58, 0.42), vec3(0.3, 0.17, 0.1), hash21(vec2(seed, 1.0)) * 0.85);
-    float hairTone = hash21(vec2(seed, 2.0));
-    vec3 hair = hairTone > 0.85 ? vec3(0.45, 0.43, 0.4) : mix(vec3(0.015, 0.01, 0.008), vec3(0.2, 0.11, 0.05), hairTone);
-    vec3 head = mix(skin, hair, smoothstep(0.3, 0.33, y));
-    // 3 割ほどは帽子
-    float hasHat = step(hash21(vec2(seed, 3.0)), 0.3);
-    vec3 hat = vec3(hash21(vec2(seed, 4.0)), hash21(vec2(seed, 5.0)), hash21(vec2(seed, 6.0)));
-    head = mix(head, hat * hat, hasHat * smoothstep(0.26, 0.28, y));
-    // 服のしわ（人ごとにずらしたローカル座標で 3D テクスチャを引く）
-    diffuseColor.rgb *= 0.85 + 0.3 * noise3(vCrowdLocal * 2.5 + seed * 7.0).g;
-    diffuseColor.rgb = mix(diffuseColor.rgb, head, smoothstep(0.16, 0.19, y));
-    // 座席に沈む下半身は暗く
-    diffuseColor.rgb *= mix(0.55, 1.0, smoothstep(-0.38, 0.05, y));
-  }
-`;
+export interface CrowdUniforms {
+  uTime: { value: number };
+  uAmp: { value: number };
+  uFinishSeconds: { value: number };
+}
 
-/** 観客（CapsuleGeometry の InstancedMesh）。aPhase / aEnergy 属性で跳ね方を変える。服の色は setColorAt */
 export const createCrowdMaterial = (uniforms: CrowdUniforms) => {
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.8 });
+  const map = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/race/spectators.webp`);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+  const material = new THREE.MeshBasicMaterial({ map, alphaTest: 0.32, side: THREE.DoubleSide });
+  material.addEventListener("dispose", () => map.dispose());
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms, noise3DUniform());
-    shader.vertexShader =
-      "attribute float aPhase;\nattribute float aEnergy;\nuniform float uTime;\nuniform float uAmp;\nvarying vec3 vCrowdLocal;\nvarying float vCrowdPhase;\n" +
-      shader.vertexShader.replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-  vCrowdLocal = position;
-  vCrowdPhase = aPhase;
-  transformed.y += max(0.0, sin(uTime * (3.0 + aEnergy * 3.0) + aPhase)) * uAmp * aEnergy;`
-      );
-    shader.fragmentShader =
-      "varying vec3 vCrowdLocal;\nvarying float vCrowdPhase;\n" +
-      NOISE_GLSL +
-      NOISE3D_GLSL +
-      shader.fragmentShader.replace("#include <color_fragment>", "#include <color_fragment>\n" + CROWD_FRAGMENT);
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = /* glsl */ `
+      attribute float aPhase;
+      attribute float aEnergy;
+      attribute float aThrowAt;
+      uniform float uTime;
+      uniform float uAmp;
+      uniform float uFinishSeconds;
+      varying vec3 vClothingTint;
+      varying float vFabric;
+    ` + shader.vertexShader
+      .replace("#include <uv_vertex>", /* glsl */ `
+        #include <uv_vertex>
+        float id = floor(fract(aPhase * 0.15915494) * 16.0);
+        float mirror = step(0.5, fract(aPhase * 5.17));
+        float photoU = mix(uv.x, 1.0 - uv.x, mirror);
+        vMapUv = (vec2(mod(id, 4.0), 3.0 - floor(id * 0.25)) + vec2(photoU, uv.y)) * 0.25;
+        vFabric = smoothstep(0.12, 0.32, uv.y) * (1.0 - smoothstep(0.70, 0.84, uv.y));
+        vClothingTint = vec3(1.0);
+        #ifdef USE_INSTANCING_COLOR
+          vClothingTint = vec3(0.83) + 0.38 * normalize(instanceColor + vec3(0.04));
+        #endif
+      `)
+      .replace("#include <project_vertex>", /* glsl */ `
+        mat4 world = modelMatrix * instanceMatrix;
+        vec3 origin = world[3].xyz;
+        vec2 sight = normalize(cameraPosition.xz - origin.xz + vec2(0.0001, 0.0));
+        vec2 right = vec2(sight.y, -sight.x);
+        float top = smoothstep(0.06, 0.82, uv.y);
+        float sway = sin(uTime * (0.61 + 0.32 * aEnergy) + aPhase);
+        float release = uFinishSeconds - aThrowAt;
+        float cheer = smoothstep(-0.38, -0.04, release) * (1.0 - smoothstep(0.14, 0.84, release));
+        float arm = smoothstep(0.5, 0.91, photoU) * smoothstep(0.46, 0.7, uv.y);
+        vec3 p = origin;
+        p.xz += right * (position.x * length(world[0].xyz) + top * sway * (0.008 + 0.10 * uAmp));
+        p.xz += sight * (0.052 * (1.0 - 4.0 * pow(uv.x - 0.5, 2.0)) * top);
+        p.y += position.y * length(world[1].xyz) + top * (max(sway, 0.0) * uAmp * aEnergy * 0.23 + cheer * (0.075 + arm * 0.22));
+        vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mvPosition;
+      `);
+    shader.fragmentShader = "varying vec3 vClothingTint;\nvarying float vFabric;\n" + shader.fragmentShader
+      .replace("#include <color_fragment>", "diffuseColor.rgb *= mix(vec3(1.0), vClothingTint, vFabric);");
   };
   return material;
 };
