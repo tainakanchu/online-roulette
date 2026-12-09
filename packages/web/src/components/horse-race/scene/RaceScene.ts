@@ -18,11 +18,9 @@ import { CourseExtras, loadCourseExtraModels } from "./courseExtras";
 import { loadPigeonModel, Pigeons } from "./pigeons";
 import { ClothFlags } from "./clothFlag";
 import { SoftBodyWorld } from "./softBodyPhysics";
-import { TailPhysics } from "./tailPhysics";
 import { CourseWind } from "./wind";
 import { PHOTO_WIDTH, PhotoFinish } from "./photoFinish";
 import type { RaceWind } from "../../../utils/raceWind";
-import { MAX_HORSES } from "@tainakanchu/roulette-core";
 import { CourseProps, loadCoursePropModels, PATROL_TOWER_X } from "./courseProps";
 import { acquireNoise3D, releaseNoise3D } from "./noise3d";
 import { CinemaGradePass, CinematicBlurPass, DepthFogPass, LayerOverlayPass, LensFlarePass } from "./postprocess";
@@ -451,9 +449,9 @@ export class RaceScene {
   private photoUntil = 0;
   /** 会場の風（旗・尻尾・芝と木の揺れ） */
   private readonly wind: CourseWind;
-  /** 物理エンジン（尻尾の毛と旗の布）。WebAssembly を読み込み終わるまでは null で、尻尾と旗は頂点シェーダーで揺らす */
+  /** 旗の布を動かす物理エンジン。WebAssembly を読み込むまでは頂点シェーダーで旗を揺らす */
   private softWorld: SoftBodyWorld | null = null;
-  private tailPhysics: TailPhysics | null = null;
+  private readonly tailWind = new THREE.Vector3();
   private clothFlags: ClothFlags | null = null;
   private courseMarks = new THREE.Group();
   private courseDisposables: Array<{ dispose: () => void }> = [];
@@ -692,9 +690,6 @@ export class RaceScene {
           return;
         }
         this.softWorld = world;
-        this.tailPhysics = new TailPhysics(world, MAX_HORSES);
-        this.tailPhysics.setHorses(this.horses);
-        this.scene.add(this.tailPhysics.mesh);
         this.clothFlags = new ClothFlags(world, this.wind);
         this.scene.add(this.clothFlags.group);
         this.courseProps?.setClothFlags(this.clothFlags);
@@ -757,7 +752,6 @@ export class RaceScene {
     for (const old of replaced.values()) this.removeHorse(old);
     // パドックが無いとき・レースの後は、いなくなった馬はすぐ片付ける（パドックでは出ていき終えてから）
     if (!this.paddock || !wasInPaddock) removed.forEach((horse) => this.removeHorse(horse));
-    this.tailPhysics?.setHorses(this.horses);
     this.buildCourse(laneWidth);
     this.enterPaddock(!wasInPaddock);
   }
@@ -1090,7 +1084,6 @@ export class RaceScene {
     this.courseExtras?.dispose();
     this.pigeons?.dispose();
     // 物理のボディを消してから物理エンジンを片付ける
-    this.tailPhysics?.dispose();
     this.clothFlags?.dispose();
     this.softWorld?.dispose();
     this.photoFinish.dispose();
@@ -1651,16 +1644,14 @@ export class RaceScene {
     this.cinema.setAmount(this.cinemaAmount);
   }
 
-  /**
-   * 物理エンジンを進める。尻尾の付け根と当たり判定を馬に合わせ、旗と尻尾に風をかけてから 1 ステップ解き、描画用の頂点へ写す。
-   * スローモーション中は物理もゆっくり進む（dt はスローの時間）
-   */
+  /** コースの風を馬の尾と旗に渡す。尾は馬体に追従し、旗は布の物理でなびく。 */
   private stepPhysics(dt: number) {
+    for (const horse of this.horses) {
+      horse.setTailWind(this.wind.sample(horse.root.position, this.time, this.tailWind));
+    }
     if (!this.softWorld || dt <= 0) return;
-    this.tailPhysics?.beforeStep(dt, this.time, this.wind);
     this.clothFlags?.beforeStep(dt, this.time);
     this.softWorld.step(dt);
-    this.tailPhysics?.afterStep(this.camera);
     this.clothFlags?.afterStep();
   }
 
