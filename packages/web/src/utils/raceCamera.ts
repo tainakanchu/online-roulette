@@ -1,126 +1,158 @@
-// レース中のカメラワーク（カット割り）の型。レースの進み具合（先頭の馬の 0..1）で、どのカットを映すかを決める。
-// 同じ並びばかりだと見飽きるので、いくつかの型を用意し、レースごとに前回とは違う型を選ぶ。
-// どの型にも、馬上の騎手の目線（ジョッキー視点）のカットを必ず入れる。
+// 中山でのパンフォローの作例（映像情報メディア学会、JRA撮影協力）。
+// https://www.ite.or.jp/contents/chart/manual-rev1.3.pdf#page=38
+// 発走、3・4コーナー、スタンド、決勝線と1コーナーの撮り分けは、
+// 中央競馬ピーアール・センターによる東京競馬場の中継解説を参考にしている。
+// https://www.prcenter.jp/project-story/vol02.html
 
-/** レース中のカット（RaceScene の撮り方と同じ名前） */
-export type RaceShotName = "chase" | "side" | "jockey" | "aerial" | "rail" | "headon" | "stretch";
+import { FINISH_S, type CoursePath, type TrackPoint } from "./trackPath";
 
-export interface CameraPlan {
-  id: "cinema" | "broadcast" | "rider" | "drone";
-  /** [このカットを映す最後の進み具合, カット]。進み具合の小さい順で、最後は 1 */
-  cuts: Array<[until: number, shot: RaceShotName]>;
+interface Point3 {
+  x: number;
+  y: number;
+  z: number;
+}
+export type RaceShot = "start" | "standPass" | "main" | "firstTurn" | "backstretch" | "backstretchClose" | "thirdTurn" | "fourthTurn" | "home" | "finish" | "winner" | "pullUp";
+
+export interface BroadcastCut {
+  shot: RaceShot;
+  from: number;
+  position: Point3;
 }
 
-export const CAMERA_PLANS: CameraPlan[] = [
-  // 映画風: 正面の地面すれすれ → 望遠の横移動 → ジョッキー視点 → ドローン → 内ラチ沿い → 超望遠の正面 → 真横のドリー
-  {
-    id: "cinema",
-    cuts: [
-      [0.12, "chase"],
-      [0.26, "side"],
-      [0.38, "jockey"],
-      [0.5, "aerial"],
-      [0.62, "rail"],
-      [0.78, "headon"],
-      [1, "stretch"],
-    ],
-  },
-  // TV 中継風: スタンドからの望遠の横移動で長く追い、途中で一度だけ騎手の目線をはさみ、向こう正面をドローンで俯瞰し、直線は正面から
-  {
-    id: "broadcast",
-    cuts: [
-      [0.1, "chase"],
-      [0.35, "side"],
-      [0.45, "jockey"],
-      [0.6, "aerial"],
-      [0.8, "side"],
-      [0.9, "headon"],
-      [1, "stretch"],
-    ],
-  },
-  // ジョッキー目線多め: 馬上の目線を何度もはさみ、内ラチ沿いの低いカメラで速さを見せる
-  {
-    id: "rider",
-    cuts: [
-      [0.08, "chase"],
-      [0.3, "jockey"],
-      [0.42, "rail"],
-      [0.62, "jockey"],
-      [0.8, "headon"],
-      [0.9, "jockey"],
-      [1, "stretch"],
-    ],
-  },
-  // ドローン多め: スタートから空撮で馬群を追い、要所で横・騎手の目線・内ラチに降りる
-  {
-    id: "drone",
-    cuts: [
-      [0.12, "aerial"],
-      [0.3, "side"],
-      [0.42, "jockey"],
-      [0.55, "aerial"],
-      [0.7, "rail"],
-      [0.85, "headon"],
-      [1, "stretch"],
-    ],
-  },
-];
+/** 進路と残距離から中継区間を決める。途中の決勝線通過はスタンドを背景にした引きで見せる。 */
+function sector(p: TrackPoint, start: number, s: number, line: TrackPoint): RaceShot {
+  if (s - start < 65) return "start";
+  const remaining = FINISH_S - s;
+  if (remaining <= 68) return "finish";
+  if (remaining <= 310 || (remaining < 340 && p.dirX > 0.97)) return "home";
+  if (Math.abs(p.z - line.z) < 36 && p.dirX > 0.85 && p.x > line.x - 165 && p.x < line.x + 64) return "standPass";
+  if (p.dirZ < -0.2 && p.dirX < -0.14) return "thirdTurn";
+  if (p.dirZ < -0.2) return "fourthTurn";
+  if (p.dirX < -0.6) return "backstretch";
+  if (p.x > line.x + 60 && p.dirZ > 0.15) return "firstTurn";
+  return "main";
+}
 
-/** 進み具合 fraction（0..1）で映すカット */
-export const shotForFraction = (plan: CameraPlan, fraction: number): RaceShotName =>
-  plan.cuts.find(([until]) => fraction < until)?.[1] ?? plan.cuts[plan.cuts.length - 1][1];
+function tripod(course: CoursePath, s: number, lateral: number, height: number): Point3 {
+  const p = course.pointAt(s, lateral);
+  return { x: p.x, y: p.y + height, z: p.z };
+}
 
-/**
- * 次のレースのカメラワークの型を選ぶ。前回と同じ型は選ばない
- * @param random 0 以上 1 未満の乱数（テストでは固定値を渡す）
- */
-export const pickCameraPlan = (previous: CameraPlan["id"] | null, random: () => number = Math.random): CameraPlan => {
-  const choices = CAMERA_PLANS.filter((plan) => plan.id !== previous);
-  return choices[Math.min(choices.length - 1, Math.floor(random() * choices.length))];
-};
-
-/**
- * カット割りの基準の距離（m）。この距離のレースを型の進み具合どおりに割ると、実際の速さ（約 16m/s）で
- * 1 カットが 5〜10 秒になる。これより長いレースは、中ほどのカットを繰り返して 1 カットの長さを保つ
- */
-export const CAMERA_PLAN_REFERENCE_METERS = 800;
-/** 最後のこの数のカットは、ゴールまでの残り距離で切り替える（直線の見せ方は距離によらず同じにする） */
-const TAIL_CUTS = 2;
-
-/**
- * 先頭が走った距離で映すカット。基準より長いレースでも 1 カットが長くなりすぎないよう、
- * 最初のカットはスタートから、最後の 2 カットはゴールまでの残りで決め、その間は中ほどのカットを繰り返す。
- * 基準以下の距離は、進み具合の割合で決める
- * @param runMeters 先頭が走った距離（m）
- * @param distanceMeters レースの距離（m）
- */
-export const shotForDistance = (plan: CameraPlan, runMeters: number, distanceMeters: number): RaceShotName => {
-  if (distanceMeters <= CAMERA_PLAN_REFERENCE_METERS) {
-    return shotForFraction(plan, runMeters / Math.max(1, distanceMeters));
+/** 三脚の位置はレース前に決める。カットの途中に動くのは雲台とレンズだけ。 */
+export function planBroadcast(course: CoursePath, distance: number, fieldSize = 8) {
+  const start = FINISH_S - distance;
+  const line = course.pointAt(FINISH_S, 0);
+  const sections: Array<{ from: number; shot: RaceShot }> = [];
+  for (let s = start; s <= FINISH_S; s += 3) {
+    const shot = sector(course.pointAt(s, 0), start, s, line);
+    if (shot !== sections[sections.length - 1]?.shot) sections.push({ shot, from: s });
   }
-  const cuts = plan.cuts;
-  const lengths = cuts.map(([until], i) => (until - (i > 0 ? cuts[i - 1][0] : 0)) * CAMERA_PLAN_REFERENCE_METERS);
-  if (runMeters < lengths[0]) return cuts[0][1];
-  // ゴール前の数カット（残り距離で決める）
-  const remaining = distanceMeters - runMeters;
-  const tailStart = cuts.length - TAIL_CUTS;
-  let left = lengths.slice(tailStart).reduce((a, b) => a + b, 0);
-  if (remaining < left) {
-    for (let j = tailStart; j < cuts.length; j += 1) {
-      // left は、カット j が始まる地点のゴールまでの残り
-      left -= lengths[j];
-      if (remaining >= left) return cuts[j][1];
+  // The television director returns to the wide camera after a cutaway of the leaders.
+  // A long back straight leaves time for both shots without cutting in mid-turn.
+  for (let i = sections.length - 1; i >= 0; i--) {
+    const { shot, from } = sections[i];
+    const end = sections[i + 1]?.from ?? FINISH_S;
+    if (shot === "backstretch" && end - from >= 230) {
+      sections.splice(i + 1, 0, { from: from + (end - from) * 0.48, shot: "backstretchClose" });
     }
-    return cuts[cuts.length - 1][1];
   }
-  // 中ほどのカットを、決まった長さで繰り返す
-  const middle = cuts.slice(1, cuts.length - TAIL_CUTS);
-  const middleLengths = lengths.slice(1, cuts.length - TAIL_CUTS);
-  const cycle = middleLengths.reduce((a, b) => a + b, 0);
-  let pos = (runMeters - lengths[0]) % cycle;
-  for (let i = 0; i < middle.length; i += 1) {
-    if (pos < middleLengths[i]) return middle[i][1];
-    pos -= middleLengths[i];
-  }
-  return middle[middle.length - 1][1];
+  const cuts: BroadcastCut[] = sections.map(({ shot, from }, index) => {
+    const until = sections[index + 1]?.from ?? FINISH_S;
+    const stationS = from + (until - from) * 0.72;
+    let position: Point3;
+    switch (shot) {
+      case "start": position = tripod(course, start + 49, -26, 5.4); break;
+      // 決勝柱の背面と馬群が重ならないよう、手前側の高い台からスタンドを入れる。
+      case "standPass": position = { x: line.x - 63, y: line.y + 14, z: line.z + 23 }; break;
+      case "backstretch": position = tripod(course, stationS, 24, 12); break;
+      case "backstretchClose": position = tripod(course, stationS + 18, 27, 7.2); break;
+      case "firstTurn":
+      case "thirdTurn":
+      case "fourthTurn": position = tripod(course, stationS, -24, 9.5); break;
+      case "finish": position = { x: line.x, y: line.y + 11.4, z: -35.5 }; break;
+      default: position = { x: line.x - 65, y: line.y + 28, z: -22 }; break;
+    }
+    return { shot, from, position };
+  });
+  // 勝ち馬は1コーナー側から望遠で迎えて、レンズで追う。
+  const winner: BroadcastCut = { shot: "winner", from: FINISH_S, position: tripod(course, FINISH_S + 102, -22, 8) };
+  const recovery = FINISH_S + 99 + 1.9 * fieldSize;
+  const pullUp: BroadcastCut = { shot: "pullUp", from: FINISH_S,
+    position: tripod(course, recovery, -46, fieldSize > 12 ? 29 : 19) };
+  // A separate long lens on the outside can cover the same field on a tall phone screen.
+  const pullUpWide: BroadcastCut = { ...pullUp, position: tripod(course, recovery, -95, 38) };
+  return { cuts, winner, pullUp, pullUpWide };
+}
+
+export function cutAt(cuts: BroadcastCut[], s: number) {
+  const next = cuts.findIndex(cut => cut.from > s);
+  return cuts[next < 0 ? cuts.length - 1 : Math.max(0, next - 1)];
+}
+
+// 対象馬群の前後幅と、最低限画面内に入れる高さ（m）。
+// 向正面では馬群の広がりを、直線では先頭争いと馬の脚元を見せる。
+const framing: Record<RaceShot, [number, number]> = {
+  start: [70, 6.4], standPass: [52, 13], main: [44, 10], firstTurn: [44, 11], backstretch: [48, 10], backstretchClose: [11, 5.6],
+  thirdTurn: [39, 8.8], fourthTurn: [32, 8.2], home: [24, 7], finish: [15, 6.1], winner: [0, 4.8], pullUp: [Infinity, 6.4],
 };
+
+interface BroadcastSubject {
+  root: { position: Point3 };
+}
+
+/** 先頭との差で被写体を選び、レンズから見た各馬の幅・高さ・奥行きから縦画角を求める。 */
+export function frameBroadcast(
+  cut: BroadcastCut,
+  horses: BroadcastSubject[],
+  distances: number[],
+  subject: TrackPoint,
+  aspect: number,
+  winnerIndex: number,
+  aim: Point3
+) {
+  const [span, minHeight] = framing[cut.shot];
+  const leader = distances.reduce((max, s) => Math.max(max, s), -Infinity);
+  const included = (i: number) => cut.shot === "winner" ? i === winnerIndex : distances[i] >= leader - span;
+  let xMin = Infinity, xMax = -Infinity;
+  let zMin = Infinity, zMax = -Infinity;
+  let ySum = 0;
+  let count = 0;
+  for (let i = 0; i < horses.length; i++) {
+    if (!included(i)) continue;
+    const p = horses[i].root.position;
+    xMin = Math.min(xMin, p.x);
+    xMax = Math.max(xMax, p.x);
+    zMin = Math.min(zMin, p.z);
+    zMax = Math.max(zMax, p.z);
+    ySum += p.y;
+    count++;
+  }
+  const leadRoom = cut.shot === "start" ? 0.8 : 1.5;
+  aim.x = (count ? (xMin + xMax) * 0.5 : subject.x) + leadRoom * subject.dirX;
+  aim.y = (count ? ySum / count : subject.y) + 1.5;
+  aim.z = (count ? (zMin + zMax) * 0.5 : subject.z) + leadRoom * subject.dirZ;
+
+  const camera = cut.position;
+  const dx = aim.x - camera.x;
+  const dy = aim.y - camera.y;
+  const dz = aim.z - camera.z;
+  const flat = Math.max(0.01, Math.hypot(dx, dz));
+  const distance = Math.hypot(flat, dy);
+  const safeAspect = Math.max(0.1, aspect);
+  let tanHalfFov = minHeight * 0.5 / distance;
+  for (let i = 0; i < horses.length; i++) {
+    if (!included(i)) continue;
+    const p = horses[i].root.position;
+    const px = p.x - camera.x;
+    const py = p.y + 1.5 - camera.y;
+    const pz = p.z - camera.z;
+    // 雲台の向きに合わせて、胴体の中心をレンズの前方・左右・上下成分に分ける。
+    const along = (px * dx + pz * dz) / flat;
+    const depth = Math.max(1, (along * flat + py * dy) / distance - 2);
+    const side = (px * dz - pz * dx) / flat;
+    const up = (py * flat - along * dy) / distance;
+    tanHalfFov = Math.max(tanHalfFov, (Math.abs(side) + 2.2) / (depth * safeAspect), (Math.abs(up) + 2.1) / depth);
+  }
+  const fov = Math.max(0.35, 2 * Math.atan(tanHalfFov * 1.17) * 180 / Math.PI);
+  return cut.shot === "pullUp" ? fov : Math.min(88, fov);
+}

@@ -616,14 +616,9 @@ export class LayerOverlayPass extends Pass {
 
 const CINEMA_FRAGMENT = /* glsl */ `
   uniform sampler2D tDiffuse;
-  uniform float uTime;
   uniform float uAmount;
   uniform float uAspect;
   varying vec2 vUv;
-
-  float grainHash(vec2 p) {
-    return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
-  }
 
   void main() {
     vec2 centered = vUv - 0.5;
@@ -643,15 +638,12 @@ const CINEMA_FRAGMENT = /* glsl */ `
     // 周辺減光（横長の画面に合わせた楕円）
     vec2 v = centered * vec2(uAspect, 1.0) / uAspect;
     color *= mix(1.0, 1.0 - smoothstep(0.25, 0.75, length(v) * 1.1), 0.55 * uAmount);
-    // フィルムの粒子（フレームごとに模様を変える。暗い所ほど目立つ）
-    float grain = grainHash(vUv * vec2(1931.0, 1171.0) + fract(uTime * 7.3)) - 0.5;
-    color += grain * 0.05 * uAmount * (0.4 + 0.6 * shadow) * max(luma, 0.05);
     gl_FragColor = vec4(max(color, 0.0), 1.0);
   }
 `;
 
 /**
- * 映画風の画づくり（色収差・色調・周辺減光・フィルムの粒子）。トーンマッピングの前（明るさがそのままの画像）にかける。
+ * 色収差・色調・周辺減光をトーンマッピングの前にかける。
  * 強さ uAmount は 0 で素通し、1 で最大。レース中だけ強めて、レース前の画面はすっきりさせる
  */
 export class CinemaGradePass extends Pass {
@@ -667,7 +659,6 @@ export class CinemaGradePass extends Pass {
       depthWrite: false,
       uniforms: {
         tDiffuse: { value: null },
-        uTime: { value: 0 },
         uAmount: { value: 0 },
         uAspect: { value: 16 / 9 },
       },
@@ -685,7 +676,6 @@ export class CinemaGradePass extends Pass {
 
   render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
     this.material.uniforms.tDiffuse.value = readBuffer.texture;
-    this.material.uniforms.uTime.value = performance.now() / 1000;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
     this.quad.render(renderer);
   }

@@ -1,5 +1,6 @@
 // レース映像を 2D キャンバスに合成して MediaRecorder で録画する（1080p・H.264 の MP4 を優先）
 
+import { drawBroadcast, type BroadcastFrame } from "./broadcastGraphics";
 import { recordingBitsPerSecond } from "../../utils/raceTiming";
 import { drawBlackout, drawNews, RECORDER_FONT, roundRect, type RecorderBlackout, type RecorderNews } from "./recorderNews";
 
@@ -8,8 +9,7 @@ export interface RecorderOverlay {
   commentary: string;
   /** 残り距離 / ゴール / カウントダウンなどの短い表示 */
   status: string;
-  /** 現在の位置順 */
-  order: Array<{ number: number; color: string }>;
+  broadcast: BroadcastFrame | null;
   /** 確定後の上位着順 */
   result: { title: string; rows: Array<{ rank: string; number: number; color: string; name: string }> } | null;
   /** レース後のニュースの今のカット（ニュースの間だけ） */
@@ -74,7 +74,7 @@ export class RaceRecorder {
   overlay: RecorderOverlay = {
     commentary: "",
     status: "",
-    order: [],
+    broadcast: null,
     result: null,
     news: null,
     blackout: { kind: "none", since: 0 },
@@ -173,31 +173,20 @@ export class RaceRecorder {
     if (!ctx) return;
     const u = height / 360;
     const pad = 8 * u;
-    const { commentary, status, order, result } = this.overlay;
+    const { commentary, status, broadcast, result } = this.overlay;
+    if (broadcast) {
+      drawBroadcast(ctx, width, height, broadcast);
+      return;
+    }
+    if (this.overlay.news) return;
     ctx.save();
     ctx.textBaseline = "middle";
-
-    // 位置順チップ
-    const chip = 16 * u;
-    order.forEach((horse, i) => {
-      const x = pad + i * (chip + 3 * u);
-      if (x + chip > width - pad) return;
-      ctx.fillStyle = horse.color;
-      roundRect(ctx, x, pad, chip, chip, 4 * u);
-      ctx.fill();
-      if (i === 0) {
-        ctx.strokeStyle = "#ffd23f";
-        ctx.lineWidth = 2 * u;
-        ctx.stroke();
-      }
-      this.text(String(horse.number), x + chip / 2, pad + chip / 2, 10 * u, "center");
-    });
 
     // 残り距離・ゴール
     if (status) {
       ctx.font = `700 ${11 * u}px ${FONT}`;
       const w = ctx.measureText(status).width + 14 * u;
-      const y = pad + chip + 5 * u;
+      const y = pad;
       ctx.fillStyle = "rgba(10, 8, 25, 0.65)";
       ctx.fillRect(pad, y, w, 18 * u);
       ctx.fillStyle = "#ffd23f";

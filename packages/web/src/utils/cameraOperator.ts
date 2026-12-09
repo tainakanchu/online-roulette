@@ -15,9 +15,9 @@ const AIM_HEIGHT = 1.3;
 /** 進む向きに空ける余白（ワールド単位。速さ 1 あたり） */
 const LEAD_PER_SPEED = 0.35;
 /** フレーミングのずれ（画面の幅に対する割合）がこの範囲のどこかを超えたら、振って直す（直すたびに選び直す） */
-const FRAMING_TOLERANCE = [0.07, 0.15] as const;
+const FRAMING_TOLERANCE = [0.036, 0.066] as const;
 /** 直すときに行き過ぎる割合（ずれに対して） */
-const FRAMING_OVERSHOOT = [0.04, 0.2] as const;
+const FRAMING_OVERSHOOT = [0.015, 0.08] as const;
 /** 直してから次に直すまでの最短の間（秒） */
 const FRAMING_COOLDOWN = 0.6;
 /** ズームのずれ（画角の比の対数）がこれを超えたら、ズームレバーで合わせ直す */
@@ -39,7 +39,7 @@ const SEARCH_ZOOM_OUT = [1.3, 1.8] as const;
 /** 引いた後、寄り直し始めるまで（振り出してからの秒） */
 const ZOOM_BACK_AFTER = [0.6, 1.2] as const;
 /** ピントの探りの大きさ（被写体との距離に対するずれの割合） */
-const FOCUS_HUNT = [0.25, 0.55] as const;
+const FOCUS_HUNT = [0.035, 0.075] as const;
 
 /**
  * 次の被写体へ振ったときのピントの探り（被写体との距離に対するずれの割合）。振り出しで一度外れ（amplitude が正なら奥、負なら手前）、
@@ -196,7 +196,7 @@ export class CameraOperator {
     }
     // 歩く被写体に合わせて振り続ける。速さは目分量なので、少し遅れ気味（ときどき変える）
     if (this.time >= this.nextPanSpeedAt) {
-      this.panSpeed = 0.7 + this.random() * 0.35;
+      this.panSpeed = 0.8 + this.random() * 0.22;
       this.nextPanSpeedAt = this.time + 1 + this.random() * 1.5;
     }
     this.aim.x += frame.subjectVelocity.x * this.panSpeed * dt;

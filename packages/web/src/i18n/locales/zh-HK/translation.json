@@ -113,7 +113,7 @@
     "exitFullscreen": "離開全螢幕",
     "remaining": "尚餘 {{meters}}米",
     "goal": "衝線！",
-    "slowMotion": "SLOW",
+    "showHorseNames": "顯示馬名",
     "styles": {
       "front": "領放",
       "stalker": "前置",
@@ -187,6 +187,7 @@
     "video": {
       "save": "儲存影片",
       "downloaded": "已下載賽事片段！",
+      "indexingFailed": "可以儲存原始錄影。部分播放器可能無法跳播。",
       "recording": "錄緊影（直到新聞完結）…"
     },
     "vision": {
@@ -205,6 +206,7 @@
       "photoFinish": "影相判定"
     },
     "commentary": {
+      "standPass": "馬群經過看台，{{name}}領先，尚餘{{laps}}圈。",
       "gate": "各馬已經入閘…",
       "start": "閘門打開，出閘！",
       "early": "{{name}}率先搶到前列！",

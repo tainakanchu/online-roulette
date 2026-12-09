@@ -113,7 +113,7 @@
     "exitFullscreen": "Exit fullscreen",
     "remaining": "{{meters}}m to go",
     "goal": "Finish!",
-    "slowMotion": "SLOW",
+    "showHorseNames": "Show horse names",
     "styles": {
       "front": "Front",
       "stalker": "Stalker",
@@ -187,6 +187,7 @@
     "video": {
       "save": "Save video",
       "downloaded": "Race video downloaded!",
+      "indexingFailed": "The original recording is available to save. Some players may have limited seeking.",
       "recording": "Recording until the news ends…"
     },
     "vision": {
@@ -205,6 +206,7 @@
       "photoFinish": "PHOTO FINISH"
     },
     "commentary": {
+      "standPass": "{{name}} leads past the stands. Laps to go: {{laps}}.",
       "gate": "All horses are in the gate…",
       "start": "And they're off!",
       "early": "{{name}} takes the early lead!",

@@ -113,7 +113,7 @@
     "exitFullscreen": "全画面を終了",
     "remaining": "残り {{meters}}m",
     "goal": "ゴール！",
-    "slowMotion": "SLOW",
+    "showHorseNames": "馬名を表示",
     "styles": {
       "front": "逃げ",
       "stalker": "先行",
@@ -187,6 +187,7 @@
     "video": {
       "save": "動画を保存",
       "downloaded": "レース動画をダウンロードしました!",
+      "indexingFailed": "元の録画を保存できます。プレーヤーによってはシークが制限されます。",
       "recording": "ニュースの終わりまで録画中…"
     },
     "vision": {
@@ -205,6 +206,7 @@
       "photoFinish": "写真判定"
     },
     "commentary": {
+      "standPass": "スタンド前を通過。先頭は{{name}}、残り{{laps}}周です。",
       "gate": "各馬ゲートに収まりました…",
       "start": "スタートしました！",
       "early": "まず先手を取ったのは{{name}}！",

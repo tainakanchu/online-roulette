@@ -434,11 +434,6 @@ export class HorseModel {
     return this.head.localToWorld(out.set(0.52, -0.072, 0.105));
   }
 
-  jockeyView(eye: THREE.Vector3, target: THREE.Vector3) {
-    this.jockey.localToWorld(eye.set(0.59, 0.69, 0));
-    this.jockey.localToWorld(target.set(12.6, -0.7, 0));
-  }
-
   setTailWind(world: THREE.Vector3) {
     this.tail.setWind(world, this.root.rotation.y);
   }

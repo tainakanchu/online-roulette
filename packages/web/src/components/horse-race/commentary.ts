@@ -10,19 +10,20 @@ export interface CommentaryLine {
 const MIN_INTERVAL_MS = 1300;
 /** 追い上げを判定する間隔。実際の速さでは順位がゆっくり入れ替わるので、数秒あけて比べる */
 const SURGE_WINDOW_MS = 2500;
-/** 「最後の直線」と言う、先頭からゴールまでの残り（m） */
-const STRETCH_REMAINING_METERS = 450;
+/** 「最後の直線」と言う、先頭からゴールまでの残り（m）。中山の芝のゴール前の直線（310m）に入った所 */
+const STRETCH_REMAINING_METERS = 310;
 /** 「並んだ」と言う、先頭からゴールまでの残り（m） */
 const CLOSE_REMAINING_METERS = 250;
 /** 長いレースの道中で、残り距離と隊列を伝える地点（ゴールまでの残り m）。間が空きすぎないようにする */
 const FURLONG_CALLS = [2400, 2000, 1600, 1200, 800];
-/** 1・2着の見た目の差（単位）。「接戦」は約15m、「写真判定」は約7m（2〜3馬身） */
-const CLOSE_GAP = 0.35;
-const PHOTO_GAP = 0.15;
+/** 鼻先の距離で実況を選ぶ。 */
+const CLOSE_GAP = 3;
+const PHOTO_GAP = 0.45;
 
 export class Commentator {
   private lastAt = 0;
   private leader = -1;
+  private previousLaps: number | undefined;
   private saidEarly = false;
   private saidHalf = false;
   private saidStretch = false;
@@ -72,6 +73,11 @@ export class Commentator {
     const leaderChanged = first !== this.leader;
     this.leader = first;
 
+    const previousLaps = this.previousLaps;
+    this.previousLaps = tick.fullLapsRemaining;
+    if (previousLaps !== undefined && tick.fullLapsRemaining < previousLaps) {
+      return say({ key: "race.commentary.standPass", params: { name: name(first), laps: String(tick.fullLapsRemaining + 1) } });
+    }
     if (!ready) return null;
 
     if (!this.saidClose && tick.remainingMeters < CLOSE_REMAINING_METERS && tick.gapTop2 < CLOSE_GAP) {

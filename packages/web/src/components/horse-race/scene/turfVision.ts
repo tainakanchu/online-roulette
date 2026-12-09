@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { FullScreenQuad } from "three/examples/jsm/postprocessing/Pass.js";
 import type { MarginLabels } from "../../../utils/raceResult";
 import { createLedModuleDetail } from "./ledTextures";
 import { createLedScreenMaterial, LED_MODULE_GLSL, ledModuleUniforms, type LedModules } from "./props";
@@ -168,6 +169,18 @@ export class TurfVision {
   private readonly panelTexture: THREE.CanvasTexture;
   private readonly overlay = makeCanvas(1024, 576);
   private readonly overlayTexture: THREE.CanvasTexture;
+  private readonly programMaterial = new THREE.ShaderMaterial({
+    uniforms: { frame: { value: null }, scale: { value: new THREE.Vector2(1, 1) } },
+    vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }",
+    fragmentShader: `uniform sampler2D frame; uniform vec2 scale; varying vec2 vUv;
+      void main() {
+        vec2 st = (vUv - .5) * scale + .5;
+        bool inside = all(greaterThanEqual(st, vec2(0.))) && all(lessThanEqual(st, vec2(1.)));
+        gl_FragColor = inside ? texture2D(frame, st) : vec4(0., 0., 0., 1.);
+      }`,
+    depthTest: false, depthWrite: false,
+  });
+  private readonly programQuad = new FullScreenQuad(this.programMaterial);
   private readonly videoTarget = new THREE.WebGLRenderTarget(640, 360, { type: THREE.HalfFloatType, samples: 2 });
   private readonly videoMesh: THREE.Mesh;
   private readonly disposables: Array<{ dispose: () => void }> = [];
@@ -297,6 +310,17 @@ export class TurfVision {
   /** シーンのカメラから中継映像の枠が見えているか */
   isVideoVisible(frustum: THREE.Frustum) {
     return this.showsVideo && frustum.intersectsObject(this.videoMesh);
+  }
+
+  /** During the finish, the infield screen takes the same live feed as the broadcast truck. */
+  copyBroadcast(renderer: THREE.WebGLRenderer, source: THREE.WebGLRenderTarget) {
+    const previous = renderer.getRenderTarget();
+    const ratio = (source.width / source.height) / (this.videoTarget.width / this.videoTarget.height);
+    this.programMaterial.uniforms.frame.value = source.texture;
+    this.programMaterial.uniforms.scale.value.set(Math.max(1, 1 / ratio), Math.max(1, ratio));
+    renderer.setRenderTarget(this.videoTarget);
+    this.programQuad.render(renderer);
+    renderer.setRenderTarget(previous);
   }
 
   /**
@@ -638,6 +662,8 @@ export class TurfVision {
   }
 
   dispose() {
+    this.programMaterial.dispose();
+    this.programQuad.dispose();
     this.disposables.forEach((d) => d.dispose());
   }
 }
