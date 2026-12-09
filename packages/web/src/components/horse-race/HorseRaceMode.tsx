@@ -122,6 +122,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
       recorderRef.current = null;
       setIsRecording(false);
       setVideo(result);
+      if (result?.indexingFailed) onNotify?.(t("race.video.indexingFailed"));
     });
   }, [onNotify, t]);
 
