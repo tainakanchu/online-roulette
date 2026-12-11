@@ -1,10 +1,10 @@
 import * as THREE from "three";
-import { drapedCloth, earShell, headShape, hoof, maneShape, maneLocks, oval, piping } from "./horseAnatomy";
+import { drapedCloth, earShell, headShape, hoof, maneShape, maneLocks, oval, piping, NECK_ROOT } from "./horseAnatomy";
 import { batchRigidMeshes, fitBridle, fitSaddle, Reins } from "./horseTack";
 import { acquirePortraits, createRiderFace, fitHeadPortrait } from "./horsePortraits";
 import { dressJockey, wovenFabric, type JockeyRig } from "./horseRider";
 import type { JockeyPoseInput } from "./jockeyPose";
-import { fitSkin, LIMBS, NECK_ROOT, NECK_ANGLE, HIP_HEIGHT, UPPER_LENGTH, CANNON_LENGTH } from "./thoroughbredSkin";
+import { fitSkin, LIMBS, NECK_ANGLE, HIP_HEIGHT, UPPER_LENGTH, CANNON_LENGTH } from "./thoroughbredSkin";
 import { createCoatMaterial, createCoatUniforms, setCoatAccent, type CoatMarking } from "./horseCoat";
 import { HorseTail } from "./horseTail";
 import { gallopCadence, gallopElevation, gallopPitch } from "./horseGait";

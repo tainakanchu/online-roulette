@@ -2,10 +2,9 @@ import * as THREE from "three";
 import { loadModel } from "./models";
 import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import { barrel, neckShape, cannon, pastern, upperLeg } from "./horseAnatomy";
+import { barrel, neckShape, cannon, pastern, upperLeg, NECK_ROOT } from "./horseAnatomy";
 
 // Rest-pose anatomy, shared by the geometry bake and the animated joints.
-export const NECK_ROOT = [0.78, 1.58, 0] as const;
 export const NECK_ANGLE = 0.82;
 export const HIP_HEIGHT = 1.265;
 export const UPPER_LENGTH = 0.64;

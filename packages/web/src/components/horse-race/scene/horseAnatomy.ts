@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+export const NECK_ROOT = [0.78, 1.58, 0] as const;
+
 // A section across the horse, running from tail to nose (+X). The two profile
 // curves control the silhouette independently of the width of the rib cage.
 type Section = [x: number, top: number, bottom: number, halfWidth: number];

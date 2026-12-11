@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { contour, oval, piping, sweptForm } from "./horseAnatomy";
+import { BREECHES_SIDES, makeBreeches } from "./jockeyBreeches";
 import { JockeyArticulation, type JockeyPoseInput, type JockeySide } from "./jockeyPose";
 
 type Point = [x: number, y: number, z: number];
@@ -23,8 +24,8 @@ function section(a: THREE.Vector3, b: THREE.Vector3, t: number, depth: number, w
 
 /** One sewn shell spans a hinge. Weights change through the elbow or knee fold,
  * so the two segments stay joined even in the tightest part of the stride. */
-function articulatedCloth(stations: CrossSection[], proximal: number, distal: number, sleeve = false) {
-  const g = sweptForm(stations.map(({centre, depth, width}) => [centre.x, centre.y, centre.z, depth, width]), 20);
+function articulatedCloth(stations: CrossSection[], proximal: number, distal: number, sleeve = false, sides = 20) {
+  const g = sweptForm(stations.map(({centre, depth, width}) => [centre.x, centre.y, centre.z, depth, width]), sides);
   const indices: number[] = [], weights: number[] = [];
   const uv = g.getAttribute("uv");
   for (let i = 0; i < uv.count; i++) {
@@ -40,58 +41,16 @@ function articulatedCloth(stations: CrossSection[], proximal: number, distal: nu
   return g;
 }
 
-/** The two leg openings meet at the crotch and share a waistband. Shape this
- * seam in the pelvis frame before blending into the independently moving thighs. */
-function sewBreeches(geometry: THREE.BufferGeometry, rig: JockeyArticulation, limb: JockeySide) {
-  const {side} = limb, hip = rig.hips.position;
-  const pos = geometry.getAttribute("position"), indices = geometry.getAttribute("skinIndex");
-  const weights = geometry.getAttribute("skinWeight");
-  const sides = 20, lastRow = 7;
-  const top = new THREE.Vector3(), lower = new THREE.Vector3(), crotch = new THREE.Vector3();
-  const pelvisBone = rig.bones.indexOf(rig.hips), chestBone = rig.bones.indexOf(rig.chest);
-  const thighBone = rig.bones.indexOf(limb.hip);
-  for (let i = 0; i < sides; i++) {
-    const angle = i * Math.PI * 2 / sides, c = Math.cos(angle), arc = Math.sin(angle) * side;
-    const outer = Math.max(0, arc);
-    const inseam = Math.max(0, -arc);
-    top.set(0.071 * c, 0.030, side * 0.109 * outer).applyQuaternion(rig.chest.quaternion).add(hip);
-    crotch.set(hip.x - 0.027 + 0.065 * c, hip.y - 0.107, hip.z);
-    top.lerp(crotch, inseam);
-    lower.fromBufferAttribute(pos, lastRow * sides + i);
-    for (let row = 0; row < lastRow; row++) {
-      const t = row / lastRow, curve = Math.sin(Math.PI * t);
-      const index = row * sides + i;
-      const back = (1 - c) / 2;
-      pos.setXYZ(index, THREE.MathUtils.lerp(top.x, lower.x, t) - curve * (0.017 + 0.113 * back),
-        THREE.MathUtils.lerp(top.y, lower.y, t) + 0.009 * curve,
-        THREE.MathUtils.lerp(top.z, lower.z, t) + side * outer * 0.034 * curve);
-      // The waistband tucks under the actual jacket as the rider folds forward.
-      const jacket = (1 - t) ** 3 * (1 - inseam);
-      indices.setXYZW(index, chestBone, pelvisBone, thighBone, 0);
-      weights.setXYZW(index, jacket, 1 - t - jacket, t, 0);
-    }
-  }
-  const faces = Array.from(geometry.getIndex()!.array);
-  const first = side > 0 ? 0 : sides / 2;
-  for (let i = 1; i < sides / 2 - 1; i++) {
-    faces.push(first, (first + i + 1) % sides, (first + i) % sides);
-  }
-  geometry.setIndex(faces);
-  geometry.computeVertexNormals();
-}
-
 function fitClothes(rig: JockeyArticulation, limb: JockeySide) {
   const {hip, knee, ankle, shoulder, elbow, wrist} = limb;
   const h = hip.position, k = knee.position, a = ankle.position;
   const s = shoulder.position, e = elbow.position;
   const thigh = articulatedCloth([
-    section(h, k, -0.055, 0.072, 0.083), section(h, k, 0.075, 0.104, 0.103),
-    section(h, k, 0.28, 0.107, 0.092), section(h, k, 0.53, 0.092, 0.080),
+    section(h, k, 0.34, 0.104, 0.092), section(h, k, 0.53, 0.092, 0.080),
     section(h, k, 0.79, 0.073, 0.067, 0.04), section(h, k, 0.91, 0.072, 0.066, 0.18),
     section(h, k, 0.99, 0.069, 0.064, 0.47), section(k, a, 0.075, 0.062, 0.062, 0.81),
     section(k, a, 0.17, 0.055, 0.057, 1), section(k, a, 0.24, 0.051, 0.050, 1),
-  ], rig.bones.indexOf(hip), rig.bones.indexOf(knee));
-  sewBreeches(thigh, rig, limb);
+  ], rig.bones.indexOf(hip), rig.bones.indexOf(knee), false, BREECHES_SIDES);
   const shaft = articulatedCloth([
     section(k, a, 0.151, 0.063, 0.065), section(k, a, 0.165, 0.070, 0.069),
     section(k, a, 0.193, 0.068, 0.067), section(k, a, 0.225, 0.064, 0.065),
@@ -145,7 +104,7 @@ function makeJacket(rig: JockeyArticulation, mat: Materials, mesh: MeshFactory) 
     [-0.13, 0.107, -0.098, 0.134], [-0.045, 0.134, -0.110, 0.144],
     [0.065, 0.151, -0.117, 0.163], [0.15, 0.134, -0.111, 0.174], [0.19, 0.108, -0.097, 0.156],
     [0.235, 0.059, -0.068, 0.072],
-  ], 28).rotateZ(Math.PI / 2), mat.silk);
+  ], BREECHES_SIDES).rotateZ(Math.PI / 2), mat.silk);
   torso.position.y = 0.278;
   torso.scale.set(1.03, 1.23, 1.05);
   rig.chest.add(torso);
@@ -175,7 +134,7 @@ function fitHead(rig: JockeyArticulation, mat: Materials, mesh: MeshFactory) {
   const helmet = new THREE.Group();
   helmet.name = "rider-helmet"; helmet.position.set(0.076, 0.314, 0);
   rig.head.add(helmet);
-  rig.head.add(mesh(sweptForm([
+  rig.nape.add(mesh(sweptForm([
     [-0.024, -0.031, 0, 0.057, 0.060], [0.006, 0.001, 0, 0.067, 0.062],
     [0.048, 0.073, 0, 0.071, 0.066], [0.081, 0.112, 0, 0.053, 0.059],
   ]), mat.skin));
@@ -238,6 +197,10 @@ function fitHead(rig: JockeyArticulation, mat: Materials, mesh: MeshFactory) {
  * grip details are rigid at their actual contact joints. */
 export function dressJockey(jockey: THREE.Group, mat: Materials, mesh: MeshFactory, seed = 0): JockeyRig {
   const rig = new JockeyArticulation(jockey, seed);
+  // Cut the garments on a flexed rider. This keeps the crotch and sleeve folds
+  // rounded across the larger range of racing poses instead of baking a
+  // standing rider's crease into the neutral shape.
+  rig.pose({phase: 0, speed: 8.2, effort: 0.3, bodyLift: 0, bodyPitch: 0, neckPitch: 0.78});
   const torso = makeJacket(rig, mat, mesh);
   fitHead(rig, mat, mesh);
   const clothes = rig.sides.map(limb => {
@@ -248,9 +211,10 @@ export function dressJockey(jockey: THREE.Group, mat: Materials, mesh: MeshFacto
   const skeleton = new THREE.Skeleton(rig.bones);
   for (const [key, material] of [["thigh", mat.breeches], ["shaft", mat.boot], ["arm", mat.silk]] as const) {
     const halves = clothes.map(side => side[key]);
-    const g = mergeGeometries(halves)!;
+    const g = key === "thigh" ? makeBreeches(rig, torso, halves) : mergeGeometries(halves)!;
     halves.forEach(part => part.dispose());
     const skin = new THREE.SkinnedMesh(g, material);
+    if (key === "thigh") skin.name = "rider-breeches";
     skin.castShadow = skin.receiveShadow = true;
     // A runner can be seeking directly into a different gait on the next frame.
     // Bound the garment to the full jockey instead of the bind-pose limb.
@@ -258,6 +222,7 @@ export function dressJockey(jockey: THREE.Group, mat: Materials, mesh: MeshFacto
     jockey.add(skin);
     skin.bind(skeleton, jockey.matrixWorld);
   }
+  rig.pose({phase: 0, speed: 0, effort: 0, bodyLift: 0, bodyPitch: 0, neckPitch: 0.95});
   return {torso, hands: rig.hands, pose: input => rig.pose(input), dispose: () => skeleton.dispose()};
 }
 

@@ -54,6 +54,34 @@ describe("騎手の支持とバランス", () => {
     expect(positions[2]).toBeGreaterThan(positions[1]);
   });
 
+  it("疾走中は上体を低く保ち、膝を馬体に寄せ、両手を肘の内側に収める", () => {
+    const zAxis = new THREE.Vector3(0, 0, 1);
+    for (const seed of [47, 1442, 3303216448]) {
+      const rider = new JockeyArticulation(new THREE.Group(), seed);
+      for (const effort of [0.2, 1]) {
+        const angles: number[] = [];
+        for (let step = 0; step < 32; step++) {
+          const phase = step * Math.PI / 16;
+          const pitch = gallopPitch(phase, 1);
+          rider.pose({ phase, speed: 17, effort, bodyLift: gallopElevation(phase, 1), bodyPitch: pitch,
+            neckPitch: 0.74 + 0.12 * Math.sin(phase + 1.8), raceElapsed: 18 });
+          const back = v.set(0, 1, 0).applyQuaternion(rider.chest.quaternion).applyAxisAngle(zAxis, pitch);
+          angles.push(Math.atan2(back.y, back.x));
+          const gaze = v.set(1, 0, 0).applyQuaternion(rider.head.quaternion).applyAxisAngle(zAxis, pitch);
+          expect(gaze.x).toBeGreaterThan(0.96);
+          for (const leg of rider.sides) {
+            const inward = (leg.ankle.position.z - leg.knee.position.z) * leg.side;
+            expect(inward).toBeGreaterThan(0.12);
+            expect(Math.abs(leg.grip.position.z)).toBeLessThan(Math.abs(leg.shoulder.position.z));
+            expect(Math.abs(leg.shoulder.position.z)).toBeLessThan(Math.abs(leg.elbow.position.z));
+          }
+        }
+        const meanAngle = angles.reduce((sum, angle) => sum + angle, 0) / angles.length;
+        expect(meanAngle).toBeLessThan(THREE.MathUtils.degToRad(14));
+      }
+    }
+  });
+
   it("発馬で拳を前に送り、入線後は徐々に上体を起こす。リプレイでも同じ姿勢に戻る", () => {
     const rider = new JockeyArticulation(new THREE.Group(), 723);
     const frame: JockeyPoseInput = {
