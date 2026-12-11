@@ -23,8 +23,8 @@ describe("騎手の支持とバランス", () => {
       expect(rider.hips.position.y - SADDLE_SEAT_Y).toBeGreaterThan(0.16);
       for (const side of rider.sides) {
         expect(side.tread.position.toArray()).toEqual([STIRRUP_TREAD.x, STIRRUP_TREAD.y, side.side * STIRRUP_TREAD.z]);
-        expect(side.hip.position.distanceTo(side.knee.position)).toBeCloseTo(0.50, 4);
-        expect(side.knee.position.distanceTo(side.ankle.position)).toBeCloseTo(0.445, 4);
+        expect(side.hip.position.distanceTo(side.knee.position)).toBeCloseTo(0.421, 4);
+        expect(side.knee.position.distanceTo(side.ankle.position)).toBeCloseTo(0.368, 4);
         expect(side.knee.position.x).toBeGreaterThan(side.ankle.position.x);
       }
       const left = rider.sides[0];
@@ -43,8 +43,8 @@ describe("騎手の支持とバランス", () => {
     const positions = [-0.14, 0, 0.14].map(turnLean => {
       rider.pose({ ...input, turnLean });
       for (const side of rider.sides) {
-        expect(side.elbow.position.distanceTo(side.shoulder.position)).toBeCloseTo(0.295, 4);
-        expect(side.elbow.position.distanceTo(side.wrist)).toBeCloseTo(0.310, 4);
+        expect(side.elbow.position.distanceTo(side.shoulder.position)).toBeCloseTo(0.274, 4);
+        expect(side.elbow.position.distanceTo(side.wrist)).toBeCloseTo(0.253, 4);
         expect(side.elbow.position.x).toBeLessThan(side.grip.position.x);
         expect(side.tread.position.z).toBe(side.side * STIRRUP_TREAD.z);
       }
@@ -54,7 +54,7 @@ describe("騎手の支持とバランス", () => {
     expect(positions[2]).toBeGreaterThan(positions[1]);
   });
 
-  it("疾走中は上体を低く保ち、膝を馬体に寄せ、両手を肘の内側に収める", () => {
+  it("疾走中は上体を低く保ち、両手を肘の内側に収める", () => {
     const zAxis = new THREE.Vector3(0, 0, 1);
     for (const seed of [47, 1442, 3303216448]) {
       const rider = new JockeyArticulation(new THREE.Group(), seed);
@@ -70,14 +70,39 @@ describe("騎手の支持とバランス", () => {
           const gaze = v.set(1, 0, 0).applyQuaternion(rider.head.quaternion).applyAxisAngle(zAxis, pitch);
           expect(gaze.x).toBeGreaterThan(0.96);
           for (const leg of rider.sides) {
-            const inward = (leg.ankle.position.z - leg.knee.position.z) * leg.side;
-            expect(inward).toBeGreaterThan(0.12);
             expect(Math.abs(leg.grip.position.z)).toBeLessThan(Math.abs(leg.shoulder.position.z));
             expect(Math.abs(leg.shoulder.position.z)).toBeLessThan(Math.abs(leg.elbow.position.z));
           }
         }
         const meanAngle = angles.reduce((sum, angle) => sum + angle, 0) / angles.length;
         expect(meanAngle).toBeLessThan(THREE.MathUtils.degToRad(14));
+      }
+    }
+  });
+
+  it("発馬・巡航・追い込みで膝を馬体に沿わせ、踵を鐙より低く保つ", () => {
+    const rider = new JockeyArticulation(new THREE.Group(), 1442);
+    for (const [elapsed, fraction, effort] of [[0.39, 0.4, 1], [12, 1, 0.2], [58, 1, 1]]) {
+      for (const turnLean of [-0.15, 0, 0.15]) {
+        for (let i = 0; i < 32; i++) {
+          const phase = i * Math.PI / 16;
+          rider.pose({ phase, speed: 17 * fraction, effort, turnLean, raceElapsed: elapsed,
+            bodyLift: gallopElevation(phase, fraction), bodyPitch: gallopPitch(phase, fraction),
+            neckPitch: 0.74 + 0.12 * Math.sin(phase + 1.8) });
+          const [left, right] = rider.sides;
+          expect(right.tread.position.z - left.tread.position.z).toBeLessThan(0.70);
+          expect(right.knee.position.z - left.knee.position.z).toBeLessThan(0.46);
+          for (const leg of rider.sides) {
+            const k = leg.knee.position, a = leg.ankle.position;
+            const spread = leg.side * (a.z - k.z);
+            expect(spread).toBeGreaterThan(0);
+            expect(Math.atan2(spread, k.y - a.y)).toBeLessThan(THREE.MathUtils.degToRad(30));
+            expect(k.distanceTo(leg.elbow.position)).toBeGreaterThan(0.115);
+            // The ball of the boot is at the origin of the tread joint.
+            const heel = v.set(-0.173, 0.002, 0).applyQuaternion(leg.tread.quaternion);
+            expect(heel.y).toBeLessThan(-0.03);
+          }
+        }
       }
     }
   });

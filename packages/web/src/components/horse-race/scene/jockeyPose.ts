@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { NECK_ROOT } from "./horseAnatomy";
 
-export const STIRRUP_TREAD = { x: 0.12, y: 1.59, z: 0.391 } as const;
+// Centre of the iron under the ball of the boot, in the horse's body frame.
+export const STIRRUP_TREAD = { x: 0.32, y: 1.716, z: 0.328 } as const;
 export const SADDLE_SEAT_Y = 1.90;
 
 export interface JockeyPoseInput {
@@ -108,9 +109,9 @@ export class JockeyArticulation {
     const hip = this.hips.position;
     // The stirrups rise with the saddle. The knees and ankles shorten on the
     // upstroke, leaving the rider's mass comparatively quiet above the irons.
-    hip.set(-0.095 + 0.029 * ride + this.balance * 0.029 - 0.045 * gather + 0.074 * breakaway
+    hip.set(-0.018 - 0.048 * ride + this.balance * 0.029 - 0.045 * gather + 0.074 * breakaway
       + bodyPitch * 0.78 + 0.017 * reach,
-      SADDLE_SEAT_Y + 0.139 + 0.136 * ride - 0.68 * bodyLift - 0.040 * gather
+      SADDLE_SEAT_Y + 0.178 + 0.152 * ride - 0.68 * bodyLift - 0.040 * gather
       - 0.017 * drive + 0.012 * cycle * Math.sin(2 * p + 0.9),
       lean * 0.20 + 0.008 * cycle * Math.sin(p + 0.72));
     this.hips.rotation.set(lean * 0.43, 0, 0.025 * reach - 0.039 * drive);
@@ -133,8 +134,11 @@ export class JockeyArticulation {
     // At the top of the horse's stride the rider folds against the wider
     // section of the shoulder. Only the ball of each foot is fixed in its iron.
     const compression = smootherstep(2.25 - hip.y, 0, 0.13);
-    const kneeWidth = lerp(0.321, 0.219 + 0.043 * compression, ride);
-    const elbowWidth = lerp(0.18, 0.216 + 0.068 * compression, ride);
+    const kneeWidth = lerp(0.275, 0.181 + 0.040 * smootherstep(2.30 - hip.y, 0, 0.14), ride);
+    // As the torso rises, the elbows clear the high knees and the rider
+    // gathers the reins. Both movements settle again in the upright seat.
+    const rising = 4 * ride * (1 - ride);
+    const elbowWidth = lerp(0.18, 0.216 + 0.068 * compression, ride) + 0.115 * rising;
     const neckCos = Math.cos(neckPitch), neckSin = Math.sin(neckPitch);
     // The rear grip rests at the withers, which move with the trunk. In front,
     // the extended grip follows a point on the crest that moves with the neck.
@@ -143,12 +147,12 @@ export class JockeyArticulation {
     for (const limb of this.sides) {
       const s = limb.side;
       limb.hip.position.set(0, 0, s * 0.115).applyQuaternion(this.hips.quaternion).add(hip);
-      const footPitch = 0.02 + 0.088 * ride + 0.055 * cycle * Math.sin(p - 0.85) + 0.055 * breakaway;
+      const footPitch = 0.09 + 0.20 * ride + 0.055 * cycle * Math.sin(p - 0.85) + 0.055 * breakaway;
       limb.tread.position.set(STIRRUP_TREAD.x, STIRRUP_TREAD.y, s * STIRRUP_TREAD.z);
-      limb.tread.rotation.set(0, s * 0.12 * ride, footPitch, "YXZ");
-      limb.ankle.position.set(-0.154, 0.079, 0).applyQuaternion(limb.tread.quaternion).add(limb.tread.position);
+      limb.tread.rotation.set(0, s * 0.035 * ride, footPitch, "YXZ");
+      limb.ankle.position.set(-0.128, 0.072, 0).applyQuaternion(limb.tread.quaternion).add(limb.tread.position);
       limb.ankle.quaternion.copy(limb.tread.quaternion);
-      hinge(limb.hip, limb.knee, limb.ankle.position, 0.50, 0.445, s * kneeWidth + lean * 0.055, 1);
+      hinge(limb.hip, limb.knee, limb.ankle.position, 0.421, 0.368, s * kneeWidth + lean * 0.055, 1);
 
       limb.shoulder.position.set(0.006, 0.474, s * 0.146).applyQuaternion(this.chest.quaternion).add(hip);
       // Low hands follow the base of the rocking neck. The rider's forearm
@@ -156,12 +160,12 @@ export class JockeyArticulation {
       const send = 0.49 + 0.26 * breakaway
         + cycle * (0.18 + 0.23 * drive) * Math.sin(p - 0.52 + s * this.beat * 0.18);
       limb.grip.position.set(
-        lerp(0.51, lerp(0.574 + 0.016 * this.balance, crestX, send), ride),
-        lerp(2.125, lerp(1.968, crestY, send), ride),
+        lerp(0.51, lerp(0.70 + 0.016 * this.balance, crestX, send), ride),
+        lerp(2.205, lerp(1.968, crestY, send), ride) + 0.08 * rising,
         s * lerp(0.180, 0.123, ride) + 0.060 * lean);
       limb.grip.rotation.set(0, s * 0.10, -0.11 + 0.11 * reach - 0.06 * drive);
       limb.wrist.set(-0.064, 0.012, s * 0.004).applyQuaternion(limb.grip.quaternion).add(limb.grip.position);
-      hinge(limb.shoulder, limb.elbow, limb.wrist, 0.295, 0.31, s * elbowWidth + lean * 0.16, -1, limb.grip.position);
+      hinge(limb.shoulder, limb.elbow, limb.wrist, 0.274, 0.253, s * elbowWidth + lean * 0.16, -1, limb.grip.position);
     }
   }
 }

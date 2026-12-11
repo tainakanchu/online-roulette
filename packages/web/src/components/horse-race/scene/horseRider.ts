@@ -52,11 +52,11 @@ function fitClothes(rig: JockeyArticulation, limb: JockeySide) {
     section(k, a, 0.17, 0.055, 0.057, 1), section(k, a, 0.24, 0.051, 0.050, 1),
   ], rig.bones.indexOf(hip), rig.bones.indexOf(knee), false, BREECHES_SIDES);
   const shaft = articulatedCloth([
-    section(k, a, 0.151, 0.063, 0.065), section(k, a, 0.165, 0.070, 0.069),
-    section(k, a, 0.193, 0.068, 0.067), section(k, a, 0.225, 0.064, 0.065),
-    section(k, a, 0.38, 0.073, 0.069), section(k, a, 0.56, 0.063, 0.058),
-    section(k, a, 0.78, 0.047, 0.048), section(k, a, 0.91, 0.045, 0.048, 0.10),
-    section(k, a, 1, 0.046, 0.051, 0.75), section(k, a, 1.07, 0.041, 0.046, 1),
+    section(k, a, 0.151, 0.063, 0.062), section(k, a, 0.165, 0.068, 0.066),
+    section(k, a, 0.193, 0.065, 0.064), section(k, a, 0.225, 0.061, 0.061),
+    section(k, a, 0.38, 0.067, 0.061), section(k, a, 0.56, 0.058, 0.052),
+    section(k, a, 0.78, 0.044, 0.042), section(k, a, 0.91, 0.042, 0.041, 0.10),
+    section(k, a, 1, 0.042, 0.044, 0.75), section(k, a, 1.07, 0.037, 0.040, 1),
   ], rig.bones.indexOf(knee), rig.bones.indexOf(ankle));
   const arm = articulatedCloth([
     section(s, e, -0.11, 0.054, 0.049), section(s, e, 0.09, 0.078, 0.075),
@@ -74,11 +74,11 @@ function fitBootAndGlove(limb: JockeySide, mat: Materials, mesh: MeshFactory) {
   // The ball of the foot is (0,0,0). The sole is tangent to the top of the
   // iron there; flexion takes place about this point, including at the break.
   const boot = contour([
-    [-0.225, 0.092, 0.018, 0.034], [-0.21, 0.113, 0.003, 0.051],
-    [-0.168, 0.126, 0.002, 0.056], [-0.12, 0.110, 0.015, 0.052],
-    [-0.075, 0.077, 0.014, 0.057], [-0.028, 0.064, 0.001, 0.058],
-    [0, 0.054, 0, 0.054], [0.055, 0.044, 0.006, 0.047],
-    [0.088, 0.034, 0.011, 0.031], [0.104, 0.025, 0.015, 0.013],
+    [-0.185, 0.080, 0.012, 0.029], [-0.173, 0.098, 0.002, 0.041],
+    [-0.139, 0.110, 0.002, 0.046], [-0.099, 0.097, 0.017, 0.043],
+    [-0.062, 0.067, 0.013, 0.046], [-0.023, 0.056, 0.001, 0.0475],
+    [0, 0.048, 0, 0.045], [0.045, 0.039, 0.005, 0.039],
+    [0.073, 0.030, 0.010, 0.026], [0.085, 0.022, 0.013, 0.011],
   ], 20);
   tread.add(mesh(boot, mat.boot));
   const s = (x: number, y: number, z: number): Point => [x, y, z * side];
