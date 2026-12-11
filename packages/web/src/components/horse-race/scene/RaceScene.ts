@@ -300,6 +300,7 @@ export class RaceScene {
   private trackX: number[] = [];
   private trackZ: number[] = [];
   private readonly trackPoint = { x: 0, y: 0, z: 0, dirX: 1, dirZ: 0 };
+  private readonly trackAhead = { x: 0, y: 0, z: 0, dirX: 1, dirZ: 0 };
   private speeds: number[] = [];
   private winnerCrossed = false;
   private postFinishTime = 0;
@@ -1341,6 +1342,7 @@ export class RaceScene {
     const target = this.race?.target ?? 1;
     const courseLength = FINISH_X - this.startX;
     const elapsed = this.raceT * this.secondsPerUnit;
+    const drive = THREE.MathUtils.smootherstep(leaderFraction, 0.7, 0.82);
     this.horses.forEach((horse, i) => {
       const fraction = progresses[i] / target;
       const raw = this.startX + fraction * courseLength;
@@ -1364,10 +1366,18 @@ export class RaceScene {
       const yaw = Math.atan2(lateralSpeed, Math.max(1, speed));
       horse.root.rotation.y = Math.atan2(-p.dirZ, p.dirX) - THREE.MathUtils.clamp(yaw, -0.16, 0.16);
 
+      // Read the bend over several metres so the rider's balance depends on the
+      // track and speed, including the first frame after a replay cut.
+      const previewMetres = 8;
+      const ahead = this.path.pointAt(x + previewMetres, z, this.trackAhead);
+      const bend = Math.atan2(p.dirX * ahead.dirZ - p.dirZ * ahead.dirX, p.dirX * ahead.dirX + p.dirZ * ahead.dirZ);
+      const lateralAcceleration = this.speeds[i] ** 2 * bend / previewMetres;
+      const turnLean = THREE.MathUtils.clamp(0.6 * Math.atan(lateralAcceleration / 9.81), -0.15, 0.15);
+
       const rank = order.indexOf(i);
-      const effort = leaderFraction > 0.7 ? Math.max(0, 1 - rank / 4) : 0.2;
-      // After passing the post the rider eases down to a walk and lets the horse stand.
-      horse.update(Math.min(dt, 0.12), this.speeds[i], raw > FINISH_X ? 0 : effort, raw > FINISH_X ? undefined : elapsed);
+      const runOut = THREE.MathUtils.smootherstep(x + HORSE_NOSE_REACH - FINISH_X, 0, 65);
+      const effort = THREE.MathUtils.lerp(0.2, Math.max(0, 1 - rank / 4), drive) * (1 - runOut);
+      horse.update(Math.min(dt, 0.12), this.speeds[i], effort, raw > FINISH_X ? undefined : elapsed, turnLean, runOut);
       if (horse.hoofStrikes && this.speeds[i] > 1.5) {
         const toeOff = x - 0.92;
         for (let side = 0; side < 2; side++) {
@@ -1597,7 +1607,10 @@ export class RaceScene {
       }
     } else {
       // パドックで周回している間は、パドックが馬を歩かせる
-      if (!this.paddock?.isActive) this.horses.forEach((horse) => horse.update(dt, 0));
+      if (!this.paddock?.isActive) {
+        const waitingInStalls = this.shot === "gate";
+        this.horses.forEach(horse => horse.update(dt, 0, 0, waitingInStalls ? -1 : undefined));
+      }
       this.excitement *= 0.98;
     }
 
