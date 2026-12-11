@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { contour, piping } from "./horseAnatomy";
+import { STIRRUP_TREAD } from "./jockeyPose";
 
 type MeshFactory = (geometry: THREE.BufferGeometry, material: THREE.Material) => THREE.Mesh;
 type Point = [x: number, y: number, z: number];
@@ -40,9 +41,16 @@ export function fitSaddle(body: THREE.Group, mesh: MeshFactory, leather: THREE.M
     }
     flapGeometry.computeVertexNormals();
     body.add(mesh(flapGeometry, leather));
-    body.add(mesh(piping([[0.13, 1.8, s * 0.24], [0.20, 1.67, s * 0.351], [0.22, 1.44, s * 0.395]], 0.014), leather));
-    const stirrup = mesh(piping([[0.22, 1.49, s * 0.396], [0.136, 1.402, s * 0.414], [0.146, 1.386, s * 0.414], [0.28, 1.386, s * 0.414], [0.291, 1.4, s * 0.414], [0.22, 1.49, s * 0.396]], 0.012), iron);
-    body.add(stirrup);
+    const { x, y, z } = STIRRUP_TREAD;
+    const hanger: Point = [x, y + 0.12, s * (z - 0.015)];
+    body.add(mesh(piping([[0.13, 1.81, s * 0.24], [x, 1.75, s * 0.35], hanger], 0.014), leather));
+    // The tread runs across the ball of the foot. The two branches rise on
+    // either side of the boot and meet at the stirrup leather.
+    body.add(mesh(piping([[x, y, s * (z - 0.074)], [x, y + 0.052, s * (z - 0.071)],
+      hanger, [x, y + 0.068, s * (z + 0.070)], [x, y, s * (z + 0.074)]], 0.008), iron));
+    const tread = mesh(new THREE.BoxGeometry(0.054, 0.012, 0.155), iron);
+    tread.position.set(x, y - 0.006, s * z);
+    body.add(tread);
   }
   // The girth wraps under the sternum and appears below the saddle cloth.
   const girth: Point[] = [];
@@ -56,11 +64,12 @@ export function fitSaddle(body: THREE.Group, mesh: MeshFactory, leather: THREE.M
 
 /** All the rigid pieces sharing a material and a joint can use one draw call.
  * Each input geometry belongs exclusively to its mesh. */
-export function batchRigidMeshes(group: THREE.Group, preserve: Set<THREE.Object3D>) {
+export function batchRigidMeshes(group: THREE.Object3D, preserve: Set<THREE.Object3D>) {
   const batches = new Map<THREE.Material, THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]>();
   for (const child of group.children) {
-    if (child instanceof THREE.Group) batchRigidMeshes(child, preserve);
-    if (!(child instanceof THREE.Mesh) || preserve.has(child) || !child.visible || Array.isArray(child.material)) continue;
+    if (child instanceof THREE.Group || child instanceof THREE.Bone) batchRigidMeshes(child, preserve);
+    if (!(child instanceof THREE.Mesh) || child instanceof THREE.SkinnedMesh ||
+      preserve.has(child) || !child.visible || Array.isArray(child.material)) continue;
     const batch = batches.get(child.material) ?? [];
     batch.push(child);
     batches.set(child.material, batch);
@@ -87,7 +96,6 @@ export function batchRigidMeshes(group: THREE.Group, preserve: Set<THREE.Object3
  * updated as the bit and the rider's hands move relative to the withers. */
 export class Reins {
   readonly mesh: THREE.Mesh;
-  private readonly hand = new THREE.Vector3();
   private readonly bit = new THREE.Vector3();
   private readonly positions = new THREE.BufferAttribute(new Float32Array(2 * 9 * 4 * 3), 3);
 
@@ -112,19 +120,17 @@ export class Reins {
     this.mesh.frustumCulled = false;
   }
 
-  pose(neck: THREE.Group, head: THREE.Group, rider: THREE.Group, upperBody: THREE.Group) {
-    this.mesh.visible = rider.visible;
-    if (!rider.visible) return;
-    neck.updateMatrix(); head.updateMatrix(); rider.updateMatrix(); upperBody.updateMatrix();
+  pose(neck: THREE.Group, head: THREE.Group, hands: readonly [THREE.Vector3, THREE.Vector3]) {
+    neck.updateMatrix(); head.updateMatrix();
     for (let k = 0; k < 2; k++) {
       const side = k * 2 - 1;
       this.bit.set(0.515, -0.078, 0.124 * side).applyMatrix4(head.matrix).applyMatrix4(neck.matrix);
-      this.hand.set(0.585, 0.16, 0.19 * side).applyMatrix4(upperBody.matrix).applyMatrix4(rider.matrix);
+      const hand = hands[k];
       for (let row = 0; row < 9; row++) {
         const t = row / 8, sag = 4 * t * (1 - t);
-        const x = THREE.MathUtils.lerp(this.hand.x, this.bit.x, t);
-        const y = THREE.MathUtils.lerp(this.hand.y, this.bit.y, t) - 0.058 * sag;
-        const z = THREE.MathUtils.lerp(this.hand.z, this.bit.z, t) + 0.047 * sag * side;
+        const x = THREE.MathUtils.lerp(hand.x, this.bit.x, t);
+        const y = THREE.MathUtils.lerp(hand.y, this.bit.y, t) - 0.058 * sag;
+        const z = THREE.MathUtils.lerp(hand.z, this.bit.z, t) + 0.047 * sag * side;
         for (let j = 0; j < 4; j++) {
           this.positions.setXYZ((k * 9 + row) * 4 + j, x, y + 0.009 * Math.cos(j * Math.PI / 2), z + 0.005 * Math.sin(j * Math.PI / 2));
         }

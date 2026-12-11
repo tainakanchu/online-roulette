@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { drapedCloth, earShell, headShape, hoof, maneShape, maneLocks, oval, piping } from "./horseAnatomy";
 import { batchRigidMeshes, fitBridle, fitSaddle, Reins } from "./horseTack";
 import { acquirePortraits, createRiderFace, fitHeadPortrait } from "./horsePortraits";
-import { dressJockey, wovenFabric } from "./horseRider";
+import { dressJockey, wovenFabric, type JockeyRig } from "./horseRider";
+import type { JockeyPoseInput } from "./jockeyPose";
 import { fitSkin, LIMBS, NECK_ROOT, NECK_ANGLE, HIP_HEIGHT, UPPER_LENGTH, CANNON_LENGTH } from "./thoroughbredSkin";
 import { createCoatMaterial, createCoatUniforms, setCoatAccent, type CoatMarking } from "./horseCoat";
 import { HorseTail } from "./horseTail";
@@ -95,7 +96,8 @@ export class HorseModel {
   private readonly head = new THREE.Group();
   private readonly tail: HorseTail;
   private readonly jockey = new THREE.Group();
-  private readonly riderUpper = new THREE.Group();
+  private readonly rider: JockeyRig;
+  private readonly riderFrame: JockeyPoseInput = { phase: 0, speed: 0, effort: 0, bodyLift: 0, bodyPitch: 0, neckPitch: 0.92 };
   private readonly reins: Reins;
   private readonly legs: Leg[] = [];
   private readonly skinDetail: ReturnType<typeof fitSkin>;
@@ -217,20 +219,19 @@ export class HorseModel {
     const { skin } = this.skinDetail;
     fitSaddle(this.body, mesh, leatherMat, ironMat);
     for (const side of [-1, 1]) this.body.add(mesh(drapedCloth(side), clothMat));
-    this.jockey.position.set(0.02, 1.86, 0);
     this.body.add(this.jockey);
-    const torsoJ = dressJockey(this.jockey, this.riderUpper, {
+    this.rider = this.track(dressJockey(this.jockey, {
       silk: silkMat, trim: this.track(new THREE.MeshStandardMaterial({ color: accent, roughness: 0.68 })), cap: capMat, breeches: breechesMat, boot: bootMat, skin: skinMat,
       face: this.track(createRiderFace(portraits.rider, (seed >>> 10) % 2)),
       lens: this.track(new THREE.MeshPhysicalMaterial({
         color: "#bcab80", roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.06,
         transparent: true, opacity: 0.28, depthWrite: false,
       })),
-    }, mesh);
+    }, mesh, seed));
     this.reins = new Reins(leatherMat);
     this.body.add(this.reins.mesh);
-    this.reins.pose(this.neck, this.head, this.jockey, this.riderUpper);
-    batchRigidMeshes(this.root, new Set([skin, torsoJ, this.tail.mesh, this.reins.mesh]));
+    this.poseMountedRider();
+    batchRigidMeshes(this.root, new Set([this.rider.torso, this.reins.mesh]));
     this.root.traverse(object => { if (object instanceof THREE.Mesh && object !== skin) this.track(object.geometry); });
 
     // ----- 馬名ラベル -----
@@ -246,7 +247,7 @@ export class HorseModel {
     this.label.layers.set(1);
     this.root.add(this.label);
 
-    if (spec.login) void this.applyAvatar(spec.login, clothMat, torsoJ);
+    if (spec.login) void this.applyAvatar(spec.login, clothMat, this.rider.torso);
   }
 
   /** アバターが読めたら、ゼッケンを描き直し、勝負服の背中に貼り、毛色に斑を足す。読めなければ今の見た目のまま */
@@ -285,12 +286,34 @@ export class HorseModel {
    * @param dt 経過秒
    * @param speed 前進速度（ワールド単位/秒）
    * @param effort 追い込み具合 0..1（騎手のアクション）
+   * @param raceElapsed 発走からの秒数。ゲート待機中は負、パドックと入線後は未指定
    */
-  update(dt: number, speed: number, effort = 0, raceElapsed?: number) {
+  update(dt: number, speed: number, effort = 0, raceElapsed?: number, turnLean = 0, runOut = 0) {
+    const gallopTime = raceElapsed !== undefined && raceElapsed >= 0 ? raceElapsed : undefined;
+    const newRacePose = gallopTime !== undefined && (this.lastRaceTime < 0 || gallopTime < this.lastRaceTime);
+    this.poseHorse(dt, speed, effort, gallopTime, newRacePose);
+    const frame = this.riderFrame;
+    frame.phase = this.phase;
+    frame.speed = speed;
+    frame.effort = newRacePose ? effort : THREE.MathUtils.damp(frame.effort, effort, 8, dt);
+    frame.bodyLift = this.body.position.y;
+    frame.bodyPitch = this.body.rotation.z;
+    frame.neckPitch = this.neck.rotation.z;
+    frame.raceElapsed = raceElapsed;
+    frame.turnLean = turnLean;
+    frame.runOut = runOut;
+    if (this.jockey.visible) this.poseMountedRider();
+  }
+
+  private poseMountedRider() {
+    this.rider.pose(this.riderFrame);
+    this.reins.pose(this.neck, this.head, this.rider.hands);
+  }
+
+  private poseHorse(dt: number, speed: number, effort: number, raceElapsed: number | undefined, newRacePose: boolean) {
     this.hoofStrikes = 0;
     const previousRaceTime = this.lastRaceTime;
     this.lastRaceTime = raceElapsed ?? -1;
-    const newRacePose = raceElapsed !== undefined && (previousRaceTime < 0 || raceElapsed < previousRaceTime);
     if (newRacePose) {
       this.phase = (this.spec.seed % 11) * 0.019;
     }
@@ -308,7 +331,6 @@ export class HorseModel {
     if (isWalking && raceElapsed === undefined) {
       this.walk(dt, speed);
       this.updateTail(dt, speed);
-      this.reins.pose(this.neck, this.head, this.jockey, this.riderUpper);
       return;
     }
 
@@ -322,10 +344,7 @@ export class HorseModel {
       for (const leg of this.legs) {
         this.placeHoof(leg, leg.front ? 0.025 : -0.04, 0, 0);
       }
-      this.riderUpper.position.set(-0.028, 0.025, 0);
-      this.riderUpper.rotation.z = 0.23;
       this.updateTail(dt, speed);
-      this.reins.pose(this.neck, this.head, this.jockey, this.riderUpper);
       return;
     }
 
@@ -361,12 +380,6 @@ export class HorseModel {
     this.neck.rotation.z = THREE.MathUtils.lerp(0.74 + Math.sin(p + 1.8) * 0.12 * s, 0.94 - 0.35 * thrust - 0.20 * landing, launch);
     this.head.rotation.z = THREE.MathUtils.lerp(-1.47 + Math.sin(p + 1.15) * 0.08 * s, -1.62 + 0.41 * thrust + 0.13 * landing, launch);
     this.updateTail(dt, speed, newRacePose && startTime > 0.91);
-    // The rider absorbs the withers' vertical travel while the boots stay in the irons.
-    const push = (0.075 + 0.05 * effort) * s;
-    this.riderUpper.position.y = 0.034 - Math.sin(p - 1.00) * push * 0.64 - compression * 0.045;
-    this.riderUpper.position.x = -0.015 + Math.sin(p + 1.45) * push * 0.45 + thrust * 0.10;
-    this.riderUpper.rotation.z = -0.05 - this.body.rotation.z * 0.42 - 0.145 * thrust + Math.sin(p + 1.6) * 0.035 * effort;
-    this.reins.pose(this.neck, this.head, this.jockey, this.riderUpper);
   }
 
   /**
@@ -383,8 +396,6 @@ export class HorseModel {
       this.legTarget(leg, cycle, 0.6, WALK_STRIDE * 0.30, 0.15);
       this.placeHoof(leg, this.footTarget.x, this.footTarget.y, this.footTarget.z);
     });
-    this.riderUpper.position.set(-0.028, 0.025, 0);
-    this.riderUpper.rotation.z = 0.20;
     this.neck.rotation.z = 0.92 + Math.sin(p * 2 + 0.8) * 0.05;
     this.head.rotation.z = -1.62 + Math.sin(p * 2 + 1.4) * 0.03;
   }
@@ -426,7 +437,8 @@ export class HorseModel {
   /** 騎手を乗せる / 降ろす（パドックでは騎乗合図まで鞍だけ） */
   setJockeyVisible(visible: boolean) {
     this.jockey.visible = visible;
-    this.reins.pose(this.neck, this.head, this.jockey, this.riderUpper);
+    this.reins.mesh.visible = visible;
+    if (visible) this.poseMountedRider();
   }
 
   /** 引き手綱をつなぐ頭絡の位置（ワールド座標） */
