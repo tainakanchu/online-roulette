@@ -206,9 +206,6 @@ export class PhotoFinish {
 
     const previous = renderer.getRenderTarget();
     const autoClear = renderer.autoClear;
-    const shadowAuto = renderer.shadowMap.autoUpdate;
-    // 影はメインの描画で更新したものをそのまま使う
-    renderer.shadowMap.autoUpdate = false;
     renderer.autoClear = true;
     const clearColor = renderer.getClearColor(this.clearColor);
     const clearAlpha = renderer.getClearAlpha();
@@ -245,7 +242,6 @@ export class PhotoFinish {
 
     renderer.setRenderTarget(previous);
     renderer.autoClear = autoClear;
-    renderer.shadowMap.autoUpdate = shadowAuto;
     this.column = next;
     if (this.column >= PHOTO_WIDTH) this.finished = true;
   }

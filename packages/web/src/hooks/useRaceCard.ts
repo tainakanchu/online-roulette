@@ -51,7 +51,7 @@ import {
   type TrackGoing,
   type TrackSurface,
 } from "../utils/raceCourse";
-import { changeWindForGoing, createRaceWind, type RaceWind } from "../utils/raceWind";
+import { changeWindForGoing, createRaceWind, parseWindPreset, resolveRaceWind } from "../utils/raceWind";
 import {
   fetchGitHubActivity,
   GitHubFetchError,
@@ -102,7 +102,9 @@ export const useRaceCard = (options: string[]) => {
     () => parseGoing(readQueryParam(QUERY_KEYS.going)) ?? loadGoing()
   );
   // 会場の風。開いたときに決め、馬場状態を変えたら強さだけ決め直す（同じ日の同じ競馬場なので向きは変えない）
-  const [wind, setWind] = useState<RaceWind>(() => createRaceWind(going));
+  const [automaticWind, setAutomaticWind] = useState(() => createRaceWind(going));
+  const [windPreset, setWindPreset] = useState(() => parseWindPreset(readQueryParam(QUERY_KEYS.wind)));
+  const wind = resolveRaceWind(windPreset, automaticWind);
   const [history, setHistory] = useState<RaceRecord[]>(loadRaceHistory);
   const [logins, setLogins] = useState<Record<string, string>>(loadGitHubLogins);
   const [activityCache, setActivityCache] =
@@ -125,8 +127,9 @@ export const useRaceCard = (options: string[]) => {
       [QUERY_KEYS.distance]: String(distance),
       [QUERY_KEYS.surface]: surface,
       [QUERY_KEYS.going]: going,
+      [QUERY_KEYS.wind]: windPreset === "auto" ? null : windPreset,
     });
-  }, [raceName, raceGrade, distance, surface, going]);
+  }, [raceName, raceGrade, distance, surface, going, windPreset]);
 
   useEffect(
     () => () =>
@@ -136,6 +139,7 @@ export const useRaceCard = (options: string[]) => {
         [QUERY_KEYS.distance]: null,
         [QUERY_KEYS.surface]: null,
         [QUERY_KEYS.going]: null,
+        [QUERY_KEYS.wind]: null,
       }),
     []
   );
@@ -160,7 +164,7 @@ export const useRaceCard = (options: string[]) => {
 
   const setGoing = useCallback((value: TrackGoing) => {
     setGoingState(value);
-    setWind((current) => changeWindForGoing(current, value));
+    setAutomaticWind((current) => changeWindForGoing(current, value));
   }, []);
 
   const base = useMemo(
@@ -286,6 +290,8 @@ export const useRaceCard = (options: string[]) => {
     going,
     setGoing,
     wind,
+    windPreset,
+    setWindPreset,
     entries,
     history,
     recordRace,

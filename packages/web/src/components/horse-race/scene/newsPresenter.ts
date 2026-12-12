@@ -20,9 +20,12 @@ export function createPresenter(atlas: THREE.Texture, role: AnchorRole) {
     positions.setZ(i, z);
   }
   const mouth = new THREE.Vector2(center, male ? 0.678 : 0.669);
-  const eyes = male ? new THREE.Vector3(0.421, 0.546, 0.781) : new THREE.Vector3(0.501, 0.618, 0.767);
+  // presenters.webp の片側 768 × 1024、左上原点。両目の目尻と目頭を画面の左から測った座標。
+  const leftEye = male ? new THREE.Vector4(295, 229, 349, 231) : new THREE.Vector4(356, 245, 406, 247);
+  const rightEye = male ? new THREE.Vector4(394, 232, 446, 232) : new THREE.Vector4(451, 247, 500, 245);
   const uniforms = {
-    face: { value: mouth }, eyes: { value: eyes }, expression: { value: new THREE.Vector4() },
+    face: { value: mouth }, leftEye: { value: leftEye }, rightEye: { value: rightEye },
+    expression: { value: new THREE.Vector4() },
     halfOffset: { value: male ? 0 : 0.5 },
   };
   const material = new THREE.MeshBasicMaterial({ map: atlas, alphaTest: 0.35, toneMapped: false });
@@ -40,7 +43,7 @@ export function createPresenter(atlas: THREE.Texture, role: AnchorRole) {
       q.xz = mat2(cos(yaw), -sin(yaw), sin(yaw), cos(yaw)) * q.xz;
       transformed = pivot + q;
     `);
-    shader.fragmentShader = 'uniform vec2 face; uniform vec3 eyes; uniform vec4 expression; uniform float halfOffset;\n' +
+    shader.fragmentShader = 'uniform vec2 face; uniform vec4 leftEye; uniform vec4 rightEye; uniform vec4 expression; uniform float halfOffset;\n' +
       shader.fragmentShader.replace('#include <map_fragment>', `
         vec2 portrait = vMapUv;
         float lip = max(0., 1. - pow(abs(portrait.x - face.x) / 0.058, 2.));
@@ -48,10 +51,31 @@ export function createPresenter(atlas: THREE.Texture, role: AnchorRole) {
         float lipY = portrait.y - face.y;
         float lower = exp(-pow(abs(lipY) / 0.041, 2.)) * (1. - smoothstep(-opening, 0.001, lipY));
         portrait.y += opening * lower;
-        float eyeX = min(abs(portrait.x - eyes.x), abs(portrait.x - eyes.y));
-        float eyelid = (1. - smoothstep(0.016, 0.032, eyeX)) * (1. - smoothstep(0.003, 0.015, abs(portrait.y - eyes.z)));
-        portrait.y += expression.y * eyelid * 0.018;
-        vec4 photo = texture2D(map, vec2(halfOffset + portrait.x * 0.5, portrait.y));
+        vec2 photoUv = vec2(halfOffset + portrait.x * 0.5, portrait.y);
+        vec4 photo = texture2D(map, photoUv);
+        // 瞳の画像を変位させると閉じ際に座標が折り返す。上まぶたの皮膚だけを
+        // まつげの位置まで伸ばし、まだ覆われていない虹彩と下まぶたを残す。
+        vec2 pixel = vec2(portrait.x, 1. - portrait.y) * vec2(768., 1024.);
+        vec4 eye = pixel.x < 0.5 * (leftEye.z + rightEye.x) ? leftEye : rightEye;
+        float t = clamp((pixel.x - eye.x) / (eye.z - eye.x), 0., 1.);
+        float arch = 4. * t * (1. - t);
+        float corners = mix(eye.y, eye.w, t);
+        float upper = corners - 15. * arch;
+        float lash = mix(upper, corners + 4.8 * arch, expression.y);
+        float side = smoothstep(0., 0.30, arch);
+        float blend = side * smoothstep(0., 0.28, expression.y);
+        float crease = upper - 12.;
+        float lid = clamp((pixel.y - crease) / (lash - crease), 0., 1.);
+        float skinY = mix(crease, upper - 4., lid);
+        vec2 skinUv = vec2(photoUv.x, 1. - skinY / 1024.);
+        vec2 dx = vec2(2. / 1536., 0.);
+        vec3 skin = texture2D(map, skinUv).rgb * .5
+          + .25 * (texture2D(map, skinUv + dx).rgb + texture2D(map, skinUv - dx).rgb);
+        float aa = max(0.65, fwidth(pixel.y) * 0.5);
+        float cover = 1. - smoothstep(-aa, aa, pixel.y - lash);
+        float lashes = 1. - smoothstep(0.25, 1.35 + aa, abs(pixel.y - lash));
+        photo.rgb = mix(photo.rgb, skin, blend * cover * smoothstep(0., 0.32, lid));
+        photo.rgb *= 1. - 0.74 * blend * lashes;
         float inner = smoothstep(0.002, 0.004, opening) * (1. - smoothstep(0., 0.0015, abs(lipY + opening * 0.5) - opening * 0.46));
         photo.rgb = mix(photo.rgb, vec3(0.065, 0.018, 0.016), inner * 0.75);
         diffuseColor *= photo;

@@ -99,10 +99,38 @@ export const createSeatMaterial = (options: SeatOptions) => {
 // Sixteen original photographed-style figures share one alpha-tested atlas.
 // The gently bowed mesh keeps its volume at oblique angles. Feet stay planted,
 // while the upper body can lean and the shoulder can rise at a ticket release.
+const spectatorColumns = 3;
+const spectatorRows = 5;
+const motionFrames = 32;
+
 export function createSpectatorGeometry() {
-  const geometry = new THREE.PlaneGeometry(0.79, 1.56, 2, 4);
+  const geometry = new THREE.PlaneGeometry(0.79, 1.56, spectatorColumns - 1, spectatorRows - 1);
   geometry.translate(0, -0.22, 0);
   return geometry;
+}
+
+function bakeCrowdMotion() {
+  const vertices = spectatorColumns * spectatorRows;
+  // Repeat the first pose at the end so hardware interpolation crosses the loop seam.
+  const data = new Uint8Array(vertices * (motionFrames + 1) * 4);
+  for (let frame = 0; frame <= motionFrames; frame++) {
+    const sway = Math.sin(frame / motionFrames * 2 * Math.PI);
+    for (let vertex = 0; vertex < vertices; vertex++) {
+      const u = (vertex % spectatorColumns) / (spectatorColumns - 1);
+      const v = 1 - Math.floor(vertex / spectatorColumns) / (spectatorRows - 1);
+      const upper = THREE.MathUtils.smoothstep(v, 0.06, 0.82);
+      const arm = THREE.MathUtils.smoothstep(u, 0.5, 0.91) * THREE.MathUtils.smoothstep(v, 0.46, 0.7);
+      const offset = (frame * vertices + vertex) * 4;
+      data[offset] = 128 + Math.round(127 * upper * sway);
+      data[offset + 1] = Math.round(255 * upper * Math.max(sway, 0));
+      data[offset + 2] = Math.round(255 * upper * (0.075 + 0.22 * arm) / 0.295);
+      data[offset + 3] = Math.round(255 * upper * (1 - (2 * u - 1) ** 2));
+    }
+  }
+  const texture = new THREE.DataTexture(data, vertices, motionFrames + 1);
+  texture.minFilter = texture.magFilter = THREE.LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 export interface CrowdUniforms {
@@ -116,9 +144,13 @@ export const createCrowdMaterial = (uniforms: CrowdUniforms) => {
   map.colorSpace = THREE.SRGBColorSpace;
   map.anisotropy = 4;
   const material = new THREE.MeshBasicMaterial({ map, alphaTest: 0.32, side: THREE.DoubleSide });
-  material.addEventListener("dispose", () => map.dispose());
+  const motion = bakeCrowdMotion();
+  material.addEventListener("dispose", () => {
+    map.dispose();
+    motion.dispose();
+  });
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, uniforms);
+    Object.assign(shader.uniforms, uniforms, { uCrowdMotion: { value: motion } });
     shader.vertexShader = /* glsl */ `
       attribute float aPhase;
       attribute float aEnergy;
@@ -126,6 +158,7 @@ export const createCrowdMaterial = (uniforms: CrowdUniforms) => {
       uniform float uTime;
       uniform float uAmp;
       uniform float uFinishSeconds;
+      uniform sampler2D uCrowdMotion;
       varying vec3 vClothingTint;
       varying float vFabric;
     ` + shader.vertexShader
@@ -146,15 +179,16 @@ export const createCrowdMaterial = (uniforms: CrowdUniforms) => {
         vec3 origin = world[3].xyz;
         vec2 sight = normalize(cameraPosition.xz - origin.xz + vec2(0.0001, 0.0));
         vec2 right = vec2(sight.y, -sight.x);
-        float top = smoothstep(0.06, 0.82, uv.y);
-        float sway = sin(uTime * (0.61 + 0.32 * aEnergy) + aPhase);
+        float cycle = fract((uTime * (0.61 + 0.32 * aEnergy) + aPhase) * 0.15915494);
+        float vertex = round((1.0 - uv.y) * ${spectatorRows - 1}.0) * ${spectatorColumns}.0 + round(photoU * ${spectatorColumns - 1}.0);
+        vec2 motionUv = vec2((vertex + 0.5) / ${spectatorRows * spectatorColumns}.0, (cycle * ${motionFrames}.0 + 0.5) / ${motionFrames + 1}.0);
+        vec4 pose = texture2D(uCrowdMotion, motionUv);
         float release = uFinishSeconds - aThrowAt;
         float cheer = smoothstep(-0.38, -0.04, release) * (1.0 - smoothstep(0.14, 0.84, release));
-        float arm = smoothstep(0.5, 0.91, photoU) * smoothstep(0.46, 0.7, uv.y);
         vec3 p = origin;
-        p.xz += right * (position.x * length(world[0].xyz) + top * sway * (0.008 + 0.10 * uAmp));
-        p.xz += sight * (0.052 * (1.0 - 4.0 * pow(uv.x - 0.5, 2.0)) * top);
-        p.y += position.y * length(world[1].xyz) + top * (max(sway, 0.0) * uAmp * aEnergy * 0.23 + cheer * (0.075 + arm * 0.22));
+        p.xz += right * (position.x * length(world[0].xyz) + (pose.r * 255.0 - 128.0) / 127.0 * (0.008 + 0.10 * uAmp));
+        p.xz += sight * pose.a * 0.052;
+        p.y += position.y * length(world[1].xyz) + pose.g * uAmp * aEnergy * 0.23 + pose.b * cheer * 0.295;
         vec4 mvPosition = viewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mvPosition;
       `);

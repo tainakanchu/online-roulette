@@ -81,6 +81,16 @@
       "extended": "Extended"
     },
     "course": {
+      "windLabel": "Wind",
+      "windOptions": {
+        "auto": "Match track conditions",
+        "calm": "Calm",
+        "head": "Headwind · mean 6 m/s",
+        "tail": "Tailwind · mean 6 m/s",
+        "inward": "Crosswind toward the infield · mean 6 m/s",
+        "outward": "Crosswind toward the stands · mean 6 m/s",
+        "satsuki2016": "2016 Satsuki Sho · tailwind · mean 7.2 m/s"
+      },
       "surface": "Course",
       "going": "Going",
       "surfaces": {
@@ -106,6 +116,7 @@
     "start": "And they're off!",
     "reset": "Back to paddock",
     "loading": "Preparing the racecourse…",
+    "mapCredit": "Adapted from GSI Japan optimized vector tiles and aerial imagery",
     "webglError": "Your browser does not support 3D graphics, so Derby mode can't be shown.",
     "needTwo": "Add at least 2 horses to race",
     "overflow": "Up to {{max}} horses can run ({{count}} scratched)",

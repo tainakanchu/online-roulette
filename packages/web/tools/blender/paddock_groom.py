@@ -244,18 +244,33 @@ def make_head(mesh, female):
 
     vertices, faces = [], []
     # Spend the facial grid on the nose/cheeks instead of the covered scalp.
-    heights = (1.420, 1.433, 1.446, 1.460, 1.476, 1.490, 1.503, 1.510,
+    heights = (1.446, 1.460, 1.476, 1.490, 1.503, 1.510,
                1.518, 1.527, 1.537, 1.548, 1.560, 1.566, 1.574, 1.581,
-               1.589, 1.600, 1.608, 1.616, 1.687, 1.700)
-    rows, sides = len(heights), 34
+               1.589, 1.600, 1.616, 1.687, 1.700)
+    sides = 34
+    angles = [-math.pi / 2 + math.pi * col / 28 if col <= 28
+              else math.pi / 2 + math.pi * (col - 28) / 6 for col in range(sides)]
+    # Continue the face rings through the angle of the jaw and into the collar.
+    # A separately capped neck left a shelf below the chin when the head turned.
+    slim = .87 if female else 1
+    neck = [(1.36, .067, -.070, .066), (1.40, .056, -.064, .057),
+            (1.435, .046, -.061, .051), (1.456, .045, -.064, .052),
+            (1.465, .056, -.066, .054)]
+    for y, throat, nape, width in neck:
+        for theta in angles:
+            c, s = math.cos(theta), math.sin(theta)
+            jaw = min(1, max(0, (y - 1.419) / .050))
+            girth = slim + (1 - slim) * jaw
+            x = (throat * max(0, c) + nape * max(0, -c)) * girth
+            vertices.append((x, y + .003 * (1 - c) * jaw, width * girth * s))
+    rows = len(heights) + len(neck)
     for y in heights:
         cx, depth, width = section(y)
-        for col in range(sides):
-            is_front_sample = col <= 28
-            theta = -math.pi / 2 + math.pi * col / 28 if is_front_sample else math.pi / 2 + math.pi * (col - 28) / 6
+        for theta in angles:
             cosine = math.cos(theta)
             z = width * math.sin(theta)
             x = cx + depth * math.copysign(abs(cosine) ** .76, cosine)
+            x -= .029 * max(0, -cosine) * max(0, (1.501 - y) / .055) ** 1.5
             is_front = cosine > 0
             if is_front:
                 x += relief(y, z) * min(1, cosine * 3)
@@ -293,9 +308,6 @@ def make_head(mesh, female):
         # Short temple hair and a fitted strap leave the ear silhouette legible.
         mesh.tube([(-.010, 1.639, side * .079), (.0, 1.608, side * .083),
                    (.004, 1.581, side * .083)], [.018, .015, .009], "HairM", 8, .35)
-        mesh.tube([(.018, 1.632, side * .084), (.022, 1.578, side * .093),
-                   (.004, 1.487, side * .067), (.034, 1.438, side * .022)],
-                  [.0032] * 4, "Helmet", 6)
     for lower in (False, True):
         points = []
         for i in range(9):
@@ -309,17 +321,14 @@ def make_head(mesh, female):
         mesh.tube([(-.103, 1.581, 0), (-.130, 1.548, 0), (-.142, 1.496, .009),
                    (-.129, 1.465, .018)], [.025, .027, .019, .005], "HairM", 12)
         mesh.tube([(-.106, 1.574, 0), (-.116, 1.562, 0)], [.026, .026], "Helmet", 10)
-    for point in mesh.vertices[head_start:]:
+    for point in mesh.vertices[head_start + len(neck) * sides:]:
         blend = min(1, max(0, (point.y - 1.36) / .060))
         point.y += (1.720 - point.y) * .13 * blend
-    # Construct neck and helmet after the head proportion adjustment; otherwise
-    # that adjustment stretches the neck and flattens the helmet dome again.
-    neck_rows = []
-    radius = .050 if female else .060
-    for y, taper in ((1.350, 1.08), (1.390, 1.03), (1.436, 1), (1.477, .80)):
-        depth, width = neck_radii(y, radius * taper, female)
-        neck_rows.append((-.003, y, 0, depth, width))
-    mesh.loft(neck_rows, "Skin", 16)
+    cheek = [(.018, 1.631, .090), (.022, 1.584, .088), (.026, 1.541, .085),
+             (.034, 1.510, .077), (.043, 1.483, .053), (.048, 1.469, .034),
+             (.050, 1.464, .018)]
+    strap = cheek + [(.051, 1.461, 0)] + [(x, y, -z) for x, y, z in reversed(cheek)]
+    mesh.tube(strap, [.0038] * len(strap), "Helmet", 4, depth=.55)
     make_helmet(mesh)
 
 
@@ -682,9 +691,9 @@ def main():
         render_previews(objects, args)
     stats = {
         "blender_version": bpy.app.version_string,
-        "revision": "Claude review 1: shorter/wider visible neck, rounded standing polo collar and placket, stronger nose bridge/tip, hemispherical helmet",
+        "revision": "Continuous skin from the chin and nape to the collar",
         "model_measurements": {
-            "neck_diameter_m": {"GroomA": .120, "GroomB": .100},
+            "head_neck_topology": "Shared rings from inside the collar to the jaw and scalp",
             "visible_neck_reduction_units": {"GroomA": .0375, "GroomB": round(.0375 * 1.60 / 1.72, 6)},
             "collar_height_m": {"GroomA": .036, "GroomB": round(.036 * 1.60 / 1.72, 6)},
             "neck_shortening_method": "Raise collar upper edge from 1.411 to 1.436 authored metres; retain head/eye height and all attachment pivots",

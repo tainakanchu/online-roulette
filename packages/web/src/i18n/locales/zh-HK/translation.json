@@ -81,6 +81,16 @@
       "extended": "超長途"
     },
     "course": {
+      "windLabel": "風勢",
+      "windOptions": {
+        "auto": "跟隨場地狀況",
+        "calm": "無風",
+        "head": "逆風 · 平均 6 m/s",
+        "tail": "順風 · 平均 6 m/s",
+        "inward": "橫風向內場 · 平均 6 m/s",
+        "outward": "橫風向看台 · 平均 6 m/s",
+        "satsuki2016": "2016 年皋月賞 · 順風 · 平均 7.2 m/s"
+      },
       "surface": "跑道",
       "going": "場地",
       "surfaces": {
@@ -106,6 +116,7 @@
     "start": "出閘！",
     "reset": "返去檢閱場",
     "loading": "馬場準備中…",
+    "mapCredit": "根據日本國土地理院優化向量圖磚及航拍影像製作",
     "webglError": "你的瀏覽器不支援 3D 顯示，無法使用賽馬模式。",
     "needTwo": "至少需要 2 匹馬才能出賽",
     "overflow": "最多 {{max}} 匹馬出賽（{{count}} 匹退出）",

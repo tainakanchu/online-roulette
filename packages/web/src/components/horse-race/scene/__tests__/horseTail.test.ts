@@ -2,8 +2,33 @@ import * as THREE from "three";
 import { barrel } from "../horseAnatomy";
 import { HorseTail } from "../horseTail";
 
+function createTail(seed: number) {
+  return new HorseTail(seed, [new THREE.MeshStandardMaterial(), new THREE.MeshPhysicalMaterial()], new THREE.Texture());
+}
+
+it("keeps the dock together while individual tips spread around the same galloping skeleton", () => {
+  const tail = createTail(47);
+  tail.update(0, 17, 2, 0, true);
+  const mesh = tail.mesh;
+  mesh.updateMatrixWorld(true);
+  const bind = mesh.geometry.getAttribute("position");
+  const open = Array.from({ length: bind.count }, (_, i) => mesh.getVertexPosition(i, new THREE.Vector3()));
+  mesh.morphTargetInfluences!.fill(0);
+  let tipsMovingLeft = 0, tipsMovingRight = 0, dockMotion = 0;
+  const delta = new THREE.Vector3();
+  for (let i = 0; i < bind.count; i++) {
+    delta.copy(open[i]).sub(mesh.getVertexPosition(i, new THREE.Vector3()));
+    if (bind.getX(i) > -0.09) dockMotion = Math.max(dockMotion, delta.length());
+    if (bind.getX(i) < -1 && delta.z < -0.03) tipsMovingLeft++;
+    if (bind.getX(i) < -1 && delta.z > 0.03) tipsMovingRight++;
+  }
+  expect(dockMotion).toBeLessThan(0.004);
+  expect(tipsMovingLeft).toBeGreaterThan(0);
+  expect(tipsMovingRight).toBeGreaterThan(0);
+});
+
 it("keeps the dock inside the rump and lets the switch hang at a walk and stream behind at a gallop", () => {
-  const tail = new HorseTail(47, "#28211b", new THREE.Texture());
+  const tail = createTail(47);
   const rump = new THREE.Mesh(barrel(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   const bones = tail.mesh.skeleton.bones;
   const dock = bones[0].getWorldPosition(new THREE.Vector3());
@@ -46,7 +71,7 @@ it("keeps the dock inside the rump and lets the switch hang at a walk and stream
 
 it("moves the skinned hair with its horse on a replay cut, including the first frame after the cut", () => {
   const horse = new THREE.Group();
-  const tail = new HorseTail(73, "#342822", new THREE.Texture());
+  const tail = createTail(73);
   horse.add(tail.mesh);
   tail.update(1 / 30, 16, 2, 50);
   const vertices = () => {
@@ -69,7 +94,7 @@ it("moves the skinned hair with its horse on a replay cut, including the first f
 it("shows bending along the rendered switch across several steady strides at broadcast and high frame rates", () => {
   const span = (values: number[]) => Math.max(...values) - Math.min(...values);
   function measure(fps: number, heave = 0.09) {
-    const tail = new HorseTail(47, "#28211b", new THREE.Texture());
+    const tail = createTail(47);
     const mesh = tail.mesh, position = mesh.geometry.getAttribute("position");
     const bindX = Array.from({ length: position.count }, (_, i) => position.getX(i));
     const end = Math.min(...bindX);

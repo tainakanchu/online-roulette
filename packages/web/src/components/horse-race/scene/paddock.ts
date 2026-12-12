@@ -14,14 +14,20 @@ import {
   type StadiumShape,
 } from "../../../utils/paddock";
 import { createPaddockFlowers } from "./paddockFlowers";
+import { createFoliageMaterial } from "./courseExtras";
 import { loadGroundDetail } from "./groundTextures";
-import { PADDOCK_AREA } from "./environment";
+import { PADDOCK } from "./nakayamaLayout";
 import type { HorseModel } from "./horseModel";
 import { loadModel, takeNode, type ModelPart } from "./models";
 import { createRustyMetalMaterial } from "./rust";
+import { createRailShadow } from "./rails";
 import { addDetail } from "./newsMaterials";
-import { createLeadRopeDetail } from "./paddockGroomTextures";
-import { createGroomMesh, createGroomMaterial } from "./paddockGroom";
+import { getNoise3D } from "./noise3d";
+import { createHelmetShellDetail, createLeadRopeDetail, createPiqueKnitDetail, createSlacksTwillDetail } from "./paddockGroomTextures";
+import { acquirePortraits } from "./horsePortraits";
+import { raceHairMaterials } from "./hairMaterials";
+import { handlerHairGeometry } from "./paddockHair";
+import { Groom, createGroomMaterial } from "./paddockGroom";
 import {
   createBuildingWallDetail,
   createCurbStoneDetail,
@@ -38,23 +44,28 @@ import {
   createPaddockTrackDetail,
 } from "./paddockTextures";
 import { createPaddockGallery, createPaddockViewers, type PaddockViewer } from "./paddockGallery";
+import { createPaddockBuildingMaterials } from "./paddockBuildingMaterials";
 import type { CourseUniforms } from "./surfaceCommon";
 
-// パドック（下見所）。内馬場のターフビジョンの裏に置き、レース前は出走馬が厩務員に引かれて左回りで周回する。
+// パドック（下見所）。スタンドと県道の間に置き、レース前は出走馬が厩務員に引かれて左回りで周回する。
 // JRA のパドックと同じく、引き手は馬の左（周回の内側）を歩き、馬番の順に 1 列で回る。
 // 参加者が増えると、その馬が装鞍所からの入口を通って入ってきて列に加わり、減ると入口から出ていく。
-// セット（paddock.glb）と厩務員（paddock-groom.glb）は Blender で作り、材質・歩かせ方・掲示板の中身はここで付ける。
+// 厩務員の歩行位相は、各自が周回路を進んだ距離に合わせる。
 
-/** パドックの中心（内馬場のターフビジョンの裏。−Z の方に走路とスタンドがある） */
-export const PADDOCK_CENTER = new THREE.Vector3(PADDOCK_AREA.x, 0, PADDOCK_AREA.z);
+/** パドックの中心（+Z がスタンド、−Z が県道とけやき公苑） */
+export const PADDOCK_CENTER = new THREE.Vector3(PADDOCK.x, 0, PADDOCK.z);
 
 export interface PaddockModels {
   set: GLTF;
-  groom: GLTF;
+  grooms: GLTF[];
 }
 
-export const loadPaddockModels = (): Promise<PaddockModels> =>
-  Promise.all([loadModel("paddock.glb"), loadModel("paddock-groom.glb")]).then(([set, groom]) => ({ set, groom }));
+export async function loadPaddockModels(): Promise<PaddockModels> {
+  const [set, a, b] = await Promise.all([
+    loadModel("paddock.glb"), loadModel("paddock-handler-a.glb"), loadModel("paddock-handler-b.glb"),
+  ]);
+  return { set, grooms: [a, b] };
+}
 
 /** 掲示板とテロップに出す 1 頭分の情報 */
 export interface PaddockEntry {
@@ -75,15 +86,13 @@ export interface PaddockBoardLabels {
 
 /** 引かれて歩く速さ（ワールド単位/秒。人の歩く速さ 1.5m/s ほど） */
 const WALK_SPEED = 1.52;
-/** 人の 1 歩（ワールド単位） */
-const GROOM_STEP = 0.73;
 /** 引き手が歩く所。馬の中心から左（周回の内側）へ、少し前（肩の横） */
 const GROOM_SIDE = 0.87;
 const GROOM_AHEAD = 0.75;
 /** 入口の通路（周回路から装鞍所の門まで）の長さ */
-const ENTRANCE_LENGTH = 27;
+const ENTRANCE_LENGTH = 27 * PADDOCK.scale;
 /** 地下馬道の出口の通路（周回路の −X の端から外へ）の長さ */
-const EXIT_LENGTH = 21;
+const EXIT_LENGTH = 21 * PADDOCK.scale;
 /** 出入りのときに向きを変える区間（通路の周回路寄りの端） */
 const TURN_LENGTH = 4;
 /** これより前の馬に近づかない（馬 1 頭の長さに、前を歩く引き手の分と少しのゆとり） */
@@ -92,69 +101,6 @@ const MIN_GAP = 5;
 const WAIT_LANE = 4.5;
 
 type WalkerState = "entering" | "circling" | "leaving" | "stopped";
-
-/** 引き手（厩務員）。体・左右の脚・振る腕を部品ごとに動かす */
-class Groom {
-  readonly group = new THREE.Group();
-  readonly legL = new THREE.Group();
-  readonly legR = new THREE.Group();
-  readonly arm = new THREE.Group();
-  /** 綱を握る手（group の中の位置） */
-  readonly hand = new THREE.Vector3();
-  private stride = 0;
-  private amount = 0;
-
-  constructor(parts: GroomParts) {
-    // The authored grooms use 1.5 scene units per metre. Match the new horse's withers.
-    this.group.scale.setScalar(0.77);
-    for (const mesh of parts.body) this.group.add(mesh.clone());
-    for (const [pivot, part] of [
-      [this.legL, parts.legL],
-      [this.legR, parts.legR],
-      [this.arm, parts.arm],
-    ] as const) {
-      if (!part) continue;
-      pivot.position.copy(part.origin);
-      for (const mesh of part.meshes) pivot.add(mesh.clone());
-      this.group.add(pivot);
-    }
-    this.hand.copy(parts.hand);
-  }
-
-  /** 歩いた距離だけ脚と腕を振る（止まっていれば揃える） */
-  walk(distance: number, moving: boolean, dt: number) {
-    this.stride += distance / GROOM_STEP;
-    const target = moving ? 1 : 0;
-    const swing = Math.sin(this.stride * Math.PI);
-    this.amount += (target - this.amount) * (1 - Math.exp(-dt * 6));
-    const amount = this.amount;
-    this.legL.rotation.z = swing * 0.42 * amount;
-    this.legR.rotation.z = -swing * 0.42 * amount;
-    this.arm.rotation.z = -swing * 0.29 * amount;
-    const bend = Math.cos(this.stride * Math.PI);
-    for (const [leg, sign] of [[this.legL, 1], [this.legR, -1]] as const) {
-      const flex = Math.pow(Math.max(0, bend * sign), 1.15) * amount;
-      for (const child of leg.children) {
-        const influences = (child as THREE.Mesh).morphTargetInfluences;
-        if (influences) influences[0] = flex;
-      }
-    }
-    this.group.position.y = Math.abs(Math.cos(this.stride * Math.PI)) * 0.03 * amount;
-  }
-}
-
-interface GroomPartNode {
-  meshes: THREE.Mesh[];
-  origin: THREE.Vector3;
-}
-
-interface GroomParts {
-  body: THREE.Mesh[];
-  legL: GroomPartNode | null;
-  legR: GroomPartNode | null;
-  arm: GroomPartNode | null;
-  hand: THREE.Vector3;
-}
 
 interface Walker {
   horse: HorseModel;
@@ -173,11 +119,17 @@ export class Paddock {
   readonly group = new THREE.Group();
   /** 歩く馬以外（引き手・綱）。レース中は隠す */
   private readonly walkersGroup = new THREE.Group();
+  private trackHeight = 0;
   private readonly shape: StadiumShape = { straightHalf: 27, radius: 18 };
+  private readonly terraces = { start_offset: 6, steps: 4, step_depth: 2, step_rise: 0.45, east_stand_end: -0.36, opposite_steps: 0 };
   private entranceX = 22;
   private readonly materials = new Map<string, THREE.Material>();
   private readonly disposables: Array<{ dispose: () => void }> = [];
-  private readonly grooms: GroomParts[] = [];
+  private readonly grooms: GLTF[];
+  private readonly hairGeometry: THREE.BufferGeometry[];
+  private readonly hairMaterials: THREE.Material[];
+  private readonly groomMaterial: THREE.Material;
+  private readonly building = createPaddockBuildingMaterials();
   private walkers: Walker[] = [];
   /** 先頭の馬の位置。列はここから間隔をあけて続く */
   private leadS = 10;
@@ -191,18 +143,34 @@ export class Paddock {
   constructor(
     models: PaddockModels,
     private readonly uniforms: CourseUniforms,
-    foliage: THREE.Data3DTexture | null
+    private readonly foliage: THREE.Data3DTexture | null,
+    private readonly windAt: (p: THREE.Vector3) => THREE.Vector3
   ) {
     this.group.position.copy(PADDOCK_CENTER);
+    this.group.rotation.y = PADDOCK.yaw;
+    this.disposables.push(...Object.values(this.building));
     this.readShape(models.set);
     this.board = this.track(new PaddockBoard(this.track(createPaddockBoardBackground())));
     this.buildSet(models.set);
-    const planting = createPaddockFlowers(this.shape, mulberry32(1956), foliage !== null);
+    const planting = createPaddockFlowers(this.shape, this.entranceX, mulberry32(1956));
+    planting.mesh.scale.set(PADDOCK.scale, 1, PADDOCK.scale);
     this.group.add(planting.mesh);
     this.disposables.push(planting);
     this.buildLawnLogo();
+    this.shape.straightHalf *= PADDOCK.scale;
+    this.shape.radius *= PADDOCK.scale;
+    this.entranceX *= PADDOCK.scale;
+    this.terraces.start_offset *= PADDOCK.scale;
+    this.terraces.step_depth *= PADDOCK.scale;
     this.buildCrowd();
-    this.readGrooms(models.groom);
+    this.grooms = models.grooms;
+    const portraits = this.track(acquirePortraits());
+    this.groomMaterial = this.track(createGroomMaterial(portraits.rider, {
+      knit: this.texture("pique", createPiqueKnitDetail), twill: this.texture("twill", createSlacksTwillDetail),
+      helmet: this.texture("helmet", createHelmetShellDetail), leather: portraits.leather,
+    }));
+    this.hairGeometry = this.grooms.map(asset => this.track(handlerHairGeometry(asset.scene.children[0].name === "PaddockGroomB")));
+    this.hairMaterials = raceHairMaterials(THREE, portraits.mane, new THREE.Color("#382c26")).map(mat => this.track(mat));
     this.group.add(this.walkersGroup);
   }
 
@@ -276,15 +244,17 @@ export class Paddock {
    */
   setActive(active: boolean) {
     this.active = active;
-    // The paddock is a separate outside-the-stand set. It must never appear
-    // as a building in the infield of the race broadcast.
-    this.group.visible = active;
-    if (!active) return;
+    this.walkersGroup.visible = active;
+    if (!active) {
+      for (const walker of this.walkers) walker.horse.root.visible = true;
+      return;
+    }
     const circling = this.walkers.filter((walker) => walker.state !== "leaving");
     const gap = paddockGap(this.shape, circling.length);
     const horses = circling.map((walker) => walker.horse);
     for (const walker of circling) {
       walker.state = "circling";
+      walker.lane = 0;
       walker.s = this.leadS - this.order(walker.horse, horses) * gap;
     }
     this.placeAll(0);
@@ -308,7 +278,7 @@ export class Paddock {
 
   /** 入口の門（ワールド座標） */
   entranceGate(out: THREE.Vector3) {
-    return out.set(this.entranceX, 0, this.shape.radius + ENTRANCE_LENGTH).add(PADDOCK_CENTER);
+    return this.group.localToWorld(out.set(this.entranceX, 0, this.shape.radius + ENTRANCE_LENGTH));
   }
 
   update(dt: number, time: number) {
@@ -319,8 +289,10 @@ export class Paddock {
   }
 
   dispose() {
+    this.walkers.forEach(walker => walker.groom.dispose());
     this.group.traverse((object) => {
-      if (object instanceof THREE.Mesh) object.geometry.dispose();
+      const ownsGeometry = object instanceof THREE.Mesh && !(object instanceof THREE.SkinnedMesh);
+      if (ownsGeometry) object.geometry.dispose();
     });
     this.materials.forEach((material) => material.dispose());
     this.disposables.forEach((item) => item.dispose());
@@ -342,16 +314,19 @@ export class Paddock {
   /** glb の extras から周回路の形を読む（無ければ既定の形） */
   private readShape(gltf: GLTF) {
     const node = gltf.scene.getObjectByName("Paddock_Track");
+    if (node) this.trackHeight = new THREE.Box3().setFromObject(node).max.y;
     const track = node?.userData?.track as { straight_half?: number; radius?: number } | undefined;
     if (typeof track?.straight_half === "number") this.shape.straightHalf = track.straight_half;
     if (typeof track?.radius === "number") this.shape.radius = track.radius;
+    const terraces = node?.userData.terraces;
+    if (terraces) Object.assign(this.terraces, terraces);
     const entrance = node?.userData?.entrance as { x?: number } | undefined;
     if (typeof entrance?.x === "number") this.entranceX = entrance.x;
   }
 
   private createWalker(horse: HorseModel, index: number): Walker {
-    const parts = this.grooms[index % Math.max(1, this.grooms.length)];
-    const groom = parts ? new Groom(parts) : new Groom({ body: [], legL: null, legR: null, arm: null, hand: new THREE.Vector3() });
+    const variant = index % this.grooms.length;
+    const groom = new Groom(this.grooms[variant], this.groomMaterial, index, this.hairGeometry[variant], this.hairMaterials, this.windAt);
     this.walkersGroup.add(groom.group);
     // 引き手綱（手から頭絡へ、少したるませる）
     const rope = new THREE.Mesh(createRopeGeometry(), this.ropeMaterial());
@@ -467,6 +442,7 @@ export class Paddock {
     for (const walker of finished) {
       this.walkers = this.walkers.filter((w) => w !== walker);
       this.walkersGroup.remove(walker.groom.group, walker.rope);
+      walker.groom.dispose();
       walker.rope.geometry.dispose();
       walker.onLeft?.();
     }
@@ -475,23 +451,27 @@ export class Paddock {
   /** 馬・引き手・綱を置く。local は周回路の座標（パドックの中心が原点） */
   private placeWalker(walker: Walker, heading: number, dt: number) {
     const { horse, groom, rope } = walker;
-    horse.root.position.copy(this.local).add(PADDOCK_CENTER);
-    horse.root.rotation.y = heading;
+    // 装鞍所側の待機列は門の手前まで隠す。全頭を地上に並べると県道を横切る。
+    const behindGate = walker.state === "entering" && walker.lane > ENTRANCE_LENGTH + 1;
+    horse.root.visible = groom.group.visible = rope.visible = !behindGate;
+    this.group.localToWorld(horse.root.position.copy(this.local));
+    horse.root.rotation.y = heading + PADDOCK.yaw;
     horse.update(dt, walker.speed);
     // 引き手は馬の左（進む向きの左 = 周回の内側）、肩の横
     const forwardX = Math.cos(heading);
     const forwardZ = -Math.sin(heading);
+    const prevX = groom.group.position.x, prevZ = groom.group.position.z;
     groom.group.position.set(
       this.local.x + forwardX * GROOM_AHEAD + forwardZ * GROOM_SIDE,
-      groom.group.position.y,
+      this.trackHeight,
       this.local.z + forwardZ * GROOM_AHEAD - forwardX * GROOM_SIDE
     );
     groom.group.rotation.y = heading;
-    groom.walk(walker.speed * dt, walker.speed > 0.3, dt);
+    const distance = dt > 0 ? Math.hypot(groom.group.position.x - prevX, groom.group.position.z - prevZ) : 0;
+    groom.walk(distance, dt);
     // 綱: 手から頭絡へ、真ん中を少したるませる
-    groom.group.updateMatrix();
-    const hand = this.v.copy(groom.hand).applyMatrix4(groom.group.matrix);
-    const bridle = horse.bridlePosition(this.w).sub(PADDOCK_CENTER);
+    const hand = this.walkersGroup.worldToLocal(groom.hand.getWorldPosition(this.v));
+    const bridle = this.walkersGroup.worldToLocal(horse.bridlePosition(this.w));
     for (let i = 0; i < ROPE_POINTS; i += 1) {
       const t = i / (ROPE_POINTS - 1);
       ROPE_CENTERS[i].set(
@@ -506,12 +486,13 @@ export class Paddock {
   // ----- セット -----
 
   private buildSet(gltf: GLTF) {
+    const railingShadow = this.track(createRailShadow("paddock"));
     const signs: Record<string, THREE.Texture> = {
       JockeyRoomSign: this.track(createPaddockSignTexture("jockeyRoom")),
       SaddlingGateSign: this.track(createPaddockSignTexture("saddlingGate")),
     };
     for (const child of [...gltf.scene.children]) {
-      if (child.name === "Paddock_Hedge" || child.name === "Paddock_FlowerBed") continue;
+      if (child.name === "Paddock_FlowerBed") continue;
       const node = takeNode(gltf, child.name);
       if (!node) continue;
       for (const part of node.parts) {
@@ -526,9 +507,27 @@ export class Paddock {
         }
         // glb はパドックの中心が原点の座標で作ってあるので、ノードの原点の位置にそのまま置く
         const mesh = new THREE.Mesh(part.geometry, material);
+        const isRailing = part.materialName === "RailWhite" || part.materialName === "RingRail";
+        if (isRailing) railingShadow.apply(mesh);
         mesh.position.copy(node.origin);
+        mesh.position.x *= PADDOCK.scale;
+        mesh.position.z *= PADDOCK.scale;
+        mesh.scale.set(PADDOCK.scale, 1, PADDOCK.scale);
+        // 筐体と脚は GLB 内で他棟と材質別に結合されている。掲示板だけは縦横比を維持する。
+        const screen = child.name === "PaddockBoardScreen";
+        const hasBoardParts = ["BoardFrame", "RoofSteel", "Aluminium", "BuildingWall", "Concrete"].includes(part.materialName);
+        if (screen) {
+          mesh.scale.y = PADDOCK.scale;
+          mesh.position.y *= PADDOCK.scale;
+        } else if (hasBoardParts) {
+          const positions = part.geometry.getAttribute("position");
+          for (let i = 0; i < positions.count; i++) {
+            const onBoard = positions.getX(i) > 54 && positions.getX(i) < 59 && positions.getZ(i) > -1;
+            if (onBoard) positions.setY(i, positions.getY(i) * PADDOCK.scale);
+          }
+        }
         mesh.receiveShadow = true;
-        mesh.castShadow = !["PaddockTrack", "PaddockLawn", "Concrete", "Soil"].includes(part.materialName);
+        mesh.castShadow = !["PaddockTrack", "PaddockLawn", "Concrete", "Soil", "Glass", "LightDiffuser"].includes(part.materialName);
         this.group.add(mesh);
       }
     }
@@ -540,6 +539,13 @@ export class Paddock {
    */
   private material(part: ModelPart): THREE.Material {
     const name = part.materialName;
+    switch (name) {
+      case "FacadeTile": return this.building.tile;
+      case "Aluminium": return this.building.aluminium;
+      case "Soffit": return this.building.soffit;
+      case "Glass": return this.building.glass;
+      case "LightDiffuser": return this.building.light;
+    }
     let material = this.materials.get(name);
     if (material) return material;
     const color = part.color;
@@ -548,8 +554,7 @@ export class Paddock {
       new THREE.MeshStandardMaterial({ color, roughness: 0.8, ...params });
     switch (name) {
       case "PaddockTrack":
-        // 赤茶のゴムチップ舗装。いつも馬が歩く所は擦れて少し明るい
-        material = addDetail(standard({ color: "#90776b", roughness: 0.85 }), {
+        material = addDetail(standard({ color: "#b29a83", roughness: 0.85 }), {
           texture: this.texture("track", createPaddockTrackDetail),
           period: 3,
           space: "world",
@@ -560,18 +565,23 @@ export class Paddock {
         });
         break;
       case "PaddockLawn":
-        material = addDetail(standard({ color: "#607c3c", roughness: 0.9 }), {
+        material = addDetail(standard({ color: "#677548", roughness: 0.9 }), {
           texture: this.texture("lawn", createPaddockLawnDetail),
-          uniforms: { uTurfPhoto: { value: this.track(loadGroundDetail("turf")) } },
-          declarations: "uniform sampler2D uTurfPhoto;",
+          uniforms: {
+            uTurfPhoto: { value: this.track(loadGroundDetail("turf")) },
+            uPaddockRing: { value: new THREE.Vector4(PADDOCK_CENTER.x, PADDOCK_CENTER.z, this.shape.straightHalf * PADDOCK.scale, this.shape.radius * PADDOCK.scale) },
+          },
+          declarations: "uniform sampler2D uTurfPhoto; uniform vec4 uPaddockRing;",
           period: 1.2,
           space: "world",
           color: `vec3 clippings = texture2D(uTurfPhoto, vDetailPos.xz * 0.48).rgb;
             float turfGrain = dot(clippings, vec3(0.21, 0.72, 0.07));
             diffuseColor.rgb *= clamp(0.68 + turfGrain * 2.0, 0.71, 1.27);
+            vec2 lawn = abs(vDetailPos.xz * 1.2 - uPaddockRing.xy);
+            lawn.x = max(lawn.x - uPaddockRing.z, 0.0);
+            float insideRing = step(dot(lawn, lawn), uPaddockRing.w * uPaddockRing.w);
             float mowing = smoothstep(-0.18, 0.18, sin(vDetailPos.x * 1.08 + vDetailPos.z * 0.3));
-            diffuseColor.rgb *= (0.83 + 0.16 * mowing) * (0.80 + 0.36 * detail.r);
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.25, 1.1, 0.6), detail.g * 0.6);`,
+            diffuseColor.rgb *= (0.92 + 0.15 * detail.r) * mix(1.0, 0.83 + 0.16 * mowing, insideRing);`,
           roughness: `roughnessFactor = clamp(0.85 + (detail.b - 0.5) * 0.2, 0.6, 1.0);`,
           bump: 0.002,
         });
@@ -589,12 +599,26 @@ export class Paddock {
           ...wet,
         });
         break;
+      case "Hedge":
+        material = this.foliage ? createFoliageMaterial(this.uniforms, this.foliage, "#61723e")
+          : standard({ color: "#61723e", roughness: 0.94 });
+        break;
+      case "RingRail":
+        material = createRustyMetalMaterial({ paint: "#3b6b60", rust: 0.06, scale: 1.4, roughness: 0.55, metalness: 0.17 });
+        break;
       case "RailWhite":
         // 白い塗装の手すり。コースのラチと同じ錆びの材質（塗装が剥げた所から錆が浮き、雨で錆が下へ垂れる）
         material = createRustyMetalMaterial({ paint: "#f4f4f0", rust: 0.22, scale: 1.4, roughness: 0.4, metalness: 0.1 });
         break;
-      case "Concrete":
       case "ConcreteDark":
+        material = addDetail(standard({ roughness: 0.9 }), {
+          texture: this.texture("concrete", createTerraceConcreteDetail), period: 2.5, space: "world",
+          color: "diffuseColor.rgb *= (0.86 + 0.28 * detail.r) * (1.0 - 0.12 * detail.g);",
+          bump: 0.001,
+        });
+        break;
+      case "Terrace":
+      case "Concrete":
         // 観客の段々・通路・広場。雨だれの黒ずみと踏み跡、雨の日は濡れて暗く艶が出る
         material = addDetail(standard({ roughness: 0.9 }), {
           texture: this.texture("concrete", createTerraceConcreteDetail),
@@ -628,14 +652,27 @@ export class Paddock {
         material = addDetail(standard({ roughness: 0.75 }), {
           texture: this.texture("wall", createBuildingWallDetail),
           period: 2,
-          space: "world",
-          // G は 0〜0.6 が灰色の雨だれ、0.6〜1 が窓枠や金具から垂れた錆の筋
-          color: `diffuseColor.rgb *= (0.9 + 0.2 * detail.r) * (1.0 - 0.35 * detail.b);
-            float wallGrime = smoothstep(0.05, 0.6, detail.g) * (1.0 - step(0.6, detail.g));
-            float wallRust = smoothstep(0.6, 0.95, detail.g);
-            diffuseColor.rgb *= 1.0 - 0.3 * wallGrime;
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.4, 0.24, 0.13), wallRust * 0.5);`,
+          space: "object",
+          // 壁の面に沿って目地を引く。雨だれは周期をずらして重ね、壁一面に同じ跡が並ぶのを防ぐ。
+          color: `vec3 p = vDetailPos * 2.0;
+            vec3 n = normalize(cross(dFdx(p), dFdy(p)));
+            float along = abs(n.x) > abs(n.z) ? p.z : p.x;
+            vec2 grid = vec2(along / 1.5, p.y / 0.74);
+            vec2 edge = 0.5 - abs(fract(grid) - 0.5);
+            vec2 joint = clamp(0.5 + (vec2(0.004, 0.008) - edge) / max(fwidth(grid), vec2(0.0001)), 0.0, 1.0);
+            float groove = max(joint.x, joint.y);
+            vec4 finish = texture(uDetail, vec3(along * 0.33, p.y * 0.28, 0.37));
+            float rain = finish.g * texture(uDetail, p * 0.097 + 0.41).g;
+            diffuseColor.rgb *= (0.93 + 0.14 * detail.r) * (1.0 - 0.16 * rain - 0.39 * groove);
+            detail.a = 0.45 + 0.08 * detail.r - 0.45 * groove;`,
           bump: 0.002,
+        });
+        break;
+      case "Joinery":
+        material = addDetail(standard({ roughness: 0.62 }), {
+          texture: getNoise3D(), period: 1, space: "object",
+          color: `float grain = texture(uDetail, vDetailPos * vec3(0.24, 4.5, 3.6)).r;
+            diffuseColor.rgb *= 0.81 + 0.35 * grain;`,
         });
         break;
       case "BoardFrame":
@@ -676,9 +713,6 @@ export class Paddock {
           bump: 0.01,
         });
         break;
-      case "Glass":
-        material = standard({ color: "#3a4a5a", roughness: 0.08, metalness: 0.6, transparent: true, opacity: 0.55 });
-        break;
       case "Screen":
         material = this.board.material;
         break;
@@ -714,7 +748,7 @@ export class Paddock {
       polygonOffsetUnits: -2,
     });
     this.materials.set("lawnLogo", material);
-    const plane = new THREE.Mesh(new THREE.PlaneGeometry(32, 8.33), material);
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(32 * PADDOCK.scale, 8.33 * PADDOCK.scale), material);
     // 走路側（−Z）から見て文字が読めるよう、u を −X 向き、v = 1（文字の上）を奥（+Z）に向けて寝かせる
     plane.rotation.x = -Math.PI / 2;
     plane.rotation.z = Math.PI;
@@ -725,59 +759,40 @@ export class Paddock {
 
   private buildCrowd() {
     const random = mulberry32(2024);
-    const gallery = createPaddockGallery(random);
+    const { straightHalf: h, radius: r } = this.shape;
+    const { start_offset, steps, step_depth, step_rise, east_stand_end, opposite_steps } = this.terraces;
+    const front = r + start_offset;
+    const gallery = createPaddockGallery(random, this.uniforms, this.building, h, front + steps * step_depth, steps * step_rise, east_stand_end);
     this.group.add(gallery.group);
     this.disposables.push(...gallery.materials);
     const spots: PaddockViewer[] = gallery.viewers;
-    const { straightHalf: h, radius: r } = this.shape;
-    for (let row = 0; row < 4; row++) {
-      const radius = r + 7 + row * 2, y = 0.45 * (row + 1);
-      for (let x = -h; x < h; x += 0.8 + random() * 0.28) {
-        if (random() < 0.20) continue;
-        spots.push([x, y, -radius + random() * 0.44, Math.PI / 2 + (random() - 0.5) * 0.38]);
+    for (let row = 0; row < steps; row++) {
+      const radius = front + (row + 0.5) * step_depth, y = step_rise * (row + 1);
+      for (let x = -h; x < h; x += 0.68 + random() * 0.26) {
+        const inAisle = Math.abs(x - Math.round(x / 18) * 18) < 0.82;
+        if (inAisle || random() < 0.19) continue;
+        spots.push([x, y, -radius + (random() - 0.5) * 0.38, Math.PI / 2]);
       }
       for (let d = 0; d < Math.PI * radius; d += 0.82 + random() * 0.22) {
         const a = d / radius, z = -Math.cos(a) * radius;
         if (Math.abs(z) < 5 || random() < 0.23) continue;
         spots.push([-h - Math.sin(a) * radius, y, z, Math.PI / 2 + a + (random() - 0.5) * 0.4]);
       }
+      const lowDeck = row < opposite_steps;
+      const arcLength = (lowDeck ? Math.PI : Math.PI / 2 + east_stand_end) * radius;
+      for (let d = 0.5; d < arcLength - 0.35; d += 0.74 + random() * 0.24) {
+        const a = d / radius;
+        if (random() > 0.17) spots.push([h + Math.sin(a) * radius, y, -Math.cos(a) * radius, Math.PI / 2 - a]);
+      }
+      if (lowDeck) {
+        for (let x = -h + 0.4; x < -15.5; x += 0.78 + random() * 0.25) {
+          if (random() > 0.17) spots.push([x, y, radius, -Math.PI / 2]);
+        }
+      }
     }
     const spectators = createPaddockViewers(spots, random, this.crowdUniforms);
     this.group.add(spectators.mesh);
     this.disposables.push(spectators.material, spectators.mesh);
-  }
-
-  /** 厩務員の 2 種類（GroomA・GroomB）の部品を読む。ジオメトリと材質は全員で使い回す */
-  private readGrooms(gltf: GLTF) {
-    // 服と装具は、アセットごとの 3D テクスチャ（paddockGroomTextures.ts）をモデルの座標で貼る（歩いても体に貼りついたまま）
-    const faces = this.track(new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/race/paddock-grooms.webp`));
-    faces.colorSpace = THREE.SRGBColorSpace;
-    faces.anisotropy = 4;
-    const material = this.track(createGroomMaterial(faces));
-    const meshesOf = (name: string) => {
-      const node = takeNode(gltf, name);
-      if (!node) return null;
-      const mesh = createGroomMesh(node, name, material);
-      this.track(mesh.geometry);
-      return { meshes: [mesh], origin: node.origin };
-    };
-    for (const prefix of ["GroomA_", "GroomB_"]) {
-      const body = meshesOf(`${prefix}Body`);
-      if (!body) continue;
-      const bodyNode = gltf.scene.getObjectByName(`${prefix}Body`);
-      const hand = bodyNode?.userData?.lead_hand as number[] | undefined;
-      const relative = (part: GroomPartNode | null) =>
-        part ? { meshes: part.meshes, origin: part.origin.clone().sub(body.origin) } : null;
-      // 部品のジオメトリは自分の原点が基準。体の原点（足元）からの位置に置き直す
-      body.meshes.forEach((mesh) => mesh.position.copy(body.origin));
-      this.grooms.push({
-        body: body.meshes,
-        legL: relative(meshesOf(`${prefix}LegL`)),
-        legR: relative(meshesOf(`${prefix}LegR`)),
-        arm: relative(meshesOf(`${prefix}ArmL`) ?? meshesOf(`${prefix}ArmR`)),
-        hand: Array.isArray(hand) && hand.length === 3 ? new THREE.Vector3(hand[0], hand[1], hand[2]) : new THREE.Vector3(0.3, 1.5, 0.3),
-      });
-    }
   }
 }
 

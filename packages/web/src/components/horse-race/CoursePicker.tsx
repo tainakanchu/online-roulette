@@ -1,5 +1,6 @@
 import type { FC } from "react";
 import { useTranslation } from "react-i18next";
+import { parseWindPreset, WIND_PRESETS, type WindPreset } from "../../utils/raceWind";
 import {
   TRACK_GOINGS,
   TRACK_SURFACES,
@@ -10,6 +11,8 @@ import {
 interface CoursePickerProps {
   surface: TrackSurface;
   going: TrackGoing;
+  windPreset: WindPreset;
+  onWindChange: (preset: WindPreset) => void;
   onSurfaceChange: (surface: TrackSurface) => void;
   onGoingChange: (going: TrackGoing) => void;
   disabled: boolean;
@@ -19,6 +22,8 @@ interface CoursePickerProps {
 export const CoursePicker: FC<CoursePickerProps> = ({
   surface,
   going,
+  windPreset,
+  onWindChange,
   onSurfaceChange,
   onGoingChange,
   disabled,
@@ -57,6 +62,13 @@ export const CoursePicker: FC<CoursePickerProps> = ({
           </button>
         ))}
       </div>
+      <label className="race-course-group">
+        <span className="race-course-label">{t("race.course.windLabel")}</span>
+        <select className="race-wind-select" value={windPreset} disabled={disabled}
+          onChange={event => onWindChange(parseWindPreset(event.target.value))}>
+          {WIND_PRESETS.map(preset => <option key={preset} value={preset}>{t(`race.course.windOptions.${preset}`)}</option>)}
+        </select>
+      </label>
     </div>
   );
 };

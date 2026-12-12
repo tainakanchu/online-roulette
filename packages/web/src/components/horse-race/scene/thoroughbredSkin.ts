@@ -3,61 +3,9 @@ import { loadModel } from "./models";
 import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { barrel, neckShape, cannon, pastern, upperLeg } from "./horseAnatomy";
+import { NECK_ROOT, NECK_ANGLE, LIMBS, HIP_HEIGHT, UPPER_LENGTH, CANNON_LENGTH, type HorseRig } from "./horseRig";
 
-// Rest-pose anatomy, shared by the geometry bake and the animated joints.
-export const NECK_ROOT = [0.78, 1.58, 0] as const;
-export const NECK_ANGLE = 0.82;
-export const HIP_HEIGHT = 1.265;
-export const UPPER_LENGTH = 0.64;
-export const CANNON_LENGTH = 0.485;
-export const LIMBS = [
-  { x: -0.64, z: -0.23, offset: 0, front: false }, { x: -0.64, z: 0.23, offset: 0.12, front: false },
-  { x: 0.62, z: -0.225, offset: 0.39, front: true }, { x: 0.62, z: 0.225, offset: 0.51, front: true },
-];
-
-/** Sample the contoured cross sections (including their asymmetric muscles)
- * as an implicit solid, so the shoulder, barrel, neck and legs share one skin. */
-function volume(geometry: THREE.BufferGeometry, sides: number) {
-  const pos = geometry.getAttribute("position");
-  const rows = pos.count / sides;
-  const profiles = Array.from({ length: rows }, (_, i) => {
-    const n = i * sides;
-    const top = pos.getY(n), bottom = pos.getY(n + sides / 2);
-    const widths = Array.from({ length: sides / 2 + 1 }, (_, j) => {
-      const at = Math.max(1, Math.min(sides / 2 - 1, j));
-      return pos.getZ(n + at) / Math.sin(at * Math.PI * 2 / sides);
-    });
-    return { x: pos.getX(n), center: (top + bottom) / 2, height: (top - bottom) / 2, widths };
-  });
-  geometry.dispose();
-  return (x: number, y: number, z: number) => {
-    const first = profiles[0], last = profiles[rows - 1];
-    const excess = Math.max(first.x - x, x - last.x, 0);
-    if (excess > 0.13) return excess;
-    let low = 0, high = rows - 1;
-    while (low + 1 < high) {
-      const mid = (low + high) >>> 1;
-      if (x >= profiles[mid].x) low = mid; else high = mid;
-    }
-    const a = profiles[low], b = profiles[high];
-    const t = THREE.MathUtils.clamp((x - a.x) / (b.x - a.x), 0, 1);
-    const cy = THREE.MathUtils.lerp(a.center, b.center, t), ry = THREE.MathUtils.lerp(a.height, b.height, t);
-    const ny = (y - cy) / ry;
-    const sample = Math.acos(THREE.MathUtils.clamp(ny, -1, 1)) * sides / (2 * Math.PI);
-    const j = Math.min(sides / 2 - 1, Math.floor(sample));
-    const aw = THREE.MathUtils.lerp(a.widths[j], a.widths[j + 1], sample - j);
-    const bw = THREE.MathUtils.lerp(b.widths[j], b.widths[j + 1], sample - j);
-    const rz = Math.max(0.005, THREE.MathUtils.lerp(aw, bw, t));
-    const radius = Math.hypot(ny, z / rz);
-    const dist = (radius - 1) * Math.min(ry, rz);
-    return excess > 0 ? Math.hypot(Math.max(0, dist), excess) : dist;
-  };
-}
-
-function blend(a: number, b: number, radius: number) {
-  const h = Math.max(0, radius - Math.abs(a - b)) / radius;
-  return Math.min(a, b) - h * h * radius * 0.25;
-}
+import { volume, blend } from "./anatomyVolume";
 
 export function bakeHorseSkin(resolution: number) {
   const body = volume(barrel(), 42), neck = volume(neckShape(), 30);
@@ -132,13 +80,15 @@ export function bakeHorseSkin(resolution: number) {
 let fallback: THREE.BufferGeometry | undefined;
 let detailed: THREE.BufferGeometry | undefined;
 let distant: THREE.BufferGeometry | undefined;
+let motions: THREE.AnimationClip[] = [];
 let pending: Promise<void> | undefined;
 let horsesUsingFallback = 0;
 
 function loadHorseSkin() {
-  pending ??= loadModel("thoroughbred.glb").then(({ scene }) => {
+  pending ??= loadModel("thoroughbred.glb").then(({ scene, animations }) => {
     const high = scene.getObjectByName("Thoroughbred") as THREE.Mesh;
     const low = scene.getObjectByName("ThoroughbredLOD") as THREE.Mesh;
+    motions = animations;
     detailed = high.geometry;
     distant = low.geometry;
   }).catch(() => {
@@ -147,7 +97,8 @@ function loadHorseSkin() {
   });
 }
 
-export function fitSkin(body: THREE.Group, neck: THREE.Group, legs: { upper: THREE.Group; lower: THREE.Group; foot: THREE.Group }[], material: THREE.Material) {
+export function fitSkin(rig: HorseRig, material: THREE.Material) {
+  const { body, bones } = rig;
   loadHorseSkin();
   const usesFallback = !detailed;
   if (usesFallback) {
@@ -155,12 +106,6 @@ export function fitSkin(body: THREE.Group, neck: THREE.Group, legs: { upper: THR
     horsesUsingFallback++;
   }
   const skin = new THREE.SkinnedMesh(detailed ?? fallback!, material);
-  const joints = [body, neck, ...legs.flatMap(leg => [leg.upper, leg.lower, leg.foot])];
-  const bones = joints.map(joint => {
-    const bone = new THREE.Bone();
-    joint.add(bone);
-    return bone;
-  });
   body.add(skin);
   body.updateWorldMatrix(true, true);
   skin.bind(new THREE.Skeleton(bones));
@@ -170,6 +115,7 @@ export function fitSkin(body: THREE.Group, neck: THREE.Group, legs: { upper: THR
   skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0.1, 1.28, 0), 2.2);
   return {
     skin,
+    get clips() { return motions; },
     setProjectedHeight(pixelHeight: number) {
       if (detailed && distant) skin.geometry = pixelHeight < (skin.geometry === distant ? 85 : 65) ? distant : detailed;
     },

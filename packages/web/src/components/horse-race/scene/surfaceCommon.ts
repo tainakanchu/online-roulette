@@ -66,15 +66,6 @@ export const NOISE_GLSL = /* glsl */ `
   }
 `;
 
-/** 風の強さ 0..1。風下へ流れる大きな波に、横方向のゆっくりした強弱を掛ける（芝と木で共有） */
-export const WIND_GLSL = /* glsl */ `
-  float windStrength(vec2 p) {
-    float wave = sin(dot(p, uWindDir) * 0.18 - uTime * 1.3);
-    float swell = 0.75 + 0.25 * sin(dot(p, uWindDir.yx) * 0.07 + uTime * 0.4);
-    return 0.5 + 0.5 * wave * swell;
-  }
-`;
-
 /** 空の色。空のドームと、濡れた馬場に映り込む空で同じ式を使う */
 export const SKY_GLSL = /* glsl */ `
   vec3 skyColor(vec3 dir) {
@@ -117,4 +108,4 @@ export const BUMP_GLSL = /* glsl */ `
 `;
 
 /** 地面系のマテリアルで使う共通の宣言と関数 */
-export const SURFACE_GLSL = COURSE_UNIFORMS_GLSL + NOISE_GLSL + WIND_GLSL + SKY_GLSL + WET_REFLECTION_GLSL + BUMP_GLSL;
+export const SURFACE_GLSL = COURSE_UNIFORMS_GLSL + NOISE_GLSL + SKY_GLSL + WET_REFLECTION_GLSL + BUMP_GLSL;

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import type { CoursePath } from "../../../utils/trackPath";
 import { getNoise3D, NOISE3D_GLSL } from "./noise3d";
-import { COURSE_UNIFORMS_GLSL, SURFACE_GLSL, WIND_GLSL, type CourseUniforms } from "./surfaceCommon";
+import { COURSE_UNIFORMS_GLSL, SURFACE_GLSL, type CourseUniforms } from "./surfaceCommon";
+import { WIND_GLSL } from "./wind";
 
 // A common mowing direction and texture scale keep intersecting turf strips
 // continuous. Wear uses lateral coordinates to follow the rails around turns.
@@ -88,13 +89,13 @@ const BLADE_VERTEX = /* glsl */ `
   vec2 across = vec2(cos(angle), sin(angle)) * uBladeWidth * (0.75 + 0.40 * aBlade.z);
   float t = position.y;
   // 濡れた葉は重くてあまりなびかない
-  float wind = windStrength(root) * (1.0 - 0.5 * uWetness);
+  vec2 wind = courseWindXZ(root) * (1.0 - 0.5 * uWetness);
   // 先端ほど風下へ倒し、倒れた分だけ背を縮める
   vec2 nap = vec2(-sin(angle), cos(angle)) * (0.12 + 0.28 * aBlade.z);
-  vec2 lean = (nap + uWindDir * (0.15 + 0.55 * wind) * uWindStrength) * t * t * height;
+  vec2 lean = (nap + 0.42 * wind) * t * t * height;
   vec3 transformed = vec3(
     root.x + across.x * position.x + lean.x,
-    t * height * (1.0 - 0.2 * wind * t),
+    t * height * (1.0 - min(0.28, 0.10 * length(wind)) * t),
     root.y + across.y * position.x + lean.y
   );
   // 根元は葉の陰で暗く、先端は光を透かして明るく。濡れると全体に暗くなる

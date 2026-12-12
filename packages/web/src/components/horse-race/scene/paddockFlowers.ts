@@ -66,18 +66,19 @@ function flowerGeometry(plants: Plant[]) {
   return geometry;
 }
 
-export function createPaddockFlowers(shape: StadiumShape, random: () => number, dense: boolean) {
+export function createPaddockFlowers(shape: StadiumShape, entranceX: number, random: () => number) {
   const plants: Plant[] = [];
-  for (let row = 0; row < 4; row++) {
-    const hedge = row >= 2;
-    const ring = { ...shape, radius: 12.88 + row * 0.51 };
+  for (let row = 0; row < 2; row++) {
+    const ring = { ...shape, radius: shape.radius + 3.38 + row * 0.35 };
     const perimeter = lapLength(ring);
-    for (let station = random(); station < perimeter; station += (dense ? 0.47 : 0.53) + random() * 0.26) {
-      const point = stadiumPoint(ring, station, (random() - 0.5) * 0.27);
-      if (point.z > 11.5 && Math.abs(point.x) < 2.2) continue;
-      const slot = hedge ? 7 : (Math.floor(station / 3.4) + row + (random() < 0.23 ? 1 : 0)) % 7;
-      const width = (hedge ? 0.79 : 0.67) * (0.82 + random() * 0.43);
-      plants.push({x: point.x, y: 0.063, z: point.z, slot, width, height: width * (hedge ? 0.89 : 0.64),
+    for (let station = random(); station < perimeter; station += 0.38 + random() * 0.18) {
+      const point = stadiumPoint(ring, station, (random() - 0.5) * 0.12);
+      const atGate = point.z > 0 && Math.abs(point.x - entranceX) < 3.30;
+      const atTunnel = point.x < -shape.straightHalf && Math.abs(point.z) < 3.85;
+      if (atGate || atTunnel) continue;
+      const slot = (Math.floor(station / 5.4) + (random() < 0.14 ? 1 : 0)) % 7;
+      const width = 0.38 + random() * 0.10;
+      plants.push({x: point.x, y: 0.076, z: point.z, slot, width, height: width * 0.61,
         phase: random() * Math.PI, shade: 0.87 + random() * 0.17});
     }
   }
