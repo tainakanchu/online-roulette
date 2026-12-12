@@ -1,4 +1,25 @@
-import { COURSE_SECTIONS, type CourseSection } from "./trackPath";
+import type { TrackSurface } from "./raceCourse";
+import {
+  COURSE_SECTIONS, DIRT_CHUTE, MILE_CHUTE, TURF_2200_CHUTE, type CoursePath, type CourseSection,
+} from "./trackPath";
+
+// 芝2000mの発走点は2200mの引込線の途中。芝3200mの最初の周回はマイルと同じ引込線を使う。
+export function railChuteFor(surface: TrackSurface, meters: number) {
+  const dirt = surface === "dirt";
+  if (dirt) return meters === 1200 ? DIRT_CHUTE : undefined;
+  const mile = meters === 1600 || meters === 3200;
+  if (mile) return MILE_CHUTE;
+  return meters === 2000 || meters === 2200 ? TURF_2200_CHUTE : undefined;
+}
+
+// 全引込線を同時に開けると、使わない横断路が発走直後のラチを切断する。
+export function createRaceRails(chute?: CoursePath) {
+  const sections = COURSE_SECTIONS.filter(({ path }) => {
+    const isChute = path === DIRT_CHUTE || path === MILE_CHUTE || path === TURF_2200_CHUTE;
+    return !isChute || path === chute;
+  });
+  return createCourseRails(sections, chute === DIRT_CHUTE ? chute : undefined);
+}
 
 interface Point { x: number; y: number; z: number }
 interface Joint extends Point { ground: number }
@@ -72,7 +93,7 @@ const lerp = (a: Point, b: Point, t: number): Joint => ({
 /** Follow the union of the actual ribbons up to each intersection. Start-chute
  * end caps are deliberately open. Both the temporary and the detailed rails
  * consume these same endpoints, including the grade through a junction. */
-export function createCourseRails(sections: readonly CourseSection[] = COURSE_SECTIONS) {
+export function createCourseRails(sections: readonly CourseSection[] = COURSE_SECTIONS, crossing?: CoursePath) {
   const strips = trackQuads(sections);
   const segments: RailSegment[] = [];
   // Three-metre modules intersect only their immediate neighbours. Index the
@@ -97,7 +118,10 @@ export function createCourseRails(sections: readonly CourseSection[] = COURSE_SE
       const nearby = new Set<Quad>();
       for (const x of cells(quad.minX, quad.maxX)) for (const z of cells(quad.minZ, quad.maxZ)) {
         for (const cell of bins.get(`${x},${z}`) ?? []) {
-          if (cell.section !== section) nearby.add(cell);
+          // ダート1200mの発走路は芝を横切る。芝の柵だけを開け、発走路の両側はつなぐ。
+          const other = sections[cell.section];
+          const crossTurf = sections[section].path === crossing && other.path !== crossing && other.surface === "turf";
+          if (cell.section !== section && !crossTurf) nearby.add(cell);
         }
       }
       const [left, nextLeft, nextRight, right] = quad.corners;
