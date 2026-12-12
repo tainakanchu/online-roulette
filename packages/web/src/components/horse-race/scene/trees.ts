@@ -1,23 +1,26 @@
 import * as THREE from "three";
 import type { CourseUniforms } from "./surfaceCommon";
+import { WIND_GLSL } from "./wind";
 
-interface Area { x: number; z: number; halfX: number; halfZ: number }
 interface Tree { x: number; z: number; height: number; width: number; tile: number; variation: number }
 
 /** The same planted trees are seen from either side of the oval. Their
  * upright cutouts preserve thousands of small gaps between twigs in long shots,
  * with one instance per crown and one culled batch per perimeter side. */
-export function createBoundaryTrees(paddock: Area, uniforms: CourseUniforms, detailed: boolean) {
+export function createBoundaryTrees(uniforms: CourseUniforms, detailed: boolean) {
   const perimeter = new THREE.Group(), grove = new THREE.Group();
   const atlas = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/race/trees.webp`);
   atlas.colorSpace = THREE.SRGBColorSpace;
   atlas.anisotropy = 4;
   const material = new THREE.MeshBasicMaterial({ map: atlas, alphaTest: 0.28, side: THREE.DoubleSide });
-  material.onBeforeCompile = shader => {
+  const depth = new THREE.MeshDepthMaterial({ map: atlas, alphaTest: material.alphaTest, side: material.side });
+  const applyTreeVertices = (shader: THREE.WebGLProgramParametersWithUniforms) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = `attribute vec2 variety;
       uniform float uTime;
       uniform float uWindStrength;
+      uniform vec2 uWindDir;
+      ${WIND_GLSL}
       varying float vShade;\n` + shader.vertexShader
       .replace("#include <uv_vertex>", `#include <uv_vertex>
         float u = mix(uv.x, 1.0 - uv.x, step(0.5, variety.y));
@@ -26,12 +29,18 @@ export function createBoundaryTrees(paddock: Area, uniforms: CourseUniforms, det
       .replace("#include <project_vertex>", `
         mat4 world = modelMatrix * instanceMatrix;
         vec3 p = world[3].xyz;
-        vec2 direction = normalize(cameraPosition.xz - p.xz + vec2(0.001, 0.0));
-        float sway = sin(uTime * 0.9 + p.x * 0.17) * uWindStrength * uv.y * uv.y;
-        p.xz += vec2(direction.y, -direction.x) * (position.x * length(world[0].xyz) + sway * 0.085);
+        // Orthographic shadow rays are parallel across the entire tree line.
+        vec2 facing = projectionMatrix[3][3] == 1.0 ? vec2(viewMatrix[0].z, viewMatrix[2].z) : cameraPosition.xz - p.xz;
+        vec2 direction = normalize(facing + vec2(0.001, 0.0));
+        vec2 sway = courseWindXZ(p.xz) * uv.y * uv.y * length(world[1].xyz) * 0.018;
+        p.xz += vec2(direction.y, -direction.x) * position.x * length(world[0].xyz) + sway;
         p.y += (position.y - 0.017) * length(world[1].xyz);
         vec4 mvPosition = viewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mvPosition;`);
+  };
+  depth.onBeforeCompile = applyTreeVertices;
+  material.onBeforeCompile = shader => {
+    applyTreeVertices(shader);
     shader.fragmentShader = "varying float vShade;\n" + shader.fragmentShader.replace("#include <color_fragment>",
       "#include <color_fragment>\n diffuseColor.rgb *= vShade;");
   };
@@ -46,12 +55,14 @@ export function createBoundaryTrees(paddock: Area, uniforms: CourseUniforms, det
     const height = (smaller ? 6.5 : 8.5) + random() * (smaller ? 6 : 11);
     return { x, z, height, width: height * (0.90 + random() * 0.33), tile, variation: random() };
   };
-  const resources: { dispose(): void }[] = [atlas, material];
+  const resources: { dispose(): void }[] = [atlas, material, depth];
   const makeBatch = (trees: Tree[], destination: THREE.Group) => {
     const geometry = new THREE.PlaneGeometry(1, 1, 1, 2).translate(0, 0.5, 0);
     const variety = new THREE.InstancedBufferAttribute(new Float32Array(trees.length * 2), 2);
     geometry.setAttribute("variety", variety);
     const batch = new THREE.InstancedMesh(geometry, material, trees.length);
+    batch.castShadow = true;
+    batch.customDepthMaterial = depth;
     const matrix = new THREE.Matrix4();
     trees.forEach((tree, i) => {
       // A radial tree can face either axis. Use a cubic instance scale for culling too.
@@ -62,25 +73,34 @@ export function createBoundaryTrees(paddock: Area, uniforms: CourseUniforms, det
     resources.push(batch, geometry);
     destination.add(batch);
   };
-  for (let side = 0; side < 4; side++) {
-    const trees = [];
-    const count = detailed ? 115 : 77;
-    for (let i = 0; i < count; i++) {
-      const along = i / count + random() * 0.011;
-      const depth = random() * 38;
-      const x = side < 2 ? -297 + along * 864 : side === 2 ? -249 - depth : 570 + depth;
-      const z = side < 2 ? (side === 0 ? 511 + depth : -219 - depth) : -176 + along * 705;
-      trees.push(makeTree(x, z, false));
+  // 航空写真で樹林が続く外回りの斜面と両コーナー。駐車場・正門前は開けておく。
+  type Point = [number, number];
+  function avenue(path: Point[], spread: number, spacing: number, smaller: boolean) {
+    const trees: Tree[] = [];
+    for (let i = 1; i < path.length; i++) {
+      const [x, z] = path[i - 1], [u, v] = path[i];
+      const count = Math.ceil(Math.hypot(x - u, z - v) / spacing * (detailed ? 1 : 0.7));
+      for (let k = 0; k < count; k++) {
+        const t = (k + random() * 0.45) / count;
+        const jitter = () => (random() - 0.5) * spread;
+        trees.push(makeTree(x + (u - x) * t + jitter(), z + (v - z) * t + jitter(), smaller));
+      }
     }
-    makeBatch(trees, perimeter);
+    makeBatch(trees, smaller ? grove : perimeter);
   }
-  const rear = paddock.z + paddock.halfZ;
-  const trees = [];
-  for (let i = 0; i < (detailed ? 72 : 48); i++) {
-    const cluster = i % 8;
-    const x = paddock.x - paddock.halfX - 9 + cluster * (paddock.halfX + 9) * 2 / 7 + (random() - 0.5) * 17;
-    trees.push(makeTree(x, rear + 8 + random() * 17, true));
-  }
-  makeBatch(trees, grove);
+  avenue([[-177, 37], [-219, 118], [-216, 226], [-160, 318], [-44, 399], [54, 452]], 22, 3.4, false);
+  avenue([[54, 452], [165, 487], [290, 502], [376, 490], [469, 413]], 19, 3.2, false);
+  avenue([[536, 282], [527, 178], [530, 89], [521, 41], [447, -24]], 14, 4.5, false);
+  avenue([[150, -144], [155, -147], [170, -150], [182, -151]], 2.5, 4, true);
+  avenue([[196, -154], [211, -156], [239, -159]], 3, 5.5, true);
+  avenue([[164, -174], [243, -191]], 1.8, 8, true);
+  avenue([[10, -195], [148, -225], [241, -245]], 6, 6.5, true);
+  avenue([[-150, -250], [-40, -208], [20, -204], [142, -235]], 9, 5, true);
+  avenue([[164, -188], [155, -230], [184, -236], [197, -200]], 4, 6, true);
+  avenue([[390, -216], [444, -236], [464, -314]], 6, 6, true);
+  avenue([[-330, -173], [-242, -164], [-201, -205]], 6, 6, true);
+  avenue([[245, -158], [253, -148], [266, -143]], 3, 5, true);
+  avenue([[316, -174], [363, -143], [394, -103]], 9, 5, true);
+  avenue([[-95, -88], [-116, -85], [-151, -47]], 9, 6, true);
   return { perimeter, grove, dispose: () => resources.forEach(resource => resource.dispose()) };
 }

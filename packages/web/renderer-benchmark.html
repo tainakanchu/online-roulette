@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>競走馬モデルの FPS 比較</title>
+    <style>
+      body { max-width: 80rem; margin: 1rem auto; padding: 0 1rem; font-family: system-ui, sans-serif }
+      nav { display: flex; gap: 1.5rem }
+      canvas { display: block; width: 100%; height: auto }
+    </style>
+  </head>
+  <body>
+    <h1>競走馬モデルの FPS 比較</h1>
+    <p>平均6 m/sの横風を受けて走る競走馬を、同じカメラと画質で比較します。計測中はこのタブを表示してください。</p>
+    <nav aria-label="計測する描画方式">
+      <div>8 頭・720p　<a href="?renderer=webgl">WebGL</a> / <a href="?renderer=webgpu">WebGPU</a></div>
+      <div>18 頭・1440p　<a href="?renderer=webgl&amp;field=18">WebGL</a> / <a href="?renderer=webgpu&amp;field=18">WebGPU</a></div>
+    </nav>
+    <p id="status" role="status">計測する描画方式を選んでください。</p>
+    <main id="stage"></main>
+    <script type="module" src="/src/rendererBenchmark.ts"></script>
+  </body>
+</html>

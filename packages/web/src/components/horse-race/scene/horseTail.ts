@@ -1,8 +1,9 @@
 import * as THREE from "three";
 import { gallopCadence, gallopElevation, gallopPitch } from "./horseGait";
+import { HairSpring } from "./hairSpring";
+import { MANE_LOCK_TILES } from "./maneAtlas";
 
-// The dock, switch and feathered ends form one continuous, camera-independent
-// surface. Each ring is weighted to the same centreline, including its fringe.
+// The dense dock and the loose hair share one articulated centreline.
 const JOINTS = 11;
 const LENGTH = 1.35;
 const RINGS = 23;
@@ -12,69 +13,102 @@ const HISTORY_SIZE = 36;
 const BACK = new THREE.Vector3(-1, 0, 0);
 
 function makeSwitch(seed: number) {
-  const positions: number[] = [], uvs: number[] = [], colors: number[] = [];
-  const flutterSin: number[] = [], flutterCos: number[] = [];
-  const joints: number[] = [], weights: number[] = [], indices: number[] = [];
-  const seedAngle = (seed % 617) * 0.01;
-  // The inner hair stays dense behind the transparent ends of the longer
-  // outer locks. Both shells attach inside the rump, without an exposed cap.
+  const positions: number[] = [], uvs: number[] = [], atlasUvs: number[] = [], indices: number[] = [];
+  const flutterSin: number[] = [], flutterCos: number[] = [], fan: number[] = [];
+  const joints: number[] = [], weights: number[] = [];
+  let state = seed >>> 0;
+  const random = () => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  };
+
+  function vertex(along: number, angle: number, radius: number, across: number,
+    u: number, v: number, atlasU: number, phase: number, loose: number, windLift = 0) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    positions.push(-along * LENGTH, radius * c * 0.90 - across * s, radius * s + across * c);
+    uvs.push(u, v);
+    const t = 1 - v;
+    atlasUvs.push(atlasU, loose > 0 ? 1 - t * t : v);
+    const joint = along * (JOINTS - 1), a = Math.min(Math.floor(joint), JOINTS - 2);
+    joints.push(a, a + 1, 0, 0);
+    weights.push(1 - (joint - a), joint - a, 0, 0);
+    // Spread is radial in the rest pose so the whole fan travels with the bones.
+    const free = loose * THREE.MathUtils.smoothstep(along, 0.18, 1) ** 1.5;
+    fan.push(0, windLift * c * 0.90 + free * (0.047 * c - 0.068), windLift * s + free * 0.067 * s);
+    flutterSin.push(0, free * 0.050 * Math.sin(phase), free * 0.059 * Math.cos(phase));
+    flutterCos.push(0, free * 0.050 * Math.cos(phase), -free * 0.059 * Math.sin(phase));
+  }
+
+  function stripIndices(base: number, rows: number, across: number) {
+    for (let row = 0; row < rows; row++) for (let col = 0; col < across; col++) {
+      const v = base + row * (across + 1) + col, next = v + across + 1;
+      indices.push(v, next, v + 1, v + 1, next, next + 1);
+    }
+  }
+
+  // Only the dock and centre need a closed surface. The switch tapers away
+  // inside the surrounding locks so its end never cuts across their silhouette.
+  for (let j = 0; j <= RINGS; j++) for (let i = 0; i <= SIDES; i++) {
+    const t = j / RINGS, u = i / SIDES, angle = u * 2 * Math.PI;
+    const radius = 0.050 + 0.043 * Math.sin(Math.PI * t) - 0.038 * t ** 3;
+    vertex(t * 0.86, angle, radius, 0, u, 1 - t, 0.001 + 0.498 * u, 0, 0);
+  }
+  stripIndices(0, RINGS, SIDES);
+
+  const rows = 12, ribs = 2, halfAtlas = MANE_LOCK_TILES / 2;
   for (const outer of [false, true]) {
-    const offset = positions.length / 3;
-    for (let row = 0; row <= RINGS; row++) for (let col = 0; col <= SIDES; col++) {
-      const u = col / SIDES, t = row / RINGS, phi = u * Math.PI * 2;
-      const wave = Math.sin(7 * phi + seedAngle + 0.63 * t) + 0.42 * Math.sin(13 * phi + 2 * t);
-      const tip = Math.pow(t, 3);
-      const feather = 0.054 + 0.030 * Math.sin(5 * phi + seedAngle) + 0.022 * Math.sin(11 * phi - seedAngle);
-      const along = t * (outer ? 1 : 0.91) - tip * feather;
-      const radius = 0.062 + 0.064 * THREE.MathUtils.smoothstep(t, 0, 0.29)
-        - 0.027 * THREE.MathUtils.smoothstep(t, 0.44, 0.89)
-        - 0.043 * THREE.MathUtils.smoothstep(t, 0.77, 1);
-      const width = radius * (outer ? 1 : 0.70) * (1 + (outer ? 0.052 : 0.025) * wave);
-      const angle = phi + 0.11 * Math.sin(3.6 * t + seedAngle) * t;
-      positions.push(-along * LENGTH, Math.cos(angle) * width * 0.82, Math.sin(angle) * width);
-      // A few neighbouring locks share their motion. Toward the cut ends,
-      // the translucent guard hairs can lag independently of the dense core.
-      const fringe = outer ? THREE.MathUtils.smoothstep(t, 0.54, 1) ** 2 : 0;
-      const lag = 1.28 * Math.sin(3 * phi + seedAngle) + 0.27 * Math.sin(5 * phi + 1.2 * t);
-      flutterSin.push(0.009 * fringe * Math.sin(lag), 0.057 * fringe * Math.cos(lag), 0.030 * fringe * Math.sin(lag + 0.45));
-      flutterCos.push(-0.009 * fringe * Math.cos(lag), 0.057 * fringe * Math.sin(lag), -0.030 * fringe * Math.cos(lag + 0.45));
-      uvs.push(u, 1 - (outer ? t * t : t * 0.70));
-      const shade = (outer ? 0.99 : 0.72) + 0.10 * wave + 0.13 * t;
-      colors.push(shade, shade * (1 - 0.025 * t), shade * (1 - 0.055 * t));
-      const joint = along * (JOINTS - 1), a = Math.min(Math.floor(joint), JOINTS - 2);
-      joints.push(a, a + 1, 0, 0);
-      weights.push(1 - (joint - a), joint - a, 0, 0);
-      if (row < RINGS && col < SIDES) {
-        const v = offset + row * (SIDES + 1) + col, w = v + SIDES + 1;
-        indices.push(v, w, v + 1, v + 1, w, w + 1);
+    const count = outer ? 46 : 66;
+    for (let i = 0; i < count; i++) {
+      const phi = (i + 0.6 * random()) * 2 * Math.PI / count;
+      const parting = 7 * phi + seed * 0.02;
+      const phase = 1.8 * Math.sin(3 * phi + seed * 0.02) + 0.7 * Math.cos(parting) + 0.6 * random();
+      const start = random() * 0.08, end = (outer ? 0.83 : 0.76) + (outer ? 0.17 : 0.21) * random();
+      const curl = 0.027 + 0.041 * random();
+      const width = (outer ? 0.026 : 0.037) * (0.8 + 0.4 * random());
+      const flyaway = outer && i % 3 !== 0;
+      const tile = Math.floor(random() * halfAtlas) + (flyaway ? halfAtlas : 0);
+      const base = positions.length / 3;
+      for (let j = 0; j <= rows; j++) {
+        const t = j / rows, along = start + (end - start) * t;
+        const bend = Math.sin(4.3 * t + phase);
+        const envelope = THREE.MathUtils.smoothstep(t, 0, 0.43);
+        // Adjacent hairs gather into locks as they leave the dock. Slightly
+        // different twist and radius keep their overlapping surfaces visible.
+        const groove = parting + 1.8 * t + 0.35 * bend;
+        const angle = phi + 0.11 * bend + t * (0.19 * Math.sin(phase) - 0.10 * Math.sin(groove));
+        const radius = 0.045 + envelope * ((flyaway ? 0.087 : 0.063) + 0.018 * Math.cos(groove) + curl * bend * t) - 0.057 * t ** 2;
+        const windLift = outer ? envelope * (0.035 - 0.013 * t) : 0;
+        for (let k = 0; k <= ribs; k++) {
+          const rib = k - 1;
+          const cup = (1 - rib * rib) * 0.008 * Math.sin(t * Math.PI);
+          const across = rib * width * (0.67 + 0.54 * envelope - 0.79 * t ** 3);
+          vertex(along, angle, radius + cup - windLift, across, k / ribs, 1 - t,
+            0.5 + (tile + 0.5 + 0.49 * rib) / (2 * MANE_LOCK_TILES), phase + 1.4 * t, flyaway ? 1 : 0.52, windLift);
+        }
       }
+      stripIndices(base, rows, ribs);
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute("uv1", new THREE.Float32BufferAttribute(atlasUvs, 2));
   geometry.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(joints, 4));
   geometry.setAttribute("skinWeight", new THREE.Float32BufferAttribute(weights, 4));
   geometry.morphTargetsRelative = true;
-  geometry.morphAttributes.position = [new THREE.Float32BufferAttribute(flutterSin, 3), new THREE.Float32BufferAttribute(flutterCos, 3)];
+  geometry.morphAttributes.position = [flutterSin, flutterCos, fan].map(values => new THREE.Float32BufferAttribute(values, 3));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
-  // Average the normal on the UV seam without joining the different UVs.
-  const normals = geometry.getAttribute("normal"), n = new THREE.Vector3(), m = new THREE.Vector3();
-  for (let row = 0; row < 2 * (RINGS + 1); row++) {
-    const a = row * (SIDES + 1), b = a + SIDES;
-    n.fromBufferAttribute(normals, a).add(m.fromBufferAttribute(normals, b)).normalize();
-    normals.setXYZ(a, n.x, n.y, n.z); normals.setXYZ(b, n.x, n.y, n.z);
-  }
+  geometry.addGroup(0, indices.length, 0);
+  geometry.addGroup(0, indices.length, 1);
   return geometry;
 }
 
 export class HorseTail {
-  readonly mesh: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshPhysicalMaterial>;
+  readonly mesh: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.Material[]>;
   private readonly bones: THREE.Bone[] = [];
-  private readonly pitch = new Float32Array(JOINTS);
-  private readonly yaw = new Float32Array(JOINTS);
+  private readonly pitch = Array.from({ length: JOINTS }, () => new HairSpring());
+  private readonly yaw = Array.from({ length: JOINTS }, () => new HairSpring());
   private readonly direction = new THREE.Vector3();
   private readonly previous = new THREE.Quaternion();
   private readonly orientation = new THREE.Quaternion();
@@ -87,16 +121,15 @@ export class HorseTail {
   private remainder = 0;
   private lastHeave = 0;
 
-  constructor(private readonly seed: number, color: string, map: THREE.Texture) {
+  constructor(private readonly seed: number, hair: THREE.Material[], atlas: THREE.Texture) {
     this.offset = (seed % 503) * 0.043;
-    const material = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color(color).lerp(new THREE.Color("#7c6c62"), 0.31),
-      vertexColors: true, map, roughness: 0.74, specularIntensity: 0.21,
-      sheen: 0.22, sheenRoughness: 0.80,
-      sheenColor: new THREE.Color(color).lerp(new THREE.Color("#8b7967"), 0.32),
-      alphaTest: 0.32, alphaToCoverage: true,
-    });
-    this.mesh = new THREE.SkinnedMesh(makeSwitch(seed), material);
+    this.mesh = new THREE.SkinnedMesh(makeSwitch(seed), hair);
+    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, alphaMap: atlas, alphaTest: 0.45, side: THREE.DoubleSide });
+    depth.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <alphamap_fragment>",
+        THREE.ShaderChunk.alphamap_fragment.replace(".g;", ".r;"));
+    };
+    this.mesh.customDepthMaterial = depth;
     for (let i = 0; i < JOINTS; i++) {
       const joint = new THREE.Bone();
       if (i === 0) this.mesh.add(joint);
@@ -109,9 +142,9 @@ export class HorseTail {
     this.mesh.bind(new THREE.Skeleton(this.bones));
     this.mesh.name = "Horse tail";
     this.mesh.castShadow = this.mesh.receiveShadow = true;
-    this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(-0.55, -0.53, 0), 0.94);
+    this.mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(-0.55, -0.48, 0), 1.25);
     // Embed the first part of the dock under the croup in every gait.
-    this.mesh.position.set(-0.925, 1.635, 0);
+    this.mesh.position.set(-0.915, 1.66, 0);
     this.update(0, 0, 0, 0);
   }
 
@@ -159,6 +192,7 @@ export class HorseTail {
   }
 
   update(dt: number, speed: number, phase: number, time: number, cut = false, croupHeight?: number) {
+    const reset = cut || !this.initialized || dt >= HISTORY_SIZE / SAMPLE_HZ;
     const gallop = THREE.MathUtils.smoothstep(speed, 2.2, 16);
     const air = THREE.MathUtils.clamp(gallop + this.draft * 0.011, 0, 1);
     const speedFraction = THREE.MathUtils.clamp(speed / 16, 0, 1);
@@ -182,6 +216,7 @@ export class HorseTail {
     const fringe = this.mesh.morphTargetInfluences!;
     fringe[0] = gallop * Math.sin(fringePhase);
     fringe[1] = gallop * Math.cos(fringePhase);
+    fringe[2] = air;
     let currentHeave = heave;
     this.previous.identity();
     for (let i = 0; i < JOINTS; i++) {
@@ -191,8 +226,8 @@ export class HorseTail {
       const fall = 1 - Math.exp(-t * 8);
       const walkPitch = 0.35 + 1.22 * fall;
       const arch = Math.exp(-(((t - 0.46) / 0.32) ** 2));
-      const freeEnd = THREE.MathUtils.smoothstep(t, 0.68, 1);
-      const runPitch = 0.43 - 0.53 * arch + 0.17 * t * t - 0.32 * freeEnd;
+      const freeEnd = THREE.MathUtils.smoothstep(t, 0.56, 1);
+      const runPitch = 0.32 - 0.24 * arch + 0.19 * t * t + 0.67 * freeEnd;
       const walk = 0.016 * (1 - gallop) * t * Math.sin(phase - 4.2 * t + this.offset);
       const aim = THREE.MathUtils.lerp(walkPitch, runPitch, air) + walk;
       const sway = t * (side + (1 - gallop) * (0.055 * Math.sin(phase * 0.5 - 2.8 * t) + 0.22 * swish));
@@ -200,11 +235,6 @@ export class HorseTail {
       // Accumulate this transverse motion downstream of the short dock.
       const lateral = gallop * Math.sin(t * 1.5) * (0.14 * Math.sin(phase * 0.5 - 1.9 * t + this.offset)
         + 0.045 * Math.sin(phase - 2.1 * t + this.offset * 0.3));
-      // Leave the root fixed to the rump. Inertia increases smoothly towards
-      // the tip, independent of camera cuts, world position and physics loading.
-      const blend = this.initialized && !cut ? -Math.expm1(-dt / (0.065 + 0.175 * t)) : 1;
-      this.pitch[i] += (aim - this.pitch[i]) * blend;
-      this.yaw[i] += (sway - this.yaw[i]) * blend;
       // A passing wave has a displacement, not a succession of independent
       // angular oscillations. Take its slope across this fixed-length segment.
       // A rising croup thus lifts the dock first while the switch still trails.
@@ -213,7 +243,11 @@ export class HorseTail {
       const nextHeave = this.delayedHeave(lag);
       const slope = THREE.MathUtils.clamp((currentHeave - nextHeave) * excitation * (1 + 0.47 * freeEnd) * (JOINTS - 1) / LENGTH, -0.64, 0.64);
       currentHeave = nextHeave;
-      const pitch = this.pitch[i] + slope, yaw = this.yaw[i] + lateral, spread = Math.cos(yaw);
+      // A stiffer dock carries the load; softer joints towards the switch retain angular momentum.
+      const frequency = 42 - 16 * t;
+      const pitch = this.pitch[i].advance(aim + slope, frequency, dt, reset);
+      const yaw = this.yaw[i].advance(sway + lateral, frequency, dt, reset);
+      const spread = Math.cos(yaw);
       this.direction.set(-Math.cos(pitch) * spread, -Math.sin(pitch) * spread, Math.sin(yaw));
       this.orientation.setFromUnitVectors(BACK, this.direction);
       this.bones[i].quaternion.copy(this.previous).invert().multiply(this.orientation);
@@ -224,6 +258,6 @@ export class HorseTail {
 
   dispose() {
     this.mesh.skeleton.dispose();
-    this.mesh.material.dispose();
+    this.mesh.customDepthMaterial?.dispose();
   }
 }

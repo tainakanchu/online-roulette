@@ -50,6 +50,7 @@ const CLOD_FRAGMENT = /* glsl */ `
 `;
 const CLOUD_VERTEX = /* glsl */ `
   ${ATTRIBUTES}
+  attribute vec2 drift;
   uniform vec3 sun;
   varying vec2 field;
   varying float opacity;
@@ -60,6 +61,8 @@ const CLOUD_VERTEX = /* glsl */ `
     float age = clamp(t / velocity.w, 0.0, 1.0);
     float drag = (1.0 - exp(-2.2 * t)) / 2.2;
     vec3 center = launch.xyz + velocity.xyz * drag;
+    // Dust starts at hoof velocity, then approaches the local wind velocity.
+    center.xz += drift * (t - drag);
     center.y += 0.15 * age;
     float size = particle.y * (0.23 + 1.55 * age);
     float yaw = particle.x * 6.28 + age * 0.64;
@@ -132,6 +135,7 @@ class StampPool {
     this.mesh.visible = true;
     this.lastStamp = t;
     this.cursor = (i + 1) % this.capacity;
+    return i;
   }
 
   update(time: number) {
@@ -156,6 +160,7 @@ export class HoofKickback {
   private readonly clock = { value: 0 };
   private readonly clods: StampPool;
   private readonly cloud: StampPool;
+  private readonly cloudWind: THREE.InstancedBufferAttribute;
   private surface: TrackSurface = "turf";
   private wet = 0;
   private readonly earthColor = new THREE.Color();
@@ -173,6 +178,9 @@ export class HoofKickback {
       vertexShader: CLOUD_VERTEX, fragmentShader: CLOUD_FRAGMENT, transparent: true, depthWrite: false,
       uniforms: { ...shared, dustColor: { value: this.dustColor } },
     }), 384);
+    this.cloudWind = new THREE.InstancedBufferAttribute(new Float32Array(this.cloud.mesh.geometry.getAttribute("launch").count * 2), 2);
+    this.cloudWind.setUsage(THREE.DynamicDrawUsage);
+    this.cloud.mesh.geometry.setAttribute("drift", this.cloudWind);
     this.points.add(this.clods.mesh, this.cloud.mesh);
     this.setStyle("turf", 0);
   }
@@ -186,7 +194,7 @@ export class HoofKickback {
     this.reset();
   }
 
-  emit(x: number, groundY: number, z: number, speed: number, dirX: number, dirZ: number, surface = this.surface) {
+  emit(x: number, groundY: number, z: number, speed: number, dirX: number, dirZ: number, surface = this.surface, wind?: THREE.Vector3) {
     const onGrass = surface === "turf";
     const t = this.clock.value;
     const side = (Math.random() - 0.5) * 0.3;
@@ -202,8 +210,10 @@ export class HoofKickback {
     }
     if (!onGrass && this.wet < 0.83) {
       const kick = speed * (0.10 + Math.random() * 0.09);
-      this.cloud.emit(t, atX, groundY + 0.08, atZ, -dirX * kick, 0.7 + Math.random() * 0.8,
+      const i = this.cloud.emit(t, atX, groundY + 0.08, atZ, -dirX * kick, 0.7 + Math.random() * 0.8,
         -dirZ * kick, 0.85 + Math.random() * 0.87, 0.52 + Math.random() * 0.48, 0.74 * (1 - this.wet));
+      this.cloudWind.setXY(i, wind?.x ?? 0, wind?.z ?? 0);
+      this.cloudWind.needsUpdate = true;
     }
   }
 

@@ -81,6 +81,16 @@
       "extended": "Sangat jauh"
     },
     "course": {
+      "windLabel": "Angin",
+      "windOptions": {
+        "auto": "Ikuti kondisi lintasan",
+        "calm": "Tanpa angin",
+        "head": "Angin sakal · rata-rata 6 m/s",
+        "tail": "Angin belakang · rata-rata 6 m/s",
+        "inward": "Angin silang ke tengah lapangan · rata-rata 6 m/s",
+        "outward": "Angin silang ke tribun · rata-rata 6 m/s",
+        "satsuki2016": "Satsuki Sho 2016 · angin dari belakang · rata-rata 7,2 m/s"
+      },
       "surface": "Lintasan",
       "going": "Kondisi",
       "surfaces": {
@@ -106,6 +116,7 @@
     "start": "Mulai!",
     "reset": "Kembali ke paddock",
     "loading": "Menyiapkan arena pacuan…",
+    "mapCredit": "Diolah dari ubin vektor dan foto udara GSI Jepang",
     "webglError": "Browser Anda tidak mendukung grafis 3D, jadi mode Pacuan tidak dapat ditampilkan.",
     "needTwo": "Tambahkan minimal 2 kuda untuk balapan",
     "overflow": "Maksimal {{max}} kuda ({{count}} dikeluarkan)",

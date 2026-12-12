@@ -5,7 +5,7 @@ import { contour, piping } from "./horseAnatomy";
 type MeshFactory = (geometry: THREE.BufferGeometry, material: THREE.Material) => THREE.Mesh;
 type Point = [x: number, y: number, z: number];
 
-export function fitBridle(head: THREE.Group, mesh: MeshFactory, leather: THREE.Material, iron: THREE.Material) {
+export function fitBridle(head: THREE.Object3D, mesh: MeshFactory, leather: THREE.Material, iron: THREE.Material) {
   for (const side of [-1, 1]) {
     const strap = (points: Point[], width: number) => head.add(mesh(piping(points.map(([x, y, z]) => [x, y, z * side]), width), leather));
     strap([[-0.088, 0.09, 0.075], [0.06, 0.06, 0.161], [0.23, -0.004, 0.135], [0.50, -0.066, 0.112]], 0.011);
@@ -22,7 +22,7 @@ export function fitBridle(head: THREE.Group, mesh: MeshFactory, leather: THREE.M
   head.add(mesh(piping(noseBand, 0.012), leather));
 }
 
-export function fitSaddle(body: THREE.Group, mesh: MeshFactory, leather: THREE.Material, iron: THREE.Material) {
+export function fitSaddle(body: THREE.Object3D, mesh: MeshFactory, leather: THREE.Material) {
   const seat = mesh(contour([
     [-0.44, 1.843, 1.82, 0.065], [-0.34, 1.915, 1.79, 0.226], [-0.20, 1.91, 1.76, 0.25],
     [0.055, 1.88, 1.76, 0.19], [0.22, 1.92, 1.785, 0.19], [0.29, 1.88, 1.8, 0.11],
@@ -40,9 +40,7 @@ export function fitSaddle(body: THREE.Group, mesh: MeshFactory, leather: THREE.M
     }
     flapGeometry.computeVertexNormals();
     body.add(mesh(flapGeometry, leather));
-    body.add(mesh(piping([[0.13, 1.8, s * 0.24], [0.20, 1.67, s * 0.351], [0.22, 1.44, s * 0.395]], 0.014), leather));
-    const stirrup = mesh(piping([[0.22, 1.49, s * 0.396], [0.136, 1.402, s * 0.414], [0.146, 1.386, s * 0.414], [0.28, 1.386, s * 0.414], [0.291, 1.4, s * 0.414], [0.22, 1.49, s * 0.396]], 0.012), iron);
-    body.add(stirrup);
+    body.add(mesh(piping([[0.13, 1.8, s * 0.24], [0.144, 1.791, s * 0.29], [0.16, 1.766, s * 0.342]], 0.014), leather));
   }
   // The girth wraps under the sternum and appears below the saddle cloth.
   const girth: Point[] = [];
@@ -56,11 +54,11 @@ export function fitSaddle(body: THREE.Group, mesh: MeshFactory, leather: THREE.M
 
 /** All the rigid pieces sharing a material and a joint can use one draw call.
  * Each input geometry belongs exclusively to its mesh. */
-export function batchRigidMeshes(group: THREE.Group, preserve: Set<THREE.Object3D>) {
+export function batchRigidMeshes(group: THREE.Object3D, preserve: Set<THREE.Object3D>) {
   const batches = new Map<THREE.Material, THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]>();
   for (const child of group.children) {
-    if (child instanceof THREE.Group) batchRigidMeshes(child, preserve);
-    if (!(child instanceof THREE.Mesh) || preserve.has(child) || !child.visible || Array.isArray(child.material)) continue;
+    if (child instanceof THREE.Group || child instanceof THREE.Bone) batchRigidMeshes(child, preserve);
+    if (!(child instanceof THREE.Mesh) || preserve.has(child) || child.morphTargetInfluences || !child.visible || Array.isArray(child.material)) continue;
     const batch = batches.get(child.material) ?? [];
     batch.push(child);
     batches.set(child.material, batch);
@@ -112,14 +110,15 @@ export class Reins {
     this.mesh.frustumCulled = false;
   }
 
-  pose(neck: THREE.Group, head: THREE.Group, rider: THREE.Group, upperBody: THREE.Group) {
+  pose(neck: THREE.Object3D, head: THREE.Object3D, rider: THREE.Group, upperBody: THREE.Group, reinSide = -1) {
     this.mesh.visible = rider.visible;
     if (!rider.visible) return;
     neck.updateMatrix(); head.updateMatrix(); rider.updateMatrix(); upperBody.updateMatrix();
     for (let k = 0; k < 2; k++) {
       const side = k * 2 - 1;
       this.bit.set(0.515, -0.078, 0.124 * side).applyMatrix4(head.matrix).applyMatrix4(neck.matrix);
-      this.hand.set(0.585, 0.16, 0.19 * side).applyMatrix4(upperBody.matrix).applyMatrix4(rider.matrix);
+      // Both reins pass through the glove that stays at the withers.
+      this.hand.set(0.585, 0.16, reinSide * 0.19 + side * 0.009).applyMatrix4(upperBody.matrix).applyMatrix4(rider.matrix);
       for (let row = 0; row < 9; row++) {
         const t = row / 8, sag = 4 * t * (1 - t);
         const x = THREE.MathUtils.lerp(this.hand.x, this.bit.x, t);

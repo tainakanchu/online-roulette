@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { MANE_LOCK_TILES } from "./maneAtlas";
 
 // A section across the horse, running from tail to nose (+X). The two profile
 // curves control the silhouette independently of the width of the rib cage.
@@ -68,25 +69,22 @@ export const barrel = () => contour([
   0.048 * muscle(x, y, 0.63, 1.26, 0.19, 0.16, 0.62) -
   0.018 * muscle(x, y, -0.27, 1.34, 0.18, 0.12, 0.65));
 
-export const neckShape = () => contour([
+export const NECK_SECTIONS: Section[] = [
   [-0.29, 0.205, -0.24, 0.205], [-0.12, 0.285, -0.34, 0.253], [0.12, 0.315, -0.29, 0.229],
   [0.38, 0.285, -0.225, 0.185], [0.66, 0.225, -0.142, 0.14], [0.84, 0.165, -0.11, 0.105],
   [0.99, 0.10, -0.083, 0.081],
-], 30, (x, y) => 0.025 * muscle(x, y, 0.3, -0.035, 0.35, 0.05, 0.19));
+];
+export const neckShape = () => contour(NECK_SECTIONS, 30, (x, y) => 0.025 * muscle(x, y, 0.3, -0.035, 0.35, 0.05, 0.19));
 
-export const headShape = () => contour([
+export const HEAD_SECTIONS: Section[] = [
   [-0.14, 0.068, -0.057, 0.071], [-0.075, 0.145, -0.16, 0.125], [0.018, 0.164, -0.205, 0.15],
   [0.13, 0.158, -0.199, 0.151], [0.24, 0.14, -0.134, 0.121], [0.39, 0.107, -0.089, 0.095],
   [0.51, 0.084, -0.098, 0.106], [0.612, 0.082, -0.121, 0.128], [0.68, 0.061, -0.13, 0.116],
   [0.707, 0.042, -0.115, 0.092], [0.718, 0.010, -0.094, 0.058], [0.722, -0.027, -0.058, 0.017],
-], 36, (x, y) => 0.021 * muscle(x, y, 0.095, -0.107, 0.12, 0.07, 0.42)
+];
+export const headShape = () => contour(HEAD_SECTIONS, 36, (x, y) => 0.021 * muscle(x, y, 0.095, -0.107, 0.12, 0.07, 0.42)
   - 0.030 * muscle(x, y, 0.621, 0.006, 0.04, 0.028, 0.30)
   + 0.014 * muscle(x, y, 0.17, 0.071, 0.078, 0.033, -0.18) - 0.012 * muscle(x, y, 0.27, 0.02, 0.078, 0.04, -0.3));
-
-export const maneShape = () => contour([
-  [-0.22, 0.24, 0.16, 0.047], [-0.09, 0.348, 0.21, 0.058], [0.14, 0.39, 0.238, 0.061],
-  [0.36, 0.37, 0.215, 0.057], [0.64, 0.30, 0.17, 0.049], [0.8, 0.236, 0.14, 0.043], [0.985, 0.145, 0.07, 0.018],
-], 14);
 
 /** Limb stations are measured down the leg; their top/bottom values here
  * describe the forward and rear contour respectively before rotation. */
@@ -146,72 +144,118 @@ export function drapedCloth(side: number) {
   return g;
 }
 
-/** Hair lies on the two flanks of the neck. A continuous sheet retains the
- * dense roots of a trimmed racing mane; individual hair tips come from alpha. */
-export function maneLocks(forelock = false) {
-  const positions: number[] = [], uvs: number[] = [], indices: number[] = [];
-  const rows = forelock ? 18 : 64, depth = 10;
-  const neck = [
-    [-0.27, 0.221, -0.26, 0.205], [-0.12, 0.285, -0.34, 0.253], [0.12, 0.315, -0.29, 0.229],
-    [0.38, 0.285, -0.225, 0.185], [0.66, 0.225, -0.142, 0.14], [0.84, 0.165, -0.11, 0.105], [0.985, 0.103, -0.083, 0.081],
-  ];
-  for (const side of forelock ? [1] : [-1, 1]) {
-    const base = positions.length / 3;
-    for (let row = 0; row <= rows; row++) for (let j = 0; j <= depth; j++) {
-      const u = row / rows, t = j / depth;
-      if (forelock) {
-        const fan = Math.sin(Math.PI * u);
-        positions.push(-0.066 + (0.158 + 0.067 * fan + 0.019 * Math.sin(12 * u)) * t,
-          0.157 + 0.026 * Math.sin(Math.PI * t) - 0.016 * t - 0.040 * (2 * u - 1) ** 2,
-          (u - 0.5) * (0.075 + 0.118 * t) + 0.043 * t);
-      } else {
-        const fall = THREE.MathUtils.smoothstep(u, 0, 0.10) * (1 - 0.55 * THREE.MathUtils.smoothstep(u, 0.92, 1));
-        const x = -0.13 + 1.115 * u - (0.072 + 0.062 * Math.sin(Math.PI * u)) * t * fall;
-        const i = Math.max(1, neck.findIndex(n => n[0] >= x));
-        const a = neck[i - 1], b = neck[i], f = THREE.MathUtils.clamp((x - a[0]) / (b[0] - a[0]), 0, 1);
-        const top = THREE.MathUtils.lerp(a[1], b[1], f), bottom = THREE.MathUtils.lerp(a[2], b[2], f);
-        const width = THREE.MathUtils.lerp(a[3], b[3], f), half = (top - bottom) / 2;
-        const feather = 0.27 + 0.73 * Math.sin(Math.PI * u) ** 0.31;
-        const arc = 0.025 + t * (side === 1 ? 0.94 : 0.78) * feather * fall;
-        const root = 0.066 * (1 - 0.79 * t) * (0.46 + 0.54 * feather);
-        positions.push(x, top - half * (1 - Math.cos(arc)) + root,
-          side * ((width + 0.013) * Math.sin(arc) + 0.004 * Math.sin(42 * u + 2 * t) * t));
+/** The roots follow the dorsal crest. The layers share the same parting, but
+ * the bulk falls to one side and a shorter fringe breaks the opposite edge. */
+export function maneLocks(forelock = false, seed = 0) {
+  const positions: number[] = [], uvs: number[] = [], atlasUvs: number[] = [], indices: number[] = [];
+  const distantIndices: number[] = [];
+  const strips: { first: number; across: number; undercoat: boolean; layer: number; side: number; distantColumns: number[] }[] = [];
+  const mainSide = seed % 4 === 1 ? -1 : 1;
+  let state = seed >>> 0;
+  function random() {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+    return state / 4294967296;
+  }
+
+  function neckSection(x: number) {
+    const at = THREE.MathUtils.clamp(x, NECK_SECTIONS[0][0], NECK_SECTIONS[NECK_SECTIONS.length - 1][0]);
+    const i = Math.max(1, NECK_SECTIONS.findIndex(s => s[0] >= at));
+    const a = NECK_SECTIONS[i - 1], b = NECK_SECTIONS[i];
+    const f = (at - a[0]) / (b[0] - a[0]);
+    const top = THREE.MathUtils.lerp(a[1], b[1], f);
+    const half = (top - THREE.MathUtils.lerp(a[2], b[2], f)) / 2;
+    const radius = THREE.MathUtils.lerp(a[3], b[3], f);
+    return { top, half, radius };
+  }
+
+  function neckPoint(u: number, t: number, side: number, reach: number, lift: number, sweep: number, wave: number, layer: number) {
+    const withers = THREE.MathUtils.smoothstep(u, 0, 0.18);
+    const endFade = (0.64 + 0.36 * Math.sin(Math.PI * u)) * (0.32 + 0.68 * withers);
+    const pollTaper = 1 - 0.55 * THREE.MathUtils.smoothstep(u, 0.88, 1);
+    const fall = reach * endFade * pollTaper * (side === mainSide ? 1 : 0.55) * (1 - 0.17 * layer);
+    const arch = Math.sin(Math.PI * t);
+    const x = -0.19 + 1.16 * u - sweep * endFade * t + wave;
+    const { top, half, radius } = neckSection(x);
+    // A lock keeps appreciable length near the poll, where the neck narrows.
+    const arc = -0.12 + Math.min(1.98, fall / radius) * t;
+    const loft = endFade * pollTaper * lift * (arch + 0.35 * t);
+    const y = top + 0.009 + loft - half * (1 - Math.cos(arc));
+    const z = side * ((radius + 0.018 + loft * 0.65) * Math.sin(arc) + 0.018 * t);
+    positions.push(x, y, z);
+  }
+
+  function lockStrip(center: number, width: number, across: number, side: number,
+    reach: number, lift: number, sweep: number, tile: number, layer = 0, distant = true) {
+    const undercoat = tile < 0;
+    const first = positions.length / 3, depth = 8;
+    const distantColumns = Array.from({ length: across + 1 }, (_, i) => i)
+      .filter(i => distant && (!undercoat || i % 4 === 0 || i === across));
+    strips.push({ first, across, undercoat, layer, side, distantColumns });
+    const curl = random() * 2 * Math.PI;
+    for (let j = 0; j <= depth; j++) {
+      const t = j / depth, arch = Math.sin(Math.PI * t);
+      for (let k = 0; k <= across; k++) {
+        const rib = 2 * k / across - 1;
+        const taper = undercoat ? 1 : 1 - 0.46 * t * t;
+        const u = THREE.MathUtils.clamp(center + rib * width * taper, 0, 1);
+        const ridge = undercoat ? 0 : (1 - rib * rib) * 0.014;
+        const wave = undercoat ? 0 : 0.012 * t * Math.sin(curl + 4 * t);
+        if (forelock) {
+          const spread = 2 * u - 1;
+          const x = -0.079 + (0.22 + reach * 0.32 - 0.035 * spread ** 2) * t + wave;
+          const z = spread * (0.038 + 0.064 * arch + 0.036 * t) + 0.039 * t;
+          positions.push(x, 0.161 + (lift * 0.48 + ridge) * arch - 0.045 * t * t - 2.4 * z * z, z);
+        } else {
+          neckPoint(u, t, side, reach, lift + ridge, sweep, wave, layer);
+        }
+        uvs.push(u, 1 - t);
+        const strandU = undercoat ? 0.001 + u * 0.498 : 0.5 + (tile + 0.5 + rib * 0.495) / (2 * MANE_LOCK_TILES);
+        atlasUvs.push(strandU, 1 - t);
+        if (j === depth || k === across) continue;
+        const v = first + j * (across + 1) + k, next = v + across + 1;
+        if (side === 1) indices.push(v, v + 1, next, v + 1, next + 1, next);
+        else indices.push(v, next, v + 1, v + 1, next, next + 1);
       }
-      uvs.push(u, 1 - t);
-      if (row < rows && j < depth) {
-        const v = base + row * (depth + 1) + j, w = v + depth + 1;
-        if (side === 1) indices.push(v, w, v + 1, v + 1, w, w + 1);
-        else indices.push(v, v + 1, w, v + 1, w + 1, w);
+    }
+    for (let row = 0; row < depth; row++) {
+      for (let k = 1; k < distantColumns.length; k++) {
+        const start = first + row * (across + 1);
+        const a = start + distantColumns[k - 1], b = start + distantColumns[k];
+        const c = a + across + 1, d = b + across + 1;
+        if (side === 1) distantIndices.push(a, b, c, b, d, c);
+        else distantIndices.push(a, c, b, b, c, d);
       }
     }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
-  g.setIndex(indices); g.computeVertexNormals();
-  return g;
-}
 
-export function maneTexture() {
-  const canvas = document.createElement("canvas"); canvas.width = 1024; canvas.height = 256;
-  const ctx = canvas.getContext("2d")!;
-  const rand = (x: number) => THREE.MathUtils.euclideanModulo(Math.sin(x * 27.13) * 43691.378, 1);
-  const gradient = ctx.createLinearGradient(0, 0, 0, 227);
-  gradient.addColorStop(0, "#beb7b3"); gradient.addColorStop(0.44, "#9b9490"); gradient.addColorStop(0.9, "rgba(121,115,112,0)");
-  ctx.fillStyle = gradient; ctx.fillRect(0, 0, canvas.width, canvas.height);
-  for (let i = 0; i < 3400; i++) {
-    const x = rand(1 + i) * 1050, seed = rand(i + 8003), part = Math.sin(x * 0.044);
-    const end = 172 + 48 * seed + 19 * part + 13 * Math.sin(x * 0.17);
-    const drift = 7 * Math.sin(x * 0.029) + 6 * rand(i + 993) - 3;
-    const value = Math.round(94 + 126 * rand(i + 758));
-    ctx.beginPath(); ctx.moveTo(x, -2);
-    ctx.bezierCurveTo(x + drift * 0.4, 83, x + drift + 2 * part, end - 49, x + drift * 1.3 - 5.5, end);
-    ctx.strokeStyle = `rgb(${value},${value - 3},${value - 6})`;
-    ctx.lineWidth = 0.65 + seed; ctx.stroke();
+  for (const side of forelock ? [1] : [mainSide, -mainSide]) {
+    lockStrip(0.5, 0.5, forelock ? 14 : 40, side, 0.22, 0.056, 0.12, -1);
+    // A dense skirt, overlapping middle locks and a shorter lifted crest.
+    const layers = forelock ? [16, 14, 10] : (side === mainSide ? [60, 56, 40] : [34, 30, 24]);
+    layers.forEach((count, layer) => {
+      for (let lock = 0; lock < count; lock++) {
+        const u = (lock + 0.15 + 0.7 * random()) / count;
+        const wave = 0.5 + 0.5 * Math.sin(32 * u + (seed % 11));
+        const reach = (0.27 + 0.075 * wave + 0.055 * random()) * (1 - 0.16 * layer);
+        const crestLock = !forelock && layer === layers.length - 1;
+        const lift = 0.06 + 0.027 * layer + 0.029 * random() + (crestLock ? 0.065 : 0.027) * wave;
+        const sweep = 0.12 + 0.052 * layer + 0.082 * wave + 0.038 * random();
+        const width = (1.5 + 0.7 * random()) / count;
+        const half = MANE_LOCK_TILES / 2;
+        const tile = Math.floor(random() * half) + (crestLock ? half : 0);
+        lockStrip(u, width, 2, side, reach, lift, sweep, tile, layer, lock % 4 === 0);
+      }
+    });
   }
-  const texture = new THREE.CanvasTexture(canvas); texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute("uv1", new THREE.Float32BufferAttribute(atlasUvs, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  geometry.setIndex(indices.concat(distantIndices));
+  geometry.setDrawRange(0, indices.length);
+  return { geometry, strips, nearCount: indices.length, farCount: distantIndices.length };
 }
 
 /** Both pinnae have a pointed rim, a convex rear and a recessed front. */

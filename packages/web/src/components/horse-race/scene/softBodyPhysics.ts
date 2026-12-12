@@ -4,7 +4,7 @@ import type Jolt from "jolt-physics/wasm";
 // 物理エンジン Jolt Physics（WebAssembly 版）で、競馬場の旗の布をソフトボディとして動かす。
 // Jolt は JS と wasm で 3MB ほどあるので、競馬モードで使うときに初めて読み込む（動的 import で別のチャンクに分かれる）。
 // wasm を JS に埋め込んだ版（wasm-compat）は 1 ファイルが 3.5MB になり、PWA のオフライン用キャッシュの上限（2MiB）を超えるので、
-// wasm を別ファイルにした版を使う。オフラインで wasm を読めなければ、旗は頂点シェーダーで揺らす。
+// wasm を別ファイルにした版を使う。
 //
 // ソフトボディの頂点は毎フレーム数百〜千個を読み書きするので、ラッパーオブジェクト経由ではなく
 // WebAssembly のメモリ（HEAPF32）を直接読む。頂点の配列の先頭アドレス・1 頂点の大きさ・位置と速度の位置（オフセット）は、
@@ -55,11 +55,8 @@ export interface SoftBodyOptions {
 
 /**
  * ソフトボディ 1 つ。頂点の位置と速度は WebAssembly のメモリを直接読み書きする。
- * ボディは原点に置いたまま動かさない（mUpdatePosition = false）ので、頂点の座標はそのままワールド座標
+ * 頂点の座標はボディの原点（旗竿）を基準にする。
  */
-/** 物理エンジンを 1 回に進める時間の上限（描画が重くて 1 コマが長いときも、これより長くは進めない） */
-export const MAX_PHYSICS_STEP = 1 / 30;
-
 export class SoftBody {
   readonly count: number;
   private readonly base: number;
@@ -99,26 +96,14 @@ export class SoftBody {
     return target.set(heap[p], heap[p + 1], heap[p + 2]);
   }
 
-  setPosition(i: number, x: number, y: number, z: number) {
-    const heap = this.world.J.HEAPF32;
-    const p = this.positionIndex(i);
-    heap[p] = x;
-    heap[p + 1] = y;
-    heap[p + 2] = z;
-  }
-
   getVelocity(i: number, target: THREE.Vector3) {
     const heap = this.world.J.HEAPF32;
     const v = this.velocityIndex(i);
     return target.set(heap[v], heap[v + 1], heap[v + 2]);
   }
 
-  setVelocity(i: number, x: number, y: number, z: number) {
-    const heap = this.world.J.HEAPF32;
-    const v = this.velocityIndex(i);
-    heap[v] = x;
-    heap[v + 1] = y;
-    heap[v + 2] = z;
+  setOrigin(origin: THREE.Vector3Like) {
+    this.world.moveBody(this.body, origin);
   }
 
   addVelocity(i: number, x: number, y: number, z: number) {
@@ -151,7 +136,7 @@ export class SoftBodyWorld {
   }
 
   /**
-   * @param gravity 重力加速度（ワールド単位/秒²。1m ≒ 1.5 単位なので 9.8 × 1.5）
+   * @param gravity 重力加速度（m/s²）
    */
   static async create(gravity: number) {
     const J = await loadJolt();
@@ -227,12 +212,11 @@ export class SoftBodyWorld {
     this.tempPosition.Set(0, 0, 0);
     this.tempRotation.Set(0, 0, 0, 1);
     const settings = new J.SoftBodyCreationSettings(shared, this.tempPosition, this.tempRotation, LAYER_MOVING);
-    // ボディは原点に置いたまま（頂点の座標をそのままワールド座標として扱う）
+    // 竿を原点に保つ。ワールド座標では遠方の頂点の微小な変位が丸められる。
     settings.mUpdatePosition = false;
     settings.mVertexRadius = options.vertexRadius;
     settings.mNumIterations = options.iterations;
-    // 空気抵抗はコードの側で、風との相対速度から頂点ごとに与える
-    settings.mLinearDamping = 0;
+    settings.mLinearDamping = 2.6;
     settings.mAllowSleeping = false;
     settings.mFriction = 0.3;
     settings.mFacesDoubleSided = true;
@@ -240,6 +224,11 @@ export class SoftBodyWorld {
     J.destroy(settings);
     this.bodyInterface.AddBody(body.GetID(), J.EActivation_Activate);
     return new SoftBody(this, body, vertices.length);
+  }
+
+  moveBody(body: Jolt.Body, origin: THREE.Vector3Like) {
+    this.tempPosition.Set(origin.x, origin.y, origin.z);
+    this.bodyInterface.SetPosition(body.GetID(), this.tempPosition, this.J.EActivation_Activate);
   }
 
   removeBody(body: Jolt.Body) {
@@ -253,8 +242,7 @@ export class SoftBodyWorld {
    * 布の拘束を安定して解くため、1ステップを2回に分ける。
    */
   step(dt: number) {
-    if (dt <= 0) return;
-    this.jolt.Step(Math.min(dt, MAX_PHYSICS_STEP), 2);
+    this.jolt.Step(dt, 2);
   }
 
   dispose() {

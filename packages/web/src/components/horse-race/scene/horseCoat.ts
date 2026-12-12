@@ -149,15 +149,21 @@ const COAT_ROUGHNESS = /* glsl */ `
 // Directional reflection on the short fibre tips. Normals and tangent share
 // view space, so the sheen changes sides as the camera pans around the field.
 const COAT_LIGHT = /* glsl */ `
-  #if NUM_DIR_LIGHTS > 0
+  #if NUM_SUN_LIGHTS > 0 || NUM_DIR_LIGHTS > 0
+    #if NUM_SUN_LIGHTS > 0
+      vec3 sunDir = sunLights[0].direction;
+      vec3 sunColor = sunLights[0].color;
+    #else
+      vec3 sunDir = directionalLights[0].direction;
+      vec3 sunColor = directionalLights[0].color;
+    #endif
     vec3 projected = vHairFlow - normal * dot(vHairFlow, normal);
     vec3 flow = projected / max(length(projected), 0.001);
-    vec3 sunDir = directionalLights[0].direction;
     vec3 halfDir = normalize(sunDir + normalize(vViewPosition));
     float strand = pow(clamp(1.0 - (dot(flow, halfDir) - 0.12) * (dot(flow, halfDir) - 0.12), 0.0, 1.0), 24.0);
     float grazing = pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 2.5);
     float sheen = (0.006 + 0.024 * grazing) * strand * smoothstep(-0.08, 0.82, dot(sunDir, normal));
-    outgoingLight += directionalLights[0].color * sheen * (0.4 + coatCloud.r + hair * 0.4) * vec3(0.74, 0.77, 0.82);
+    outgoingLight += sunColor * sheen * (0.4 + coatCloud.r + hair * 0.4) * vec3(0.74, 0.77, 0.82);
   #endif
 `;
 

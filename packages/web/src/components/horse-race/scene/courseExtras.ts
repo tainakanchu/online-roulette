@@ -1,14 +1,18 @@
 import * as THREE from "three";
 import { PATROL_TOWER_X } from "./courseProps";
 import { nearestCoursePoint, tracksideOffset, type CoursePath } from "../../../utils/trackPath";
-import { TRACK, COURSE_END, COURSE_START, FINISH_X, POND, STANDS, TRACK_HALF_WIDTH, sceneryGroundY, trackMatrix, VISION_BASE } from "./environment";
+import { VISION_BASES } from "./nakayamaLayout";
+import { TRACK, COURSE_END, COURSE_START, FINISH_X, STANDS, TRACK_HALF_WIDTH, sceneryGroundY, trackMatrix } from "./environment";
 import { createExtrasTextures } from "./extrasTextures";
 import type { ClothFlags } from "./clothFlag";
-import { createFlagDepthMaterial, createFlagMaterial, createFlagUniforms, type FlagUniforms } from "./flag";
+import { createFlagMaterial, createFlagUniforms, type FlagUniforms } from "./flag";
 import { createCourseFlowers } from "./paddockFlowers";
 import { createGateCrew } from "./gateCrew";
 import { loadModel, takeNode, type ModelNode, type ModelPart } from "./models";
-import { createConcreteMaterial } from "./props";
+import { createConcreteMaterial, createRubberMaterial } from "./props";
+import { addDetail } from "./newsMaterials";
+import { createHinokiGrain } from "./newsMaterialTextures";
+import { createFlowerBedDetail, createSoilDetail } from "./paddockSetTextures";
 import { createRustyMetalMaterial } from "./rust";
 import { BUMP_GLSL, COURSE_UNIFORMS_GLSL, type CourseUniforms } from "./surfaceCommon";
 
@@ -111,6 +115,7 @@ const seededRandom = (seed: number) => () => {
 
 interface Placement {
   node: ExtraNode;
+  matrix?: THREE.Matrix4;
   x: number;
   z: number;
   /** 地面からの高さ（回転灯を屋根に載せるときなど） */
@@ -238,8 +243,7 @@ export class CourseExtras {
   private readonly textures = createExtrasTextures();
   private readonly radii = new Map<ExtraNode, number>();
   private readonly flagUniforms: FlagUniforms;
-  private readonly flagDepth: THREE.Material;
-  /** 物理エンジンで布を動かす旗。物理エンジンを読み込むまでは null で、旗は頂点シェーダーでなびかせる */
+  /** Jolt の読み込み中は GLB の旗を表示する。 */
   private clothFlags: ClothFlags | null = null;
 
   /** 生垣の葉の 3D テクスチャ（パドックの植え込みでも同じものを使う） */
@@ -257,7 +261,6 @@ export class CourseExtras {
   ) {
     this.disposables.push(this.textures, this.crew, this.flowers);
     this.flagUniforms = createFlagUniforms(sunDirection);
-    this.flagDepth = this.track(createFlagDepthMaterial(this.flagUniforms));
     for (const [name, node] of models.nodes) {
       const bounds = new THREE.Box3();
       for (const {geometry} of node.parts) {
@@ -274,11 +277,6 @@ export class CourseExtras {
   /** 物理エンジンの旗に切り替える（次に置き直す旗から物理で動かす） */
   setClothFlags(flags: ClothFlags | null) {
     this.clothFlags = flags;
-  }
-
-  /** 白旗をなびかせる */
-  update(time: number) {
-    this.flagUniforms.uFlagTime.value = time;
   }
 
   /** 発走地点に合わせて、ゲート車・係員・カンパイ係員・救急車を置き直す */
@@ -315,11 +313,6 @@ export class CourseExtras {
       if (item.parent) continue;
       const radius = this.radii.get(item.node) ?? 0;
       item.z = tracksideOffset(path, item.x, item.z, radius);
-      let point = path.pointAt(item.x, item.z);
-      while (this.overPond(point.x, point.z, radius)) {
-        item.z = tracksideOffset(path, item.x, item.z + Math.sign(item.z || 1) * 5, radius);
-        point = path.pointAt(item.x, item.z);
-      }
     }
     this.layoutDisposables.push(...this.addInstances(placements, this.layoutGroup, path));
     this.addFlagCloth(flagPerson, path);
@@ -370,39 +363,50 @@ export class CourseExtras {
       placements.push({ node: "SteepleFence", x, z: INFIELD.steepleZ });
     }
 
-    // 外周の生垣。内馬場は障害コースの奥（池の前は空ける）、スタンド側は外の帯の外（スタンドの前と地下馬道は空ける）
+    // 外周の生垣。内馬場は障害コースの奥、スタンド側は外の帯の外（スタンドの前と地下馬道は空ける）
     const standSideZ = -(inside + 7.5);
     const runs = [
       { z: INFIELD.hedgeZ, from: COURSE_START + 20, to: COURSE_END - 10 },
       { z: standSideZ, from: COURSE_START + 20, to: STANDS.start - 25 },
       { z: standSideZ, from: FINISH_X + 110, to: COURSE_END - 10 },
     ];
+    // 走路上の6mは内外の生垣では長さが違う。隣と端点を共有し、曲がる外側の隙間も覆う。
     const segment = 6;
     for (const run of runs) {
-      for (let x = run.from + segment / 2; x + segment / 2 <= run.to; x += segment) {
-        placements.push({ node: "HedgeSegment", x, z: run.z });
+      const infield = run.z === INFIELD.hedgeZ;
+      const offset = (s: number) => {
+        const bend = THREE.MathUtils.smoothstep(s, 600, 750) * (1 - THREE.MathUtils.smoothstep(s, 1470, 1610));
+        return infield ? run.z - 26 * bend : run.z;
+      };
+      for (let start = run.from; start < run.to; start += segment) {
+        const end = Math.min(start + segment, run.to);
+        const a = TRACK.pointAt(start, offset(start)), b = TRACK.pointAt(end, offset(end));
+        const yA = sceneryGroundY(a.x, a.z), yB = sceneryGroundY(b.x, b.z);
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const along = new THREE.Vector3(dx, yB - yA, dz);
+        along.multiplyScalar((1 + 0.10 / along.length()) / segment);
+        const across = new THREE.Vector3(-dz, 0, dx).normalize();
+        const matrix = new THREE.Matrix4().makeBasis(along, new THREE.Vector3(0, 1, 0), across);
+        matrix.setPosition((a.x + b.x) / 2, (yA + yB) / 2 - 0.04, (a.z + b.z) / 2);
+        const x = (start + end) / 2;
+        placements.push({ node: "HedgeSegment", x, z: offset(x), matrix });
       }
     }
 
-    // 植え込み: 池のほとり、ターフビジョンの両脇、ゴールの先の内馬場、地下馬道の両脇
+    // 植え込み: ターフビジョンの両脇、ゴールの先の内馬場、地下馬道の両脇
     const random = seededRandom(17);
     const shrub = (x: number, z: number) =>
       placements.push({ node: "ShrubCluster", x, z, angle: random() * Math.PI * 2, scale: 0.8 + random() * 0.5 });
-    for (let i = 0; i < 10; i += 1) {
-      const a = (i / 10) * Math.PI * 2 + 0.35 + (random() - 0.5) * 0.3;
-      const r = 1.18 + random() * 0.1;
-      shrub(POND.x + Math.cos(a) * POND.radiusX * r, POND.z + Math.sin(a) * POND.radiusZ * r);
+    for (const { x, z } of VISION_BASES) {
+      for (const side of [-1, 1]) {
+        shrub(x + 24 * side, z - 1);
+        placements.push({ node: "FlowerBed", x: x + 12 * side, z: z - 3 });
+      }
     }
-    shrub(VISION_BASE.x - 24, VISION_BASE.z - 1);
-    shrub(VISION_BASE.x + 24, VISION_BASE.z - 1);
     shrub(FINISH_X + 10, inside + 14);
     shrub(FINISH_X + 22, inside + 15.5);
     shrub(FINISH_X + 86, -(inside + 14.5));
     shrub(FINISH_X + 104, -(inside + 14.5));
-    // 花壇はターフビジョンの前、生垣の手前
-    for (const dx of [-12, 12]) {
-      placements.push({ node: "FlowerBed", x: VISION_BASE.x + dx, z: INFIELD.hedgeZ - 2.7 });
-    }
     return placements;
   }
 
@@ -411,14 +415,9 @@ export class CourseExtras {
     return {node, x: parent.x, z: parent.z, parent: {at: parent, offset}};
   }
 
-  private overPond(x: number, z: number, radius: number) {
-    const dx = Math.max(0, Math.abs(x - POND.x) - radius) / POND.radiusX;
-    const dz = Math.max(0, Math.abs(z - POND.z) - radius) / POND.radiusZ;
-    return dx * dx + dz * dz <= 1;
-  }
-
   /** 置き場所はコース上の位置（x = s、z = 横位置）。周回コースの形に沿って、位置と向きをワールドへ写す */
   private placementMatrix(placement: Placement, path: CoursePath): THREE.Matrix4 {
+    if (placement.matrix) return placement.matrix;
     if (placement.parent) {
       const {at, offset} = placement.parent;
       const relative = new THREE.Matrix4().makeTranslation(offset.x, offset.y, offset.z);
@@ -444,8 +443,8 @@ export class CourseExtras {
       const matrix = this.placementMatrix(placement, path);
       if (!placement.parent) {
         const x = matrix.elements[12], z = matrix.elements[14];
-        const radius = (this.radii.get(placement.node) ?? 0) * (placement.scale ?? 1);
-        if (nearestCoursePoint(x, z).clearance < radius || this.overPond(x, z, radius)) continue;
+        const radius = (this.radii.get(placement.node) ?? 0) * matrix.getMaxScaleOnAxis();
+        if (nearestCoursePoint(x, z).clearance < radius) continue;
       }
       list.push(matrix);
       byNode.set(placement.node, list);
@@ -483,7 +482,7 @@ export class CourseExtras {
     return created;
   }
 
-  /** カンパイ係員の白旗。布は旗のシェーダー（flag.ts）でなびかせる */
+  /** カンパイ係員の白旗 */
   private addFlagCloth(person: Placement, path: CoursePath) {
     const node = this.models.nodes.get("FlagPersonCloth");
     if (!node) return;
@@ -498,7 +497,6 @@ export class CourseExtras {
     }
     for (const part of node.parts) {
       const cloth = new THREE.Mesh(part.geometry, this.material("FlagPersonCloth", part));
-      cloth.customDepthMaterial = this.flagDepth;
       cloth.applyMatrix4(this.placementMatrix(at, path));
       this.layoutGroup.add(cloth);
     }
@@ -547,10 +545,10 @@ export class CourseExtras {
         material = new THREE.MeshStandardMaterial({ color: "#3e5266", roughness: 0.12, metalness: 0.1 });
         break;
       case "Tire":
-        material = new THREE.MeshStandardMaterial({ color: "#1c1c1e", roughness: 0.92 });
+        material = createRubberMaterial("#1c1c1e", 0.92);
         break;
       case "Dark":
-        material = new THREE.MeshStandardMaterial({ color: "#26282c", roughness: 0.55, metalness: 0.3 });
+        material = createRustyMetalMaterial({ paint: "#26282c", rust: 0.075, scale: 1.3, roughness: 0.55, metalness: 0.3 });
         break;
       case "Concrete":
         material = createConcreteMaterial(this.uniforms, { color: "#b9b4ab" });
@@ -571,14 +569,24 @@ export class CourseExtras {
         material = createDetailMaterial(this.uniforms, null, BAMBOO, { color: "#b7a160", roughness: 0.6 });
         break;
       case "Wood":
-        material = new THREE.MeshStandardMaterial({ color: "#6e4c2e", roughness: 0.85 });
+        material = addDetail(new THREE.MeshStandardMaterial({ color: "#6e4c2e", roughness: 0.85 }), {
+          texture: this.track(createHinokiGrain()), period: 0.54, space: "object",
+          color: "diffuseColor.rgb *= 0.43 + 0.93 * detail.r + 0.24 * detail.g - 0.30 * detail.b;", bump: 0.0012,
+        });
         break;
       case "Flower":
         // 花ごとの色は頂点カラー（Blender 側で付けた COLOR_0）
-        material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 });
+        material = addDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), {
+          texture: this.track(createFlowerBedDetail()), period: 0.5, space: "world",
+          color: "diffuseColor.rgb *= 0.64 + 0.63 * detail.r + 0.08 * detail.g;", bump: 0.001,
+        });
         break;
       case "Soil":
-        material = new THREE.MeshStandardMaterial({ color: "#4a3424", roughness: 1 });
+        material = addDetail(new THREE.MeshStandardMaterial({ color: "#4a3424", roughness: 1 }), {
+          texture: this.track(createSoilDetail()), period: 0.8, space: "world",
+          color: "diffuseColor.rgb *= 0.45 + 0.92 * detail.r + 0.40 * detail.g;",
+          roughness: "roughnessFactor -= 0.22 * detail.b;", bump: 0.006,
+        });
         break;
       case "Lamp":
         // 待機中の救急車は回転灯を消している。赤いレンズがほんのり見える程度

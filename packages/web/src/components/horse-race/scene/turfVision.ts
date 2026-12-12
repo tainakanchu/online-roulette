@@ -182,7 +182,8 @@ export class TurfVision {
   });
   private readonly programQuad = new FullScreenQuad(this.programMaterial);
   private readonly videoTarget = new THREE.WebGLRenderTarget(640, 360, { type: THREE.HalfFloatType, samples: 2 });
-  private readonly videoMesh: THREE.Mesh;
+  private readonly panelMesh: THREE.Mesh;
+  private readonly videoMeshes: THREE.Mesh[];
   private readonly disposables: Array<{ dispose: () => void }> = [];
   private info: VisionInfo | null = null;
   private state: VisionState = emptyState();
@@ -213,6 +214,7 @@ export class TurfVision {
         )
       )
     );
+    this.panelMesh = screen;
     this.group.add(screen);
 
     // 中継映像は画面の枠の上に少しだけ浮かせて重ねる
@@ -239,14 +241,24 @@ export class TurfVision {
         },
       })
     ));
-    this.videoMesh = new THREE.Mesh(this.track(new THREE.PlaneGeometry(videoWidth, videoHeight)), videoMaterial);
-    this.videoMesh.position.set(
+    const videoMesh = new THREE.Mesh(this.track(new THREE.PlaneGeometry(videoWidth, videoHeight)), videoMaterial);
+    videoMesh.position.set(
       ((VIDEO_RECT.x + VIDEO_RECT.w / 2) / CANVAS_WIDTH - 0.5) * SCREEN_WIDTH,
       (0.5 - (VIDEO_RECT.y + VIDEO_RECT.h / 2) / CANVAS_HEIGHT) * SCREEN_HEIGHT,
       0.02
     );
-    this.group.add(this.videoMesh);
+    this.group.add(videoMesh);
+    this.videoMeshes = [videoMesh];
     this.disposables.push(this.videoTarget);
+  }
+
+  // 4コーナー側も同じ LED 表示・中継用レンダーターゲットを共有する。
+  createRepeater() {
+    const panel = new THREE.Group();
+    const video = this.videoMeshes[0].clone();
+    panel.add(this.panelMesh.clone(), video);
+    this.videoMeshes.push(video);
+    return panel;
   }
 
   private track<T extends { dispose: () => void }>(item: T): T {
@@ -280,7 +292,7 @@ export class TurfVision {
     }
     // 写真判定の間は、中継映像の枠に決勝写真を映す
     const showsPhoto = s.mode === "photo" && this.photoTexture !== null;
-    this.videoMesh.visible = s.mode === "live" || showsPhoto;
+    for (const video of this.videoMeshes) video.visible = s.mode === "live" || showsPhoto;
     this.videoMaterial.uniforms.uVideo.value = showsPhoto ? this.photoTexture : this.videoTarget.texture;
   }
 
@@ -304,12 +316,12 @@ export class TurfVision {
 
   /** 中継映像を出しているか（映像を描く必要があるか）。写真判定の間は決勝写真を映すので描かない */
   get showsVideo() {
-    return this.videoMesh.visible && this.state.mode === "live";
+    return this.videoMeshes[0].visible && this.state.mode === "live";
   }
 
   /** シーンのカメラから中継映像の枠が見えているか */
   isVideoVisible(frustum: THREE.Frustum) {
-    return this.showsVideo && frustum.intersectsObject(this.videoMesh);
+    return this.showsVideo && this.videoMeshes.some(video => frustum.intersectsObject(video));
   }
 
   /** During the finish, the infield screen takes the same live feed as the broadcast truck. */
@@ -325,18 +337,18 @@ export class TurfVision {
 
   /**
    * 中継映像を描く。映像の枠が自分自身に映り込むと描画先のテクスチャを読みながら書くことになるので、描く間は隠す。
-   * 影はメインの描画で更新した影をそのまま使う（影の描画をもう 1 回しない）
+   * カスケードの境界は視点に依存するので、ビジョンが映すカメラで影も更新する。
    */
   renderVideo(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
-    const shadowAuto = renderer.shadowMap.autoUpdate;
     const target = renderer.getRenderTarget();
-    renderer.shadowMap.autoUpdate = false;
-    this.videoMesh.visible = false;
-    renderer.setRenderTarget(this.videoTarget);
-    renderer.render(scene, this.camera);
-    renderer.setRenderTarget(target);
-    this.videoMesh.visible = true;
-    renderer.shadowMap.autoUpdate = shadowAuto;
+    for (const video of this.videoMeshes) video.visible = false;
+    try {
+      renderer.setRenderTarget(this.videoTarget);
+      renderer.render(scene, this.camera);
+    } finally {
+      renderer.setRenderTarget(target);
+      for (const video of this.videoMeshes) video.visible = true;
+    }
   }
 
   /** 変わった所の Canvas を描き直す（毎フレーム呼んでよい） */

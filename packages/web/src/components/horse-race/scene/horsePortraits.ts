@@ -1,9 +1,11 @@
 import * as THREE from "three";
-import { maneTexture } from "./horseAnatomy";
+import { createManeAtlas } from "./maneAtlas";
+import { createBreechesTexture } from "./textures";
+import { createShoeLeatherDetail } from "./paddockGroomTextures";
 
 /** All runners share the mane and portrait maps. The coat renders while the photographs load. */
 let users = 0;
-let plates: { horse: THREE.Texture; rider: THREE.Texture; hair: THREE.Texture } | undefined;
+let plates: { horse: THREE.Texture; rider: THREE.Texture; mane: THREE.Texture; breeches: THREE.Texture; leather: THREE.Data3DTexture } | undefined;
 export function acquirePortraits() {
   if (!plates) {
     const loader = new THREE.TextureLoader();
@@ -13,14 +15,13 @@ export function acquirePortraits() {
       map.anisotropy = 8;
       return map;
     };
-    plates = { horse: get("thoroughbred-head"), rider: get("paddock-grooms"), hair: maneTexture() };
+    plates = { horse: get("thoroughbred-head"), rider: get("paddock-grooms"), mane: createManeAtlas(),
+      breeches: createBreechesTexture(), leather: createShoeLeatherDetail() };
   }
   users++;
   return { ...plates, dispose() {
     if (--users === 0) {
-      plates?.horse.dispose();
-      plates?.rider.dispose();
-      plates?.hair.dispose();
+      if (plates) Object.values(plates).forEach(texture => texture.dispose());
       plates = undefined;
     }
   } };

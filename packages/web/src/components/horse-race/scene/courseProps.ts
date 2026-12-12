@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { createRubberMaterial } from "./props";
+import { wovenFabric } from "./horseRider";
 import { createCourseFlowers } from "./paddockFlowers";
 import { createSignTexture } from "./textures";
 import { createFinishPostArt, createFurlongNumberAtlas } from "./courseSignTextures";
@@ -64,7 +66,7 @@ export class CourseProps {
   private readonly furlongAtlas = createFurlongNumberAtlas();
   private readonly finishArt = createFinishPostArt();
   private readonly finishBed = createCourseFlowers(9.8, 1.25, 0.33, [0, 4, 1, 4, 0, 6]);
-  /** 物理エンジンで布を動かす旗。物理エンジンを読み込むまでは null で、旗は頂点シェーダーでなびかせる */
+  /** Jolt の読み込み中は GLB の旗を表示する。 */
   private clothFlags: ClothFlags | null = null;
 
   constructor(
@@ -78,11 +80,6 @@ export class CourseProps {
   /** 物理エンジンの旗に切り替える（次に組み立てる旗から物理で動かす） */
   setClothFlags(flags: ClothFlags | null) {
     this.clothFlags = flags;
-  }
-
-  /** 旗をなびかせる */
-  update(time: number) {
-    this.flagUniforms.uFlagTime.value = time;
   }
 
   /** 前回の組み立てで複製したジオメトリを捨てる（コースを組み直すたびに呼ぶ） */
@@ -112,14 +109,14 @@ export class CourseProps {
         material = createRustyMetalMaterial({ paint: "#9ea3a8", rust: 0.22, scale: 1.2, roughness: 0.5, metalness: 0.4 });
         break;
       case "Dark":
-        material = new THREE.MeshStandardMaterial({ color: "#26282c", roughness: 0.55, metalness: 0.3 });
+        material = createRustyMetalMaterial({ paint: "#26282c", rust: 0.075, scale: 1.3, roughness: 0.55, metalness: 0.3 });
         break;
       case "Glass":
         material = new THREE.MeshStandardMaterial({ color: "#1d3346", roughness: 0.08, metalness: 0.7 });
         break;
       case "Tire":
         // スタート台を引いて運ぶ台車のタイヤ
-        material = new THREE.MeshStandardMaterial({ color: "#1c1c1e", roughness: 0.92 });
+        material = createRubberMaterial("#1c1c1e", 0.92);
         break;
       case "FlagCloth":
         material = createFlagMaterial(this.flagUniforms, {
@@ -128,8 +125,10 @@ export class CourseProps {
           detail: this.flagCloth.detail,
         });
         break;
+      case "Canvas":
+        material = wovenFabric(new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+        break;
       default:
-        // パラソルの布など。Blender 側の色をそのまま使う
         material = new THREE.MeshStandardMaterial({ color, roughness: 0.7 });
     }
     this.materials.set(name, this.track(material));

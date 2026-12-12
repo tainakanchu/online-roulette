@@ -81,6 +81,16 @@
       "extended": "超長距離"
     },
     "course": {
+      "windLabel": "風",
+      "windOptions": {
+        "auto": "馬場に合わせる",
+        "calm": "無風",
+        "head": "向かい風 · 平均 6 m/s",
+        "tail": "追い風 · 平均 6 m/s",
+        "inward": "横風 · 内馬場へ · 平均 6 m/s",
+        "outward": "横風 · スタンドへ · 平均 6 m/s",
+        "satsuki2016": "2016年皐月賞 · 追い風 · 平均 7.2 m/s"
+      },
       "surface": "コース",
       "going": "馬場",
       "surfaces": {
@@ -106,6 +116,7 @@
     "start": "出走！",
     "reset": "パドックに戻す",
     "loading": "競馬場を準備中…",
+    "mapCredit": "国土地理院最適化ベクトルタイル・地理院タイルを加工して作成",
     "webglError": "3D 表示に対応していないブラウザのため、競馬モードを表示できません。",
     "needTwo": "2頭以上で出走できます",
     "overflow": "出走できるのは{{max}}頭までです（{{count}}頭は除外）",

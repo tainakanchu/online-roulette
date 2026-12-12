@@ -46,7 +46,12 @@ export const addDetail = <T extends THREE.MeshStandardMaterial>(material: T, opt
       .replace(
         "#include <begin_vertex>",
         `#include <begin_vertex>
-        vec3 detailSource = ${options.space === "world" ? "(modelMatrix * vec4(transformed, 1.0)).xyz" : "transformed"};
+        vec3 detailSource = transformed;
+        ${options.space === "world" ? `
+        #ifdef USE_INSTANCING
+          detailSource = (instanceMatrix * vec4(detailSource, 1.0)).xyz;
+        #endif
+        detailSource = (modelMatrix * vec4(detailSource, 1.0)).xyz;` : ""}
         vDetailPos = detailSource.${swizzle} * ${(1 / options.period).toFixed(6)};`
       );
     shader.fragmentShader = shader.fragmentShader

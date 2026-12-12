@@ -5,6 +5,7 @@ export const QUERY_KEYS = {
   distance: "distance",
   surface: "surface",
   going: "going",
+  wind: "wind",
   raceName: "raceName",
   raceGrade: "grade",
 } as const;

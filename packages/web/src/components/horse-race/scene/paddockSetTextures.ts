@@ -169,7 +169,7 @@ const createPeriodicNoise3D = (
           (lattice[row01 + xi1] - lattice[row01 + xi0]) * fx;
         const x11 =
           lattice[row11 + xi0] +
-          (lattice[row11 + xi1] - lattice[row01 + xi0]) * fx;
+          (lattice[row11 + xi1] - lattice[row11 + xi0]) * fx;
         const y1 = x01 + (x11 - x01) * fy;
 
         output[yOffset + x] = y0 + (y1 - y0) * fz;

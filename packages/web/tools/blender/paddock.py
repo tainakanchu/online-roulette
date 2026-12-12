@@ -29,20 +29,28 @@ OUTPUT = Path(__file__).resolve().parents[2] / "public/models/paddock.glb"
 HALF = 27.0
 RADIUS = 18.0
 ARC_SEGMENTS = 96
+BOARD_SCALE = 1.22
+BOARD_Z = 11.0
+EAST_STAND_END = -0.36
 EXTRAS = {
     "track": {"straight_half": HALF, "radius": RADIUS, "width": 6.0},
-    "terraces": {"start_offset": 6.0, "steps": 4, "step_depth": 2.0, "step_rise": 0.45},
+    "terraces": {"start_offset": 4.7, "steps": 8, "step_depth": 1.48, "step_rise": 0.28,
+                 "east_stand_end": EAST_STAND_END, "opposite_steps": 3},
     "exit": {"x": -62.0, "width": 6.0},
     "entrance": {"x": 22.0, "z_end": 45.0, "width": 5.0},
 }
 PALETTE = {
-    "PaddockTrack": (0.34, 0.105, 0.064), "PaddockLawn": (0.105, 0.26, 0.042),
+    "PaddockTrack": (0.45, 0.32, 0.23), "PaddockLawn": (0.15, 0.22, 0.073),
     "Hedge": (0.035, 0.135, 0.034), "FlowerBed": (1, 1, 1),
     "Soil": (0.095, 0.046, 0.022), "RailWhite": (0.88, 0.90, 0.87),
     "Concrete": (0.48, 0.47, 0.43), "ConcreteDark": (0.075, 0.083, 0.076),
+    "Terrace": (0.84, 0.85, 0.83), "RingRail": (0.055, 0.19, 0.16),
     "Roof": (0.085, 0.15, 0.135), "RoofSteel": (0.13, 0.18, 0.17),
     "BoardFrame": (0.032, 0.048, 0.048), "Screen": (0.012, 0.026, 0.025),
     "Glass": (0.19, 0.37, 0.42), "BuildingWall": (0.71, 0.66, 0.53),
+    "FacadeTile": (0.51, 0.35, 0.22), "Aluminium": (0.44, 0.48, 0.47),
+    "Soffit": (0.54, 0.48, 0.38), "LightDiffuser": (0.93, 0.89, 0.76),
+    "Joinery": (0.39, 0.24, 0.13),
     "Sign": (0.023, 0.13, 0.09), "Curb": (0.69, 0.68, 0.60),
 }
 BUILD_STATS = {}
@@ -66,7 +74,7 @@ def material(name, rgb):
     shader = mat.node_tree.nodes.get("Principled BSDF")
     shader.inputs["Base Color"].default_value = (*rgb, 1)
     shader.inputs["Roughness"].default_value = 0.78
-    is_metal = name in ("RailWhite", "RoofSteel", "BoardFrame", "Roof")
+    is_metal = name in ("RailWhite", "RingRail", "RoofSteel", "BoardFrame", "Roof", "Aluminium")
     if is_metal:
         shader.inputs["Roughness"].default_value = 0.36
         shader.inputs["Metallic"].default_value = 0.35
@@ -142,15 +150,22 @@ class Mesh:
         self.add(vertices, faces, smooth=True, color=color)
 
     def shrub(self, center, radii):
-        golden = (1+math.sqrt(5))/2
-        unit = [(-1, golden, 0), (1, golden, 0), (-1, -golden, 0), (1, -golden, 0),
-                (0, -1, golden), (0, 1, golden), (0, -1, -golden), (0, 1, -golden),
-                (golden, 0, -1), (golden, 0, 1), (-golden, 0, -1), (-golden, 0, 1)]
-        vertices = [tuple(center[j]+Vector(v).normalized()[j]*radii[j] for j in range(3)) for v in unit]
-        faces = [(0,11,5), (0,5,1), (0,1,7), (0,7,10), (0,10,11),
-                 (1,5,9), (5,11,4), (11,10,2), (10,7,6), (7,1,8),
-                 (3,9,4), (3,4,2), (3,2,6), (3,6,8), (3,8,9),
-                 (4,9,5), (2,4,11), (6,2,10), (8,6,7), (9,8,1)]
+        x, y, z = center
+        w, h, d = radii
+        sectors = 14
+        vertices, faces = [], []
+        for row, (radius, level) in enumerate(((0.68, 0), (0.96, 0.22), (1, 0.45), (0.88, 0.71), (0.60, 0.89), (0.29, 0.98))):
+            for i in range(sectors):
+                angle = math.tau*i/sectors
+                r = radius * (1 + 0.032*math.sin(angle*5 + x + row*0.4))
+                vertices.append((x+w*r*math.cos(angle), y+h*level, z+d*r*math.sin(angle)))
+                a, b = row*sectors+i, row*sectors+(i+1)%sectors
+                if row:
+                    faces.append((a-sectors, a, b, b-sectors))
+        pole = len(vertices)
+        vertices.append((x, y+h, z))
+        for i in range(sectors):
+            faces.append((pole-sectors+i, pole, pole-sectors+(i+1)%sectors))
         self.add(vertices, faces, smooth=True)
 
     def finish(self, materials):
@@ -238,21 +253,23 @@ def strip(mesh, inner, outer, y, bottom=None):
         mesh.add(verts, [(3, 2, 1, 0) if reverse else (0, 1, 2, 3)])
 
 
-def ring(mesh, r0, r1, y, bottom=None, gap=False):
-    inner, outer = outline(r0), outline(r1)
-    inner.append(inner[0])
-    outer.append(outer[0])
-    if not gap:
-        strip(mesh, inner, outer, y, bottom)
-        return
-    # Exact four-unit opening, rather than deleting approximate tessellation segments.
-    sections = [lambda r: line(-27, -r, 27, -r, 36),
-                lambda r: arc(27, r, -math.pi/2, math.pi/2),
-                lambda r: line(27, r, 2, r, 20),
-                lambda r: line(-2, r, -27, r, 20),
-                lambda r: arc(-27, r, math.pi/2, 3*math.pi/2)]
-    for section in sections:
-        strip(mesh, section(r0), section(r1), y, bottom)
+def trackside_sections(r):
+    gap = math.asin(3.55/r)
+    return [line(-HALF, -r, HALF, -r), arc(HALF, r, -math.pi/2, math.pi/2, 48),
+            line(HALF, r, 25, r), line(19, r, -HALF, r),
+            arc(-HALF, r, math.pi/2, math.pi-gap, 24), arc(-HALF, r, math.pi+gap, 3*math.pi/2, 24)]
+
+
+def terrace_edges(radius, opposite):
+    gap = math.asin(3.55/radius)
+    sections = [line(-HALF, -radius, HALF, -radius),
+                arc(HALF, radius, -math.pi/2, EAST_STAND_END, 22),
+                arc(-HALF, radius, math.pi/2, math.pi-gap, 24),
+                arc(-HALF, radius, math.pi+gap, 3*math.pi/2, 24)]
+    if opposite:
+        sections.extend([arc(HALF, radius, EAST_STAND_END, math.pi/2, 32),
+                         line(-HALF, radius, -15.2, radius)])
+    return sections
 
 
 def railing(mesh, path, levels=(0.9, 1.6), base=0.02, spacing=2.4, radius=0.065):
@@ -286,6 +303,8 @@ def panel(name, mat, center, right, width, height):
 def build():
     meshes = {name: Mesh("Paddock_"+name, name) for name in PALETTE if name not in ("Screen", "Sign")}
     concrete, rail = meshes["Concrete"], meshes["RailWhite"]
+    tile, trim = meshes["FacadeTile"], meshes["Aluminium"]
+    ceiling, light = meshes["Soffit"], meshes["LightDiffuser"]
     # Continuous ground is required by the host scene; the exit never goes below it.
     concrete.slab(-75, 75, -45, 45, 0)
     island_area = 0
@@ -303,60 +322,66 @@ def build():
                                    "visible_paving_reduction_estimate": round(island_area/baseline_paving, 4)}
 
     track = Mesh("Paddock_Track", "PaddockTrack")
-    ring(track, 15, 21, 0.02)
+    inner, outer = outline(15), outline(21)
+    strip(track, inner+[inner[0]], outer+[outer[0]], 0.02)
     lawn = outline(15)
     for i, a in enumerate(lawn):
         b = lawn[(i+1)%len(lawn)]
         meshes["PaddockLawn"].surface([(0, 0.025, 0), (a[0], 0.025, a[1]), (b[0], 0.025, b[1])])
-    ring(meshes["Curb"], 14.85, 15, 0.13, 0.02, gap=True)
-    ring(meshes["Hedge"], 13.85, 14.85, 0.525, 0.025, gap=True)
-    ring(meshes["Soil"], 12.65, 13.85, 0.08, gap=True)
-    meshes["Concrete"].slab(-2, 2, 12.6, 15, 0.028)
+    # Nakayama's central lawn meets the walking surface. Beds and rail are on the public side.
+    for a, b in zip(trackside_sections(21.04), trackside_sections(22.54)):
+        strip(meshes["Soil"], a, b, 0.075, 0)
+    for a, b in zip(trackside_sections(21.02), trackside_sections(21.14)):
+        strip(meshes["Curb"], a, b, 0.105, 0)
 
     flowers = ((0.73, 0.025, 0.045, 1), (1, 0.66, 0.025, 1),
                (0.90, 0.90, 0.78, 1), (0.38, 0.09, 0.62, 1))
-    leaf_triangles, flower_count = 0, 0
-    for i in range(140):
-        x, z = point_on_ring(13.25, (108+math.tau*13.25)*(i+0.5)/140)
-        in_gap = z > 12 and abs(x) < 2.5
+    def at_passage(x, z, margin):
+        return (z > 0 and abs(x-22) < 3+margin) or (x < -HALF and abs(z) < 3.55+margin)
+
+    shrubs = meshes["Hedge"]
+    shrub_count, flower_count = 0, 0
+    for i in range(70):
+        x, z = point_on_ring(21.95, (108+math.tau*21.95)*(i+0.5)/70)
+        in_gap = at_passage(x, z, 0.8)
         if in_gap:
             continue
-        meshes["Hedge"].shrub((x, 0.18, z), (0.83, 0.16, 0.65))
-        leaf_triangles += 20
-    for row, r in enumerate((13.03, 13.46)):
-        for i in range(316):
-            station = (108+math.tau*r)*(i+0.5+row*0.5)/316
+        variation = 1+0.10*math.sin(i*7.2)
+        shrubs.shrub((x, 0.075, z), (0.72*variation, 1.02*variation, 0.67*variation))
+        shrub_count += 1
+    for row, r in enumerate((21.34, 21.62)):
+        for i in range(110):
+            station = (108+math.tau*r)*(i+0.5+row*0.5)/110
             x, z = point_on_ring(r, station)
-            in_gap = z > 12 and abs(x) < 2.17
+            in_gap = at_passage(x, z, 0.20)
             if in_gap:
                 continue
             color = flowers[(int(station/3.5)+row)%4]
-            h = 0.275+0.015*math.sin(x*3+z*7)
+            h = 0.16+0.015*math.sin(x*3+z*7)
             diameter = 0.30+0.035*math.sin(i*1.7+row)
             meshes["FlowerBed"].flower((x, h, z), diameter, color)
             flower_count += 1
+    leaf_triangles = sum(len(f)-2 for f in shrubs.faces)
     flowerbed_triangles = flower_count*18+leaf_triangles+sum(len(f)-2 for f in meshes["Soil"].faces)
     assert flowerbed_triangles <= 15_000, flowerbed_triangles
-    BUILD_STATS["flowerbed"] = {"flowers": flower_count, "flower_triangles": flower_count*18,
+    BUILD_STATS["flowerbed"] = {"shrubs": shrub_count, "flowers": flower_count, "flower_triangles": flower_count*18,
                                  "leaf_triangles": leaf_triangles, "total_with_soil": flowerbed_triangles,
                                  "diameter_range": [0.265, 0.335]}
 
-    alpha = math.asin(3/21)
-    runs = [line(-27, -21, 27, -21), arc(27, 21, -math.pi/2, math.pi/2),
-            line(27, 21, 24.5, 21), line(19.5, 21, -27, 21),
-            arc(-27, 21, math.pi/2, math.pi-alpha), arc(-27, 21, math.pi+alpha, 3*math.pi/2)]
-    for path in runs:
-        railing(rail, path, base=0)
+    for path in trackside_sections(22.62):
+        railing(meshes["RingRail"], path, levels=(0.57, 1.08), base=0, radius=0.035)
 
-    for step in range(4):
-        inner, outer, height = 24+step*2, 26+step*2, (step+1)*0.45
-        strip(concrete, line(-27, -inner, 27, -inner), line(-27, -outer, 27, -outer), height, 0)
-        for upper in (True, False):
-            def terrace_arc(radius):
-                angle = math.asin(3.55/radius)
-                start, end = (math.pi/2, math.pi-angle) if upper else (math.pi+angle, 3*math.pi/2)
-                return arc(-27, radius, start, end, 64)
-            strip(concrete, terrace_arc(inner), terrace_arc(outer), height, 0)
+    stairs = EXTRAS["terraces"]
+    for step in range(stairs["steps"]):
+        inner = RADIUS+stairs["start_offset"]+step*stairs["step_depth"]
+        outer = inner+stairs["step_depth"]
+        height = (step+1)*stairs["step_rise"]
+        opposite = step < stairs["opposite_steps"]
+        for a, b in zip(terrace_edges(inner, opposite), terrace_edges(outer, opposite)):
+            strip(meshes["Terrace"], a, b, height, 0)
+        for x in (-18, 0, 18):
+            meshes["Terrace"].box((x, height + stairs["step_rise"]/4, -outer + stairs["step_depth"]/4),
+                                  (1.6, stairs["step_rise"]/2, stairs["step_depth"]/2))
 
     # The arrival lane has the same track material but is never part of Paddock_Track.
     meshes["PaddockTrack"].slab(19.5, 24.5, 21, 45, 0.02)
@@ -365,6 +390,8 @@ def build():
     for x in (18.8, 25.2):
         concrete.box((x, 0.15, 44.4), (0.9, 0.3, 1.0))
         meshes["RoofSteel"].box((x, 2.25, 44.4), (0.6, 4.5, 0.65))
+        tile.box((x, 1.02, 44.4), (0.74, 1.45, 0.79))
+        trim.box((x, 1.78, 44.4), (0.77, 0.08, 0.82))
     meshes["Roof"].box((22, 4.40, 44.4), (7, 0.2, 1.15))
     meshes["RoofSteel"].box((22, 3.88, 44.4), (6.4, 1.04, 0.36))
     gate_sign = panel("SaddlingGateSign", "Sign", (22, 3.88, 44.205), (-1, 0, 0), 6, 0.9)
@@ -395,6 +422,13 @@ def build():
             meshes["RoofSteel"].box((x, 2.80, z), (0.16, 3.2, 0.16))
         meshes["RoofSteel"].box((-55, 4.22, z), (14, 0.18, 0.18))
     meshes["Roof"].box((-55, 4.40, 0), (14, 0.20, 7.3))
+    ceiling.box((-55, 4.28, 0), (14, 0.06, 7.1))
+    for x in (-49.5, -54.5, -59.5):
+        trim.box((x, 4.13, 0), (0.13, 0.23, 6.6))
+        light.box((x - 0.50, 4.21, 0), (0.13, 0.075, 1.35))
+    for z in (-3.22, 3.22):
+        tile.box((-55, 0.60, z), (14.04, 1.16, 0.47))
+        trim.box((-55, 1.20, z), (14.08, 0.075, 0.52))
     dark = meshes["ConcreteDark"]
     dark.slab(-66, -62, -3, 3, 0.02)
     for z in (-3.5, 3.5):
@@ -411,12 +445,31 @@ def build():
     concrete.box((-2, 0.15, 25.5), (24, 0.3, 3))
     wall.box((-2, 2.25, 35.8), (24, 4.5, 0.4))
     for x in (-13.8, 9.8):
-        wall.box((x, 2.25, 31.5), (0.4, 4.5, 9))
+        outward = -1 if x < 0 else 1
+        tile.box((x, 0.64, 31.5), (0.42, 1.28, 9))
+        wall.box((x, 3.76, 31.5), (0.40, 1.48, 9))
+        for z in (27.32, 30, 33, 35.68):
+            end_pier = z in (27.32, 35.68)
+            tile.box((x, 2.15, z), (0.40, 1.74, 0.64 if end_pier else 0.40))
+        for z, width in ((28.72, 2.16), (31.5, 2.60), (34.28, 2.16)):
+            meshes["Glass"].box((x - outward * 0.07, 2.15, z), (0.035, 1.70, width))
+            for offset in (-width / 2, 0, width / 2):
+                trim.box((x, 2.15, z + offset), (0.18, 1.74, 0.06))
+            trim.box((x, 2.63, z), (0.18, 0.06, width))
+            trim.box((x + outward * 0.06, 1.28, z), (0.42, 0.075, width + 0.12))
+        trim.pipe([(x + outward * 0.29, 4.36, 35.22), (x + outward * 0.29, 0.22, 35.22),
+                   (x + outward * 0.41, 0.13, 35.22)], 0.065)
+        trim.box((x + outward * 0.16, 3.74, 27.70), (0.12, 0.66, 0.98))
+        for level in range(5):
+            steel.box((x + outward * 0.24, 3.48 + level * 0.12, 27.70), (0.11, 0.062, 0.85))
     concrete.box((-2, 0.15, 31.5), (24, 0.3, 9))
     wall.box((-2, 3.90, 27.13), (24, 1.2, 0.26))
     for i in range(8):
         x = -12.5+3*i
         meshes["Glass"].box((x, 1.82, 27.17), (2.88, 2.98, 0.10))
+        trim.box((x, 2.65, 27.08), (2.97, 0.065, 0.13))
+        if i in (0, 2, 5, 7):
+            ceiling.box((x, 2.84, 27.34), (2.79, 0.84, 0.04))
     for i in range(9):
         steel.box((-14+3*i, 1.82, 27.05), (0.095, 3.04, 0.17))
     for y in (0.34, 3.30):
@@ -424,6 +477,12 @@ def build():
     for x in (-2.20, -1.80):
         rail.pipe([(x, 1.20, 26.98), (x, 1.80, 26.98)], 0.035)
     roof.box((-2, 4.40, 30.5), (24.8, 0.20, 11))
+    ceiling.box((-2, 4.275, 26.1), (24.68, 0.06, 2.15))
+    trim.box((-2, 4.46, 25.02), (24.88, 0.16, 0.14))
+    for x in (-12, -7, -2, 3, 8):
+        steel.box((x, 4.15, 26.05), (0.095, 0.17, 2.16))
+        light.box((x + 0.55, 4.22, 26.07), (0.16, 0.08, 0.90))
+        light.box((x, 4.21, 31.25), (1.55, 0.10, 0.16))
     steel.box((-2, 4.16, 25.10), (24.6, 0.25, 0.18))
     for x in (-13.7, 9.7):
         steel.box((x, 2.20, 25.20), (0.16, 3.8, 0.16))
@@ -433,12 +492,22 @@ def build():
         railing(rail, line(x, 24, x, 27), levels=(0.6, 1.15), base=0.3)
     concrete.box((-2, 0.075, 23.65), (4, 0.15, 0.7))
     jockey_sign = panel("JockeyRoomSign", "Sign", (-2, 3.90, 26.985), (-1, 0, 0), 10, 1.2)
+    wood = meshes["Joinery"]
     for x in (-9, 5):
-        wall.box((x, 0.86, 32.7), (4, 0.16, 0.75))
+        wood.box((x, 0.79, 32.7), (4, 0.12, 0.55))
+        wood.box((x, 1.13, 32.95), (4, 0.38, 0.09))
         for dx in (-1.5, 1.5):
-            steel.box((x+dx, 0.53, 32.7), (0.10, 0.58, 0.60))
+            trim.box((x+dx, 0.52, 32.7), (0.10, 0.44, 0.54))
+            trim.box((x+dx, 0.92, 33.01), (0.06, 0.50, 0.06))
+    for center in (-9, -2, 5):
+        trim.box((center, 1.39, 35.12), (2.16, 2.16, 0.72))
+        for col in (-1, 0, 1):
+            x = center + col * 0.71
+            wood.box((x, 1.41, 34.74), (0.68, 1.98, 0.045))
+            trim.box((x + 0.21, 1.36, 34.69), (0.033, 0.19, 0.07))
 
     frame = meshes["BoardFrame"]
+    board_parts = [(part, len(part.vertices)) for part in (frame, steel, concrete, trim, wall)]
     for z in (-5.0, 5.0):
         concrete.box((54.55, 0.20, z), (2.5, 0.4, 2.5))
         frame.box((54.55, 2.25, z), (0.9, 4.1, 0.9))
@@ -461,7 +530,14 @@ def build():
     for y in (0.8, 4.2, 8.0, 12.4):
         for z in (6.6, 7.6):
             steel.pipe([(55.12, y, z), (55.95, y, z)], 0.06, sides=6)
-    screen = panel("PaddockBoardScreen", "Screen", (53.755, 8.5, 0), (0, 0, 1), 16, 9)
+    for z in (-8.47, 8.47):
+        wall.box((53.87, 8.35, z), (0.31, 10.12, 0.72))
+    wall.box((53.86, 3.56, 0), (0.31, 0.69, 17.65))
+    trim.box((53.87, 13.32, 0), (0.32, 0.28, 17.65))
+    for part, first in board_parts:
+        part.vertices[first:] = [(x+2, y*BOARD_SCALE, z*BOARD_SCALE+BOARD_Z) for x, y, z in part.vertices[first:]]
+    screen = panel("PaddockBoardScreen", "Screen", (55.755, 8.5*BOARD_SCALE, BOARD_Z),
+                   (0, 0, 1), 16*BOARD_SCALE, 9*BOARD_SCALE)
     return [track, *meshes.values(), screen, jockey_sign, gate_sign]
 
 
@@ -496,7 +572,7 @@ def inspect(path, objects):
     assert not any("compression" in key.lower() for key in doc.get("extensionsUsed", []))
     assert {m["name"] for m in doc["materials"]} == set(PALETTE)
     assert {n["name"] for n in doc["nodes"]} == {o.name for o in objects}
-    panels = {"PaddockBoardScreen": ((-1, 0, 0), (0, 0, 1), 16, 9),
+    panels = {"PaddockBoardScreen": ((-1, 0, 0), (0, 0, 1), 16*BOARD_SCALE, 9*BOARD_SCALE),
               "JockeyRoomSign": ((0, 0, -1), (-1, 0, 0), 10, 1.2),
               "SaddlingGateSign": ((0, 0, -1), (-1, 0, 0), 6, 0.9)}
     result, all_points = {}, []
@@ -535,6 +611,12 @@ def inspect(path, objects):
         if is_flower:
             assert "COLOR_0" in attributes
             assert len(set(values(doc, binary, attributes["COLOR_0"]))) >= 4
+        is_planting = name in ("Paddock_FlowerBed", "Paddock_Hedge")
+        if is_planting:
+            for x, _, z in world:
+                assert math.hypot(max(0, abs(x)-HALF), z) > 21
+                assert not (z > 0 and abs(x-22) < 2.5)
+                assert not (x < -HALF and abs(z) < 3)
         result[name] = {"triangles": len(indices)//3, "vertices": len(positions),
                         "source_vertices": len(next(o for o in objects if o.name == name).data.vertices),
                         "bounding_box": bounds(world), "local_bounding_box": bounds(positions),
@@ -552,7 +634,8 @@ def inspect(path, objects):
             "extras": EXTRAS, "checks_passed": True,
             "checks": ["exact track radius/width/height", "track extras", "node/material names", "identity rotations/scales",
                        "panel outward normals and UV orientation", "flower COLOR_0", "no images/animations/cameras/compression",
-                       "triangle and byte budgets", "all geometry at or above ground", "flowerbed under 15000 triangles"],
+                       "triangle and byte budgets", "all geometry at or above ground", "flowerbed under 15000 triangles",
+                       "planting outside walking ring and clear of both horse passages"],
             "semicircle_segments": ARC_SEGMENTS, "revision_details": BUILD_STATS,
             "integration_note": "Continuous scene ground is supported. Level covered exit x=[-62,-48], mouth x=-62, dead end x=-66."}
 
@@ -587,8 +670,10 @@ def previews(directory, materials, samples, only):
     people = Mesh("PreviewScalePeople", "PreviewPerson")
     materials["PreviewPerson"] = material("PreviewPerson", (0.08, 0.17, 0.24))
     for i, x in enumerate((-25, -22, -19, -16, 12, 15, 18, 21, 24, 26)):
-        step = i%4
-        z, base = -(25+step*2), (step+1)*0.45
+        stairs = EXTRAS["terraces"]
+        step = i % stairs["steps"]
+        z = -(RADIUS + stairs["start_offset"] + (step+0.5)*stairs["step_depth"])
+        base = (step+1)*stairs["step_rise"]
         people.pipe([(x, base, z), (x, base+2.6, z)], 0.28, sides=12)
     people.finish(materials)
     # Match the host scene's uninterrupted ground to expose any below-grade geometry.

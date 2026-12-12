@@ -10,19 +10,7 @@ import {
 } from "../../utils/horseRaceStorage";
 import type { TrackGoing, TrackSurface } from "../../utils/raceCourse";
 import { stretchWind, type RaceWind } from "../../utils/raceWind";
-import { frameNumber } from "../../utils/raceFrame";
-
-// JRA の枠色（1 白 2 黒 3 赤 4 青 5 黄 6 緑 7 橙 8 桃）
-const FRAME_COLORS = [
-  { bg: "#ffffff", fg: "#111" },
-  { bg: "#111111", fg: "#fff" },
-  { bg: "#e53935", fg: "#fff" },
-  { bg: "#1e63d6", fg: "#fff" },
-  { bg: "#fdd835", fg: "#111" },
-  { bg: "#2e9d47", fg: "#fff" },
-  { bg: "#fb8c00", fg: "#111" },
-  { bg: "#f48fb1", fg: "#111" },
-];
+import { FRAME_COLORS, frameNumber } from "../../utils/raceFrame";
 
 const trainingGrade = (entry: RaceEntry): string | null => {
   if (!entry.activity) return null;
@@ -143,7 +131,7 @@ export const RaceCard: FC<RaceCardProps> = memo(function RaceCard({
               going: t(`race.course.goings.${surface}.${going}`),
             })}{" "}
             · {t("race.card.field", { count: fieldSize })} ·{" "}
-            {t("race.card.wind", {
+            {wind.speedMps === 0 ? t("race.course.windOptions.calm") : t("race.card.wind", {
               speed: wind.speedMps.toFixed(1),
               stretch: t(`race.card.windStretch.${stretchWind(wind)}`),
             })}

@@ -13,6 +13,25 @@ export interface RaceWind {
   speedMps: number;
 }
 
+// Direction-only presets use the same mean speed so changing direction in the
+// paddock isolates its effect on the horse and course.
+const MANUAL_WIND = {
+  calm: { directionDeg: 0, speedMps: 0 },
+  head: { directionDeg: 180, speedMps: 6 },
+  tail: { directionDeg: 0, speedMps: 6 },
+  inward: { directionDeg: 90, speedMps: 6 },
+  outward: { directionDeg: 270, speedMps: 6 },
+  // 船橋観測点、2016-04-17 15:40 の10分平均。南南西の風を中山の直線では追い風に近似する。
+  satsuki2016: { directionDeg: 0, speedMps: 7.2 },
+} satisfies Record<string, RaceWind>;
+
+export type WindPreset = "auto" | keyof typeof MANUAL_WIND;
+export const WIND_PRESETS: readonly WindPreset[] = ["auto", "calm", "head", "tail", "inward", "outward", "satsuki2016"];
+export const parseWindPreset = (raw: string | null): WindPreset =>
+  WIND_PRESETS.find(preset => preset === raw) ?? "auto";
+export const resolveRaceWind = (preset: WindPreset, automatic: RaceWind): RaceWind =>
+  preset === "auto" ? automatic : MANUAL_WIND[preset];
+
 /** 直線での風の受け方 */
 export type StretchWind = "tailwind" | "headwind" | "crosswind";
 

@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
+import { getNoise3D, NOISE3D_GLSL, noise3DUniform } from "./noise3d";
+import { addDetail } from "./newsMaterials";
 import { COURSE_UNIFORMS_GLSL, SKY_GLSL, type CourseUniforms } from "./surfaceCommon";
 
 // 小物のシェーダー（コンクリートと舗装、ターフビジョンの LED）。
@@ -54,6 +55,16 @@ export interface ConcreteOptions {
   /** 目地の間隔（ワールド単位） */
   jointSpacing?: number;
 }
+
+/** 扉を開けてもゴムの粒と擦れ跡が部材について動くようローカル座標で引く。 */
+export const createRubberMaterial = (color: string, roughness: number) => addDetail(
+  new THREE.MeshStandardMaterial({ color, roughness }), {
+    texture: getNoise3D(), period: 0.55, space: "object",
+    color: `float scuff = smoothstep(0.50, 0.79, detail.r);
+      diffuseColor.rgb *= 0.74 + 0.45 * detail.g;
+      diffuseColor.rgb += vec3(0.011, 0.009, 0.007) * scuff;`,
+    roughness: "roughnessFactor -= 0.16 * scuff;", bump: 0.0007,
+  });
 
 /** コンクリート（柱・脚・エプロンの舗装）。馬場が濡れていると舗装も濡れる */
 export const createConcreteMaterial = (uniforms: CourseUniforms, options: ConcreteOptions) => {

@@ -118,7 +118,7 @@ export class RaceRecorder {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(source, fit.x, fit.y, fit.width, fit.height);
-    this.drawOverlay(width, height);
+    this.drawOverlay(width, height, now);
     if (this.overlay.news) drawNews(ctx, this.overlay.news, width, height, now);
     drawBlackout(ctx, this.overlay.blackout, width, height, now);
   }
@@ -187,14 +187,14 @@ export class RaceRecorder {
     this.recorder = null;
   }
 
-  private drawOverlay(width: number, height: number) {
+  private drawOverlay(width: number, height: number, now: number) {
     const ctx = this.ctx;
     if (!ctx) return;
     const u = height / 360;
     const pad = 8 * u;
     const { commentary, status, broadcast, result } = this.overlay;
     if (broadcast) {
-      drawBroadcast(ctx, width, height, broadcast);
+      drawBroadcast(ctx, width, height, broadcast, now);
       return;
     }
     if (this.overlay.news) return;

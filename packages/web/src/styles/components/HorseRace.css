@@ -217,6 +217,18 @@
   opacity: 0.6;
 }
 
+.race-wind-select {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  font: inherit;
+  font-size: 13px;
+  color: #fff;
+  background: #30283e;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 6px;
+}
+
 .race-actions {
   display: flex;
   gap: 8px;
@@ -253,6 +265,15 @@
   box-shadow: none;
   color: rgba(255, 255, 255, 0.5);
   cursor: not-allowed;
+}
+
+.race-map-credit {
+  display: block;
+  margin-top: 8px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11px;
+  text-align: right;
+  text-underline-offset: 2px;
 }
 
 .race-notice {

@@ -76,7 +76,7 @@ it.each(names)("reads only own activity cache entries for %s", (login) => {
 
 it("prefers URL query for distance and course, and syncs changes back to the URL", () => {
   window.localStorage.clear();
-  window.history.replaceState(null, "", "/?mode=horseRace&distance=2400&surface=dirt&going=soft");
+  window.history.replaceState(null, "", "/?mode=horseRace&distance=2400&surface=dirt&going=soft&wind=outward");
   const container = document.createElement("div");
   const root = createRoot(container);
   let card: ReturnType<typeof useRaceCard>;
@@ -89,19 +89,29 @@ it("prefers URL query for distance and course, and syncs changes back to the URL
     expect(card!.distance).toBe(2400);
     expect(card!.surface).toBe("dirt");
     expect(card!.going).toBe("soft");
+    expect(card!.wind).toEqual({ directionDeg: 270, speedMps: 6 });
+    act(() => card!.setWindPreset("calm"));
+    act(() => card!.setGoing("firm"));
+    expect(card!.wind.speedMps).toBe(0);
 
     act(() => card!.setDistance(1200));
     act(() => card!.setSurface("turf"));
     const params = new URLSearchParams(window.location.search);
     expect(params.get("distance")).toBe("1200");
     expect(params.get("surface")).toBe("turf");
-    expect(params.get("going")).toBe("soft");
+    expect(params.get("going")).toBe("firm");
+    expect(params.get("wind")).toBe("calm");
+    act(() => card!.setWindPreset("auto"));
+    expect(card!.wind.speedMps).toBeGreaterThan(0);
+    expect(new URLSearchParams(window.location.search).has("wind")).toBe(false);
+    act(() => card!.setWindPreset("head"));
   } finally {
     act(() => root.unmount());
   }
   // 競馬モードを離れたらコース系のクエリは消え、モードは残る
   const params = new URLSearchParams(window.location.search);
   expect(params.get("distance")).toBeNull();
+  expect(params.get("wind")).toBeNull();
   expect(params.get("mode")).toBe("horseRace");
 });
 

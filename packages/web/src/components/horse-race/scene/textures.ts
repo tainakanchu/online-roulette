@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { drawAvatarBadge } from "./githubAvatar";
 
 // three.js 用のテクスチャを Canvas で手続き生成する（外部アセットなし）
 
@@ -56,7 +57,7 @@ export const createGroundTexture = (repeat: [number, number]) =>
 
 /** The upper part of the atlas wraps the jacket. The sleeve panels have their
  * own colours and bands, with a narrow cuff at the wrist. */
-export const createSilkTexture = (color: string, pattern: number, accent: string) => {
+export const createSilkTexture = (color: string, pattern: number, accent: string, avatar?: CanvasImageSource) => {
   const size = 512, waist = 309;
   const { canvas, ctx } = makeCanvas(size, size);
   ctx.fillStyle = color;
@@ -100,6 +101,7 @@ export const createSilkTexture = (color: string, pattern: number, accent: string
     ctx.fillStyle = "rgba(255,247,230,0.3)";
     for (let y = 3; y < waist; y += 6) ctx.fillRect(x + 2, y, 1, 3);
   }
+  if (avatar) drawAvatarBadge(ctx, avatar, size / 2, 142, 60);
   ctx.restore();
   const contrastSleeve = ((pattern >>> 4) & 1) === 0;
   ctx.fillStyle = contrastSleeve ? accent : color;
@@ -112,6 +114,42 @@ export const createSilkTexture = (color: string, pattern: number, accent: string
   texture.wrapS = THREE.RepeatWrapping;
   return texture;
 };
+
+/** One side of the breeches, mirrored across the saddle by their UVs. */
+export function createBreechesTexture() {
+  const { canvas, ctx } = makeCanvas(512, 512);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, 512, 512);
+  ctx.fillStyle = "#e0ded9";
+  ctx.beginPath();
+  ctx.moveTo(0, 66); ctx.bezierCurveTo(91, 67, 167, 86, 242, 119);
+  ctx.lineTo(242, 108); ctx.bezierCurveTo(165, 74, 91, 55, 0, 54);
+  ctx.fill();
+  const seam = new Path2D();
+  seam.moveTo(157, 76); seam.bezierCurveTo(159, 119, 174, 143, 194, 159);
+  seam.bezierCurveTo(259, 209, 345, 235, 397, 310);
+  seam.quadraticCurveTo(420, 346, 417, 405);
+  const pocket = new Path2D();
+  pocket.moveTo(101, 93); pocket.quadraticCurveTo(133, 105, 155, 116);
+  pocket.quadraticCurveTo(151, 135, 141, 141);
+  const knee = new Path2D();
+  knee.moveTo(452, 284); knee.bezierCurveTo(419, 276, 390, 283, 387, 309);
+  knee.bezierCurveTo(382, 339, 400, 371, 439, 401);
+  knee.lineTo(506, 418); knee.lineTo(506, 284); knee.closePath();
+  ctx.fillStyle = "#f1eeea";
+  ctx.fill(knee);
+  for (const detail of [knee, seam, pocket]) {
+    ctx.setLineDash([]);
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = "#c7c4c2";
+    ctx.stroke(detail);
+    ctx.setLineDash([2, 3]);
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = "#fafafa";
+    ctx.stroke(detail);
+  }
+  return toTexture(canvas);
+}
 
 /** 馬名ラベル（スプライト用） */
 export const createNameLabelTexture = (num: number, name: string, color: string) => {

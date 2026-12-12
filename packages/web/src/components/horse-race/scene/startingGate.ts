@@ -4,6 +4,7 @@ import { loadModel, takeNode, type ModelNode } from "./models";
 import { createGateDetail, type GateDetail } from "./gateTextures";
 import { createSignTexture } from "./textures";
 import { createWornPaintMaterial } from "./wornPaint";
+import { createRubberMaterial } from "./props";
 
 // スタートゲート（発馬機）。Blender で作ったモジュール（public/models/starting-gate.glb）を馬の頭数ぶん並べて組む。
 // glb を読み込む前や読み込めなかったときは、箱を組み合わせた簡易なゲートを使う。
@@ -143,10 +144,10 @@ export class StartingGate {
         break;
       }
       case "GatePad":
-        material = new THREE.MeshStandardMaterial({ color: "#232325", roughness: 0.85 });
+        material = createRubberMaterial("#232325", 0.85);
         break;
       case "GateRubber":
-        material = new THREE.MeshStandardMaterial({ color: "#121212", roughness: 0.9 });
+        material = createRubberMaterial("#18181a", 0.9);
         break;
       case "GateLamp":
         // 枠入り確認ランプ。点いている間はブルームで少し光って見える明るさ、消えている間は暗い赤のレンズ
