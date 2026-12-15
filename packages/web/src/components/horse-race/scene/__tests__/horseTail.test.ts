@@ -1,34 +1,85 @@
 import * as THREE from "three";
 import { barrel } from "../horseAnatomy";
+import { gallopCadence, gallopElevation, gallopPitch } from "../horseGait";
 import { HorseTail } from "../horseTail";
 
-function createTail(seed: number) {
-  return new HorseTail(seed, [new THREE.MeshStandardMaterial(), new THREE.MeshPhysicalMaterial()], new THREE.Texture());
-}
-
-it("keeps the dock together while individual tips spread around the same galloping skeleton", () => {
-  const tail = createTail(47);
-  tail.update(0, 17, 2, 0, true);
-  const mesh = tail.mesh;
-  mesh.updateMatrixWorld(true);
-  const bind = mesh.geometry.getAttribute("position");
-  const open = Array.from({ length: bind.count }, (_, i) => mesh.getVertexPosition(i, new THREE.Vector3()));
-  mesh.morphTargetInfluences!.fill(0);
-  let tipsMovingLeft = 0, tipsMovingRight = 0, dockMotion = 0;
-  const delta = new THREE.Vector3();
-  for (let i = 0; i < bind.count; i++) {
-    delta.copy(open[i]).sub(mesh.getVertexPosition(i, new THREE.Vector3()));
-    if (bind.getX(i) > -0.09) dockMotion = Math.max(dockMotion, delta.length());
-    if (bind.getX(i) < -1 && delta.z < -0.03) tipsMovingLeft++;
-    if (bind.getX(i) < -1 && delta.z > 0.03) tipsMovingRight++;
+it("starts the short hairs under the croup and fans them out on both sides of the dock", () => {
+  const map = new THREE.Texture();
+  const tail = new HorseTail(93, "#271b14", map);
+  const { mesh } = tail;
+  const { fibre, position } = mesh.geometry.attributes;
+  const rump = new THREE.Mesh(barrel(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  // Each ribbon is a connected strip of triangles. Identify the short
+  // ones by their length, independent of their ordering and UV layout.
+  const index = mesh.geometry.getIndex()!;
+  const strips: [number, number][] = [];
+  for (let i = 0; i < index.count; i += 6) {
+    const start = index.getX(i);
+    if (fibre.getY(start) <= 0) continue;
+    const end = index.getX(i + 5) - 1;
+    const previous = strips.at(-1);
+    if (previous && start === previous[1]) previous[1] = end;
+    else strips.push([start, end]);
   }
-  expect(dockMotion).toBeLessThan(0.004);
-  expect(tipsMovingLeft).toBeGreaterThan(0);
-  expect(tipsMovingRight).toBeGreaterThan(0);
+  const short = strips.filter(([, end]) => position.getX(end) > -0.5);
+  expect(short.length).toBeGreaterThan(0);
+  const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(1, 0, 0));
+  const point = (i: number) => mesh.localToWorld(mesh.getVertexPosition(i, new THREE.Vector3()));
+  for (const speed of [0, 17]) {
+    tail.update(0, speed, 1.4, 3, true);
+    mesh.updateMatrixWorld(true);
+    const spread = new THREE.Box3();
+    for (const [start, end] of short) {
+      const root = point(start);
+      ray.ray.origin.set(-2, root.y, root.z);
+      expect(ray.intersectObject(rump)[0].point.x).toBeLessThan(root.x);
+      spread.expandByPoint(point(start + 2 * Math.floor((end - start) / 4)));
+    }
+    expect(spread.max.z).toBeGreaterThan(0.07);
+    expect(spread.min.z).toBeLessThan(-0.07);
+  }
+  tail.dispose();
+  mesh.geometry.dispose();
+  rump.geometry.dispose();
+  rump.material.dispose();
+  map.dispose();
+});
+
+it("pairs fine and broad locks at one root and lets their ends part under a gallop", () => {
+  const map = new THREE.Texture();
+  const tail = new HorseTail(93, "#271b14", map);
+  const { mesh } = tail;
+  const { fibre, uv, position } = mesh.geometry.attributes;
+  expect(fibre.count).toBe(position.count);
+  expect(mesh.material.forceSinglePass).toBe(true);
+  expect(mesh.material.depthWrite).toBe(true);
+  const roots: number[] = [];
+  for (let i = 0; i < fibre.count; i++) {
+    if (fibre.getY(i) > 0 && fibre.getX(i) < 0 && uv.getY(i) === 1) roots.push(i);
+  }
+  expect(roots.length).toBeGreaterThan(0);
+  expect(roots.length % 2).toBe(0);
+  const centre = (i: number) => mesh.getVertexPosition(i, new THREE.Vector3())
+    .lerp(mesh.getVertexPosition(i + 1, new THREE.Vector3()), 0.5);
+  for (const speed of [0, 17]) {
+    tail.update(0, speed, 0.7, 4, true);
+    mesh.updateMatrixWorld(true);
+    let split = 0;
+    for (let k = 0; k < roots.length; k += 2) {
+      const main = roots[k], fine = roots[k + 1], end = roots[k + 2] ?? position.count;
+      expect(fibre.getY(main)).toBeLessThan(fibre.getY(fine));
+      expect(centre(main).distanceTo(centre(fine))).toBeLessThan(1e-5);
+      if (centre(fine - 2).distanceTo(centre(end - 2)) > 0.02) split++;
+    }
+    expect(split).toBeGreaterThan(roots.length / 4);
+  }
+  tail.dispose();
+  mesh.geometry.dispose();
+  map.dispose();
 });
 
 it("keeps the dock inside the rump and lets the switch hang at a walk and stream behind at a gallop", () => {
-  const tail = createTail(47);
+  const tail = new HorseTail(47, "#28211b", new THREE.Texture());
   const rump = new THREE.Mesh(barrel(), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   const bones = tail.mesh.skeleton.bones;
   const dock = bones[0].getWorldPosition(new THREE.Vector3());
@@ -69,9 +120,76 @@ it("keeps the dock inside the rump and lets the switch hang at a walk and stream
   expect(tip().x).toBeLessThan(-0.8);
 });
 
+it("全力走の一完歩を通じて尾根は腰の傾斜に沿い、途中から毛束が横に広がってなびく", () => {
+  const map = new THREE.Texture();
+  const tail = new HorseTail(3303216448, "#342822", map);
+  const { mesh } = tail;
+  const { fibre, uv } = mesh.geometry.attributes;
+  const locks: number[] = [];
+  const ends: number[] = [];
+  for (let i = 0; i < fibre.count; i++) {
+    // Sample the broad locks halfway down each strip, ignoring the core and flyaways.
+    if (fibre.getX(i) < 0 && fibre.getY(i) > 0 && fibre.getY(i) < 1 && uv.getY(i) === 0.5) locks.push(i);
+    if (fibre.getY(i) > 0 && uv.getY(i) === 0) ends.push(i);
+  }
+  expect(locks.length).toBeGreaterThan(0);
+  expect(ends.length).toBeGreaterThan(0);
+  const point = new THREE.Vector3();
+  const tipsInView = () => ends.every(i => mesh.boundingSphere!.containsPoint(mesh.getVertexPosition(i, point)));
+  const spread = () => {
+    const centres = locks.map(i => (mesh.getVertexPosition(i, point).z + mesh.getVertexPosition(i + 1, point).z) / 2);
+    return Math.max(...centres) - Math.min(...centres);
+  };
+  tail.update(0, 1.5, 0, 0, true);
+  mesh.updateMatrixWorld(true);
+  expect(tipsInView()).toBe(true);
+  const walking = spread();
+  const angles: number[] = [], widths: number[] = [];
+  for (let i = 0; i < 24; i++) {
+    tail.update(0, 17, 2 * Math.PI * i / 24, 10, true);
+    mesh.updateMatrixWorld(true);
+    expect(tipsInView()).toBe(true);
+    const joints = mesh.skeleton.bones.map(bone => bone.getWorldPosition(new THREE.Vector3()));
+    const pitch = (a: number, b: number) => Math.atan2(joints[a].y - joints[b].y, joints[a].x - joints[b].x);
+    const dock = pitch(0, 2);
+    expect(dock).toBeGreaterThan(Math.PI / 8);
+    expect(dock).toBeLessThan(Math.PI / 3);
+    angles.push(pitch(4, 8));
+    widths.push(spread());
+  }
+  expect(Math.min(...angles)).toBeLessThan(0);
+  expect(Math.max(...angles)).toBeGreaterThan(0.2);
+  expect(Math.min(...widths)).toBeGreaterThan(walking + 0.025);
+  tail.dispose();
+  mesh.geometry.dispose();
+  map.dispose();
+});
+
+it.each([0.98, 1.02])("直線で歩調が変わっても、リプレイの最初のコマで尻尾に伝わる腰の動きが一致する（%s倍）", rate => {
+  const seed = 3303216448;
+  const speed = 18, fraction = speed / 16;
+  const cadence = rate * gallopCadence(fraction, seed);
+  const map = new THREE.Texture();
+  const tail = new HorseTail(seed, "#342822", map);
+  const phase = (age: number) => 913.1 - age * cadence * 2 * Math.PI;
+  const height = (p: number) => 0.021 + tail.attachmentHeight(
+    gallopElevation(p, fraction, seed, cadence), gallopPitch(p, fraction, seed));
+  const ages = [0.014, 0.062, 0.117, 0.159];
+  for (let i = 45; i >= 0; i--) {
+    const p = phase(i / 120);
+    tail.update(1 / 120, speed, p, 65 - i / 120, false, height(p), cadence);
+  }
+  const live = ages.map(age => tail["delayedHeave"](age));
+  tail.update(0, 0, 0, 0, true);
+  tail.update(0, speed, phase(0), 65, true, height(phase(0)), cadence);
+  ages.forEach((age, i) => expect(tail["delayedHeave"](age)).toBeCloseTo(live[i], 6));
+  tail.dispose();
+  map.dispose();
+});
+
 it("moves the skinned hair with its horse on a replay cut, including the first frame after the cut", () => {
   const horse = new THREE.Group();
-  const tail = createTail(73);
+  const tail = new HorseTail(73, "#342822", new THREE.Texture());
   horse.add(tail.mesh);
   tail.update(1 / 30, 16, 2, 50);
   const vertices = () => {
@@ -94,7 +212,7 @@ it("moves the skinned hair with its horse on a replay cut, including the first f
 it("shows bending along the rendered switch across several steady strides at broadcast and high frame rates", () => {
   const span = (values: number[]) => Math.max(...values) - Math.min(...values);
   function measure(fps: number, heave = 0.09) {
-    const tail = createTail(47);
+    const tail = new HorseTail(47, "#28211b", new THREE.Texture());
     const mesh = tail.mesh, position = mesh.geometry.getAttribute("position");
     const bindX = Array.from({ length: position.count }, (_, i) => position.getX(i));
     const end = Math.min(...bindX);

@@ -31,6 +31,6 @@ export function RaceBroadcastHud({ frame, direction }: { frame: BroadcastFrame; 
   }, []);
   useEffect(() => { latest.current = frame; redraw.current(); }, [frame, direction]);
   return <canvas className="race-broadcast-hud" ref={ref} role="img"
-    aria-label={[`中山 Race ${frame.raceNumber}`, frame.course, frame.clock, frame.status, `${frame.speed.toFixed(1)} km/h`,
+    aria-label={[frame.title, frame.course, frame.clock, frame.status, `${frame.speed.toFixed(1)} km/h`,
       ...frame.runners.map(r => `${r.number} ${r.name} (${r.odds.toFixed(1)})`)].join(" · ")} />;
 }

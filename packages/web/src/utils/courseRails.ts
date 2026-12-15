@@ -1,6 +1,7 @@
 import type { TrackSurface } from "./raceCourse";
 import {
-  COURSE_SECTIONS, DIRT_CHUTE, MILE_CHUTE, TURF_2200_CHUTE, type CoursePath, type CourseSection,
+  COURSE_SECTIONS, isDirtSection, NAKAYAMA_DIRT, NAKAYAMA_INNER,
+  DIRT_CHUTE, MILE_CHUTE, TURF_2200_CHUTE, type CoursePath, type CourseSection,
 } from "./trackPath";
 
 // 芝2000mの発走点は2200mの引込線の途中。芝3200mの最初の周回はマイルと同じ引込線を使う。
@@ -13,12 +14,12 @@ export function railChuteFor(surface: TrackSurface, meters: number) {
 }
 
 // 全引込線を同時に開けると、使わない横断路が発走直後のラチを切断する。
-export function createRaceRails(chute?: CoursePath) {
+export function createRaceRails(chute?: CoursePath, turf?: RailSegment[], dirt?: RailSegment[]) {
   const sections = COURSE_SECTIONS.filter(({ path }) => {
     const isChute = path === DIRT_CHUTE || path === MILE_CHUTE || path === TURF_2200_CHUTE;
     return !isChute || path === chute;
   });
-  return createCourseRails(sections, chute === DIRT_CHUTE ? chute : undefined);
+  return createCourseRails(sections, turf, dirt, chute === DIRT_CHUTE ? chute : undefined);
 }
 
 interface Point { x: number; y: number; z: number }
@@ -90,10 +91,21 @@ const lerp = (a: Point, b: Point, t: number): Joint => ({
   z: a.z + (b.z - a.z) * t,
 });
 
+type Interval = readonly [number, number];
+function openings(covered: Interval[], append: (from: number, to: number) => void) {
+  covered.sort((p, q) => p[0] - q[0]);
+  let start = 0;
+  for (const [from, to] of covered) {
+    if (from - start > EPS) append(start, from);
+    start = Math.max(start, to);
+  }
+  if (1 - start > EPS) append(start, 1);
+}
+
 /** Follow the union of the actual ribbons up to each intersection. Start-chute
  * end caps are deliberately open. Both the temporary and the detailed rails
  * consume these same endpoints, including the grade through a junction. */
-export function createCourseRails(sections: readonly CourseSection[] = COURSE_SECTIONS, crossing?: CoursePath) {
+export function createCourseRails(sections: readonly CourseSection[] = COURSE_SECTIONS, turfInserts?: RailSegment[], dirtInserts?: RailSegment[], crossing?: CoursePath) {
   const strips = trackQuads(sections);
   const segments: RailSegment[] = [];
   // Three-metre modules intersect only their immediate neighbours. Index the
@@ -146,26 +158,32 @@ export function createCourseRails(sections: readonly CourseSection[] = COURSE_SE
       for (const {a, b, inner, awayX, awayZ} of sides) {
         const minX = Math.min(a.x, b.x), maxX = Math.max(a.x, b.x);
         const minZ = Math.min(a.z, b.z), maxZ = Math.max(a.z, b.z);
-        const covered: (readonly [number, number])[] = [];
+        const covered: Interval[] = [];
+        // On the surveyed plan parts of the dirt turn and the sprint chute
+        // overlap the inner turf edge. Fit removable modules to those gaps
+        // only, never across a branch or merge on the active route.
+        const path = sections[section].path;
+        const movable = inner && path === NAKAYAMA_INNER ? turfInserts : !inner && path === NAKAYAMA_DIRT ? dirtInserts : undefined;
+        const reserved: Interval[] | undefined = movable ? [] : undefined;
         for (const cell of nearby) {
           if (cell.minX > maxX || cell.maxX < minX || cell.minZ > maxZ || cell.maxZ < minZ) continue;
           const interval = coveredInterval(a, b, awayX, awayZ, section, cell);
-          if (interval) covered.push(interval);
+          if (!interval) continue;
+          covered.push(interval);
+          if (reserved && isDirtSection(sections[cell.section]) === (path === NAKAYAMA_DIRT)) reserved.push(interval);
         }
-        covered.sort((p, q) => p[0] - q[0]);
-        const append = (from: number, to: number) => {
-          if (to - from > EPS) segments.push({ a: lerp(a, b, from), b: lerp(a, b, to), inner });
-        };
-        let start = 0;
-        for (const [from, to] of covered) {
-          append(start, from);
-          start = Math.max(start, to);
+        const insert = reserved && reserved.length < covered.length ? reserved : undefined;
+        openings(covered, (from, to) => {
+          segments.push({ a: lerp(a, b, from), b: lerp(a, b, to), inner });
+          insert?.push([from, to]);
+        });
+        if (insert && movable) {
+          openings(insert, (from, to) => movable.push({ a: lerp(a, b, from), b: lerp(a, b, to), inner }));
         }
-        append(start, 1);
       }
     }
   }
-  joinHandrails(segments);
+  joinHandrails(segments.concat(turfInserts ?? [], dirtInserts ?? []));
   return segments.filter(segment => segment.a !== segment.b);
 }
 

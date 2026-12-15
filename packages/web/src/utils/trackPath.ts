@@ -226,18 +226,30 @@ export const MILE_CHUTE = new StartChute(NAKAYAMA_OUTER, FINISH_S - 1420, 191);
 export const DIRT_CHUTE = new StartChute(NAKAYAMA_DIRT, FINISH_S - 1000, 211);
 export const DIRT_1200_TURF_END = DIRT_CHUTE.mergeS - 122;
 
-/** The first 78 m of the 1200 m dirt start are on grass. */
-export function raceSurfaceAt(surface: TrackSurface, path: CoursePath, s: number): TrackSurface {
-  return path === DIRT_CHUTE && s < DIRT_1200_TURF_END ? "turf" : surface;
+// The outside gates have a longer turf run (JRA-VAN, 中山ダート1200m).
+// Approximate the diagonal across our 23 m chute, keeping 78 m at centre.
+export const DIRT_ENTRY_SKEW = 0.45;
+export const dirtEntryAt = (lateral: number) => DIRT_1200_TURF_END - lateral * DIRT_ENTRY_SKEW;
+
+export function raceSurfaceAt(surface: TrackSurface, path: CoursePath, s: number, lateral = 0): TrackSurface {
+  return path === DIRT_CHUTE && s < dirtEntryAt(lateral) ? "turf" : surface;
+}
+
+/** Distance on sand, including the run-out. The chute starts on turf. */
+export function dirtMetresRun(surface: TrackSurface, path: CoursePath, start: number, s: number, lateral = 0) {
+  if (surface !== "dirt") return 0;
+  return Math.max(0, s - (path === DIRT_CHUTE ? Math.max(start, dirtEntryAt(lateral)) : start));
 }
 
 export const TURF_2200_CHUTE = new StartChute(NAKAYAMA_OUTER, FINISH_S - 297, 76);
 export const TURF_2000_CHUTE = new StartChute(NAKAYAMA_INNER, FINISH_S - 297, 48);
 
+const outerFinish = (meters: number) => [1200, 1600, 2200, 2600].includes(meters);
+
 /** s always increases from FINISH_S - race distance up to FINISH_S, including at lap changes. */
 export function racePathFor(surface: TrackSurface, meters: number): CoursePath {
   if (surface === "dirt") return meters === 1200 ? DIRT_CHUTE : NAKAYAMA_DIRT;
-  const finalLap = [1200, 1600, 2200, 2600].includes(meters) ? NAKAYAMA_OUTER : NAKAYAMA_INNER;
+  const finalLap = outerFinish(meters) ? NAKAYAMA_OUTER : NAKAYAMA_INNER;
   if (meters === 1600) return MILE_CHUTE;
   let first: CoursePath = finalLap;
   if (meters === 3200) first = MILE_CHUTE;
@@ -259,6 +271,84 @@ export function racePathFor(surface: TrackSurface, meters: number): CoursePath {
 const branchStart = FINISH_S + new SurveyLine(finish, firstTurn).length * imageScale;
 const branchEnd =
   FINISH_S + NAKAYAMA_OUTER.circumference - new SurveyLine([432, 125], finalTurn).length * imageScale;
+// The surveyed junction follows the edge of a taper. Offsetting its tight S bend
+// by a full lane can change ground speed by almost 50%. Run across the opening
+// on a tangent-matched cubic, leaving the actual grass, markers and rails alone.
+const junction = branchEnd - NAKAYAMA_OUTER.circumference;
+const exit = junction + 40;
+
+function mergeEdge(entry: number, lateral: number) {
+  const at = (s: number) => NAKAYAMA_OUTER.pointAt(s, lateral);
+  const tangent = (s: number) => {
+    const a = at(s - 0.5), b = at(s + 0.5);
+    return { x: (b.x - a.x) * (exit - entry), z: (b.z - a.z) * (exit - entry) };
+  };
+  const a = at(entry), b = at(exit), da = tangent(entry), db = tangent(exit);
+  return (t: number, out: TrackPoint) => {
+    const u = 1 - t;
+    const h = t * t * (1 + 2 * u);
+    out.x = a.x + h * (b.x - a.x) + t * u * (u * da.x - t * db.x);
+    out.z = a.z + h * (b.z - a.z) + t * u * (u * da.z - t * db.z);
+    const left = u * (1 - 3 * t), right = t * (3 * t - 2);
+    out.dirX = 6 * t * u * (b.x - a.x) + left * da.x + right * db.x;
+    out.dirZ = 6 * t * u * (b.z - a.z) + left * da.z + right * db.z;
+  };
+}
+
+function mergeSpan(entry: number) {
+  return { entry, length: exit - entry, centre: mergeEdge(entry, 0), inside: mergeEdge(entry, TURF_HALF_WIDTH) };
+}
+
+const fullMerge = mergeSpan(junction - 65);
+// The first 2600 m junction is only 20 m from the stalls.
+const startMerge = mergeSpan(FINISH_S - 2600 + NAKAYAMA_OUTER.circumference + 2);
+
+/** Use the same path for bodies, hoof contact and spray. Never move a starting stall. */
+export function runningPathFor(surface: TrackSurface, meters: number, course = racePathFor(surface, meters)): CoursePath {
+  if (surface !== "turf") return course;
+  // 2500 and 3200 pass through this junction on the approach to their first stand pass.
+  const lastLap = outerFinish(meters);
+  if (!lastLap && meters !== 2500 && meters !== 3200) return course;
+  const centre = emptyPoint(), inner = emptyPoint();
+  return {
+    circumference: course.circumference,
+    pointAt(s, lateral = 0, out = emptyPoint()) {
+      course.pointAt(s, lateral, out);
+      const launch = meters === 2600 && s < FINISH_S - NAKAYAMA_OUTER.circumference;
+      const span = launch ? startMerge : fullMerge;
+      const local = lastLap && !launch ? s : s + course.circumference;
+      if (local <= span.entry || local >= exit) return out;
+
+      // Leave the outside rail fixed. A horse already wide of the pack has
+      // less free space across the opening than the horses on the inside.
+      const room = launch ? 1 : Math.min(1, Math.max(0, (lateral + TURF_HALF_WIDTH - 0.75) / 19));
+      const t = (local - span.entry) / span.length;
+      span.centre(t, centre);
+      span.inside(t, inner);
+      const lane = lateral / TURF_HALF_WIDTH;
+      const x = out.x, z = out.z;
+      out.x += room * (centre.x + lane * (inner.x - centre.x) - out.x);
+      out.z += room * (centre.z + lane * (inner.z - centre.z) - out.z);
+      const dx = (1 - room) * out.dirX + room * (centre.dirX + lane * (inner.dirX - centre.dirX)) / span.length;
+      const dz = (1 - room) * out.dirZ + room * (centre.dirZ + lane * (inner.dirZ - centre.dirZ)) / span.length;
+      // Crossing the slope obliquely also moves the foot of the normal
+      // along the surveyed ribbon. Sample the height under the new line.
+      const along = (out.x - x) * out.dirX + (out.z - z) * out.dirZ;
+      out.y = course.pointAt(s + along, 0, centre).y;
+      // Where the two turf strips overlap the higher surface is visible.
+      NAKAYAMA_INNER.pointAt(local, 0, inner);
+      const forward = (out.x - inner.x) * inner.dirX + (out.z - inner.z) * inner.dirZ;
+      NAKAYAMA_INNER.pointAt(local + forward, 0, inner);
+      if (Math.hypot(out.x - inner.x, out.z - inner.z) < TURF_HALF_WIDTH) out.y = Math.max(out.y, inner.y);
+
+      const length = Math.hypot(dx, dz);
+      out.dirX = dx / length;
+      out.dirZ = dz / length;
+      return out;
+    },
+  };
+}
+
 export interface CourseSection {
   path: CoursePath;
   start: number;
@@ -266,6 +356,8 @@ export interface CourseSection {
   halfWidth: number;
   surface: TrackSurface;
 }
+// The turf start of the dirt sprint remains part of the dirt route.
+export const isDirtSection = (section: CourseSection) => section.surface === "dirt" || section.path === DIRT_CHUTE;
 const chuteSection = (path: StartChute, surface: TrackSurface, halfWidth: number): CourseSection => ({
   path,
   start: path.mergeS - path.length,
@@ -303,13 +395,14 @@ const sampledSections = COURSE_SECTIONS.map((section) => {
   });
 });
 /** Used at construction time to keep rails open at junctions and place scenery outside the racing strips. */
-export function nearestCoursePoint(x: number, z: number, skip?: CourseSection) {
+export function nearestCoursePoint(x: number, z: number, skip?: CourseSection | TrackSurface) {
   let best = Infinity;
   let clearance = Infinity;
   let index = 0;
   let closest = sampledSections[0][0];
   for (let i = 0; i < sampledSections.length; i++) {
-    if (skip === COURSE_SECTIONS[i]) continue;
+    const section = COURSE_SECTIONS[i];
+    if (skip === section || (typeof skip === "string" && isDirtSection(section) === (skip === "dirt"))) continue;
     let sectionBest = Infinity;
     for (const p of sampledSections[i]) {
       const d2 = (x - p.x) ** 2 + (z - p.z) ** 2;
@@ -333,12 +426,12 @@ export function nearestCoursePoint(x: number, z: number, skip?: CourseSection) {
 }
 
 /** Keep signs at the marked distance. Move them laterally past any intersecting racing strips. */
-export function tracksideOffset(path: CoursePath, s: number, preferred: number, radius: number) {
+export function tracksideOffset(path: CoursePath, s: number, preferred: number, radius: number, skip?: "dirt") {
   const side = Math.sign(preferred) || 1;
   let lateral = preferred;
   for (let step = 0; step < 80; step++) {
     const p = path.pointAt(s, lateral);
-    const { clearance } = nearestCoursePoint(p.x, p.z);
+    const { clearance } = nearestCoursePoint(p.x, p.z, skip);
     if (clearance >= radius + 0.15) break;
     lateral += side * Math.max(1, radius + 0.25 - clearance);
   }

@@ -16,7 +16,7 @@ const colors = ["#944", "#36a", "#695", "#da3", "#638", "#4aa", "#745", "#444"];
 
 async function createRenderer(backend: "webgl" | "webgpu") {
   const options = { antialias: false, powerPreference: "high-performance" } as const;
-  if (backend === "webgl") return { renderer: new THREE.WebGLRenderer(options), three: THREE };
+  if (backend === "webgl") return new THREE.WebGLRenderer(options);
 
   const three = await import("three/webgpu");
   const renderer = new three.WebGPURenderer(options);
@@ -26,14 +26,14 @@ async function createRenderer(backend: "webgl" | "webgpu") {
     renderer.dispose();
     throw new Error("この環境では WebGPU を初期化できませんでした。");
   }
-  return { renderer, three };
+  return renderer;
 }
 
 async function measure(backend: "webgl" | "webgpu") {
   const label = backend === "webgl" ? "WebGL" : "WebGPU";
   status.textContent = `${label} とモデルを読み込んでいます…`;
   await loadModel("thoroughbred.glb");
-  const { renderer, three } = await createRenderer(backend);
+  const renderer = await createRenderer(backend);
   renderer.setPixelRatio(1);
   renderer.setSize(WIDTH, HEIGHT, false);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -59,7 +59,7 @@ async function measure(backend: "webgl" | "webgpu") {
   const windAt = (position: THREE.Vector3) => wind.sample(position, windTime, sample);
   const horses = Array.from({ length: count }, (_, i) => {
     const color = colors[i % colors.length];
-    const horse = new HorseModel({ number: i + 1, name: String(i + 1), seed: 31 * (i + 1), color }, three, windAt);
+    const horse = new HorseModel({ number: i + 1, name: String(i + 1), seed: 31 * (i + 1), color });
     horse.root.position.set((i % 3 - 1) * 3, 0, (i - (count - 1) / 2) * 1.2);
     scene.add(horse.root);
     return horse;
@@ -70,7 +70,7 @@ async function measure(backend: "webgl" | "webgpu") {
     if (!(object instanceof THREE.Mesh)) return;
     const materials = Array.isArray(object.material) ? object.material : [object.material];
     for (const material of materials) {
-      if (!material.userData.hairPass) material.onBeforeCompile = THREE.Material.prototype.onBeforeCompile;
+      material.onBeforeCompile = THREE.Material.prototype.onBeforeCompile;
     }
   });
 
@@ -99,8 +99,8 @@ async function measure(backend: "webgl" | "webgpu") {
       previous = now;
       windTime = age / 1000;
       for (const horse of horses) {
+        horse.setWind(windAt(horse.root.position));
         horse.update(dt, 16, 0.7, age / 1000);
-        horse.sampleHoofContacts(0, () => {});
         horse.syncCoatSpace(camera, HEIGHT);
       }
       renderer.render(scene, camera);

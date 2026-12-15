@@ -17,7 +17,7 @@ const CLOSE_REMAINING_METERS = 250;
 /** 長いレースの道中で、残り距離と隊列を伝える地点（ゴールまでの残り m）。間が空きすぎないようにする */
 const FURLONG_CALLS = [2400, 2000, 1600, 1200, 800];
 /** 鼻先の距離で実況を選ぶ。 */
-const CLOSE_GAP = 3;
+const CLOSE_GAP = 1;
 const PHOTO_GAP = 0.45;
 
 export class Commentator {
@@ -31,6 +31,7 @@ export class Commentator {
   private readonly calledFurlongs = new Set<number>();
   private snapshot: { at: number; order: number[] } | null = null;
   private lastGap = Infinity;
+  private caption: { line: CommentaryLine; until: number; order: number[] } | null = null;
 
   constructor(
     private readonly names: string[],
@@ -39,10 +40,35 @@ export class Commentator {
 
   start(): CommentaryLine {
     this.lastAt = this.now();
-    return { key: "race.commentary.start" };
+    const line = { key: "race.commentary.start" };
+    this.caption = { line, until: 3, order: [] };
+    return line;
   }
 
-  feed(tick: RaceTick): CommentaryLine | null {
+  /** Keep a call only while it still describes the picture. A change of
+   * lead can occur before the next call is due. Compare runner IDs so
+   * two entries with the same name remain distinct. */
+  current(tick: RaceTick): CommentaryLine | null {
+    const line = this.feed(tick);
+    if (line) {
+      const count = line.key === "race.commentary.surge" ? 0
+        : line.params?.third ? 3 : line.params?.second ? 2 : 1;
+      this.caption = {
+        line, order: tick.order.slice(0, count),
+        until: tick.elapsedSeconds + (line.key === "race.commentary.close" ? 1.8 : 3.6),
+      };
+    }
+    if (!this.caption) return null;
+    const { line: call, order, until } = this.caption;
+    const stale = call.key === "race.commentary.close"
+      ? tick.gapTop2 >= CLOSE_GAP || order.some(i => i !== tick.order[0] && i !== tick.order[1])
+      : order.some((i, rank) => i !== tick.order[rank]);
+    if (!stale && tick.elapsedSeconds < until) return call;
+    this.caption = null;
+    return null;
+  }
+
+  private feed(tick: RaceTick): CommentaryLine | null {
     const now = this.now();
     const [first, second, third] = tick.order;
     const name = (i: number | undefined) => (i === undefined ? "" : (this.names[i] ?? ""));
@@ -70,15 +96,15 @@ export class Commentator {
       return line;
     };
 
-    const leaderChanged = first !== this.leader;
-    this.leader = first;
-
     const previousLaps = this.previousLaps;
     this.previousLaps = tick.fullLapsRemaining;
     if (previousLaps !== undefined && tick.fullLapsRemaining < previousLaps) {
+      this.leader = first;
       return say({ key: "race.commentary.standPass", params: { name: name(first), laps: String(tick.fullLapsRemaining + 1) } });
     }
     if (!ready) return null;
+    const leaderChanged = first !== this.leader;
+    this.leader = first;
 
     if (!this.saidClose && tick.remainingMeters < CLOSE_REMAINING_METERS && tick.gapTop2 < CLOSE_GAP) {
       this.saidClose = true;

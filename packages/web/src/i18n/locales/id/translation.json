@@ -119,7 +119,7 @@
     "mapCredit": "Diolah dari ubin vektor dan foto udara GSI Jepang",
     "licenses": "Lisensi",
     "licenseCourse": "Latar 3D arena pacuan",
-    "licenseHairShader": "three.js hair shader (MIT)",
+    "licenseTextures": "Tekstur penonton dan kuda",
     "webglError": "Browser Anda tidak mendukung grafis 3D, jadi mode Pacuan tidak dapat ditampilkan.",
     "needTwo": "Tambahkan minimal 2 kuda untuk balapan",
     "overflow": "Maksimal {{max}} kuda ({{count}} dikeluarkan)",

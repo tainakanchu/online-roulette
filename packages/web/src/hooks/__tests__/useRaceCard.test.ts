@@ -1,6 +1,8 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { useRaceCard } from "../useRaceCard";
+import { prepareOdds } from "../raceOddsWorker";
+import { raceTarget } from "@tainakanchu/roulette-core";
 import {
   getOwnValue,
   loadActivityCache,
@@ -9,6 +11,7 @@ import {
 } from "../../utils/horseRaceStorage";
 import { fetchGitHubActivity } from "../../utils/githubActivity";
 
+jest.mock("../raceOddsWorker", () => ({ prepareOdds: jest.fn() }));
 jest.mock("../../utils/githubActivity", () => ({
   ...jest.requireActual("../../utils/githubActivity"),
   fetchGitHubActivity: jest.fn(),
@@ -23,6 +26,47 @@ afterAll(() => {
 });
 
 const names = ["constructor", "toString", "__proto__", "hasOwnProperty"];
+
+it.each(["ready", "outdated", "pending"] as const)("uses only matching predictions at confirmation (%s)", (state) => {
+  window.localStorage.clear();
+  const root = createRoot(document.createElement("div"));
+  let card: ReturnType<typeof useRaceCard>;
+  function Harness() {
+    card = useRaceCard(names);
+    return null;
+  }
+  const stop = jest.fn();
+  const worker = jest.mocked(prepareOdds).mockReset().mockReturnValue(stop);
+  const values = [0.123, 0.234, 0.321, 0.322];
+  try {
+    act(() => root.render(createElement(Harness)));
+    const original = card!.entries;
+    const record = { timestamp: 123, order: names, distance: card!.distance };
+    act(() => card!.prepareNextRace(record.order));
+    const [[strengths, styles, target, trials], resolve] = worker.mock.calls[0];
+    expect(target).toBe(raceTarget(record.distance));
+    expect(trials).toBe(900);
+    if (state !== "pending") act(() => resolve(values));
+    expect(card!.entries).toBe(original);
+    expect(card!.history).toEqual([]);
+    if (state === "outdated") act(() => card!.setDistance(record.distance === 1200 ? 2400 : 1200));
+    act(() => card!.recordRace(record));
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(card!.history).toEqual([record]);
+    expect(card!.entries.map((e) => e.strength)).toEqual(strengths);
+    expect(card!.entries.map((e) => e.style)).toEqual(styles);
+    const actual = card!.entries.map((e) => e.probability);
+    if (state === "ready") expect(actual).toEqual(values);
+    else expect(actual).not.toEqual(values);
+    if (state === "pending") {
+      act(() => resolve(values));
+      expect(card!.entries.map((e) => e.probability)).toEqual(actual);
+    }
+  } finally {
+    act(() => root.unmount());
+    window.localStorage.clear();
+  }
+});
 
 it("handles prototype key horse names through rendering, fetching and login storage", async () => {
   window.localStorage.clear();

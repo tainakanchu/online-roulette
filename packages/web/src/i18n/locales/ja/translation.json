@@ -119,7 +119,7 @@
     "mapCredit": "国土地理院最適化ベクトルタイル・地理院タイルを加工して作成",
     "licenses": "ライセンス",
     "licenseCourse": "中山競馬場と周辺の3D背景",
-    "licenseHairShader": "three.js hair shader（MIT）",
+    "licenseTextures": "観客と馬の画像素材",
     "webglError": "3D 表示に対応していないブラウザのため、競馬モードを表示できません。",
     "needTwo": "2頭以上で出走できます",
     "overflow": "出走できるのは{{max}}頭までです（{{count}}頭は除外）",

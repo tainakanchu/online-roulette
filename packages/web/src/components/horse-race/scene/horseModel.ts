@@ -1,41 +1,43 @@
 import * as THREE from "three";
-import { drapedCloth, earShell, headShape, hoof, oval, piping } from "./horseAnatomy";
-import { batchRigidMeshes, fitBridle, fitSaddle, Reins } from "./horseTack";
-import { addDetail } from "./newsMaterials";
-import { getNoise3D } from "./noise3d";
-import { acquirePortraits, createRiderFace, fitHeadPortrait } from "./horsePortraits";
+import { centroidColors } from "./centroidColors";
+import { horseWeight } from "../../../utils/paddock";
+import { adjustWithers, horseBuild, ribExpansion } from "./horseBuild";
+import { earMaterial } from "./horseEar";
+import { earShell, EYE, faceFringe, HEAD_SIDES, headShape, headSurface, horseEye, jawRelease, NECK_ROOT, NECK_LENGTH, noseProjection, nostrilFlare } from "./horseAnatomy";
+import { hoof, hoofMaterial } from "./horseHoof";
+import { HorseMane, groomedMane, ManeContact } from "./horseMane";
+import { poseScapula } from "./horseMuscles";
+import { pollProfile } from "./pollProfile";
+import { batchRigidMeshes, BIT_RING, bootLeather, fitBridle, fitSaddle, numberCloth, Reins, workedLeather } from "./horseTack";
+import { acquirePortraits, createRiderFace, fitHeadPortrait, goggleMaterial } from "./horsePortraits";
+import { eyeMaterial } from "./horseEyeOptics";
 import { dressJockey, wovenFabric, type JockeyRig } from "./horseRider";
-import type { JockeyPoseInput } from "./jockeyPose";
-import { fitSkin } from "./thoroughbredSkin";
 import { FinishRider } from "./finishRider";
-import { HorseRig, WALK_STRIDE, type HorseMotion } from "./horseRig";
-import { createCoatMaterial, createCoatUniforms, setCoatAccent, type CoatMarking } from "./horseCoat";
-import { raceHairMaterials } from "./hairMaterials";
+import type { JockeyPoseInput } from "./jockeyPose";
+import { fitSkin, LIMBS, NECK_ANGLE, HIP_HEIGHT, UPPER_LENGTH, CANNON_LENGTH } from "./thoroughbredSkin";
+import { coatDampness, createCoatMaterial, createCoatUniforms, horseBlink, racingCoat, setCoatAccent, type CoatMarking } from "./horseCoat";
+import { acquireHorseFur } from "./horseFur";
+import { blinkerCups, raceGear } from "./raceGear";
 import { HorseTail } from "./horseTail";
-import { HorseMane } from "./horseMane";
-import type { HairBackend } from "../../../../vendor/threejs-hair-shader/hair-shader.js";
-import { gallopCadence, gallopElevation, gallopPitch } from "./horseGait";
-import { createNameLabelTexture, createSilkTexture } from "./textures";
-import { createZekkenTexture } from "./paddockTextures";
+import { footCycle, HomeStraight } from "./gallopLead";
+import type { LegPose, UpperBodyPose } from "./limbMotion";
+import { SOLE_CENTER, SOLE_DEPTH, supportHoof } from "./hoofSupport";
+import { articulateHoof, GallopContacts, gallopContactTime, GallopLeg, gallopRoll, hockBend, poseThigh, WALK_MAX_SPEED } from "./horseGallop";
+import { gallopCadence, gallopEarTurn, gallopElevation, gallopPhase, gallopPitch, HorseWalk, GallopCarriage, poseEar, RACE_NECK, RACE_FACE } from "./horseGait";
+import { StallAttention } from "./stallAttention";
+import { createNameLabelTexture, createSilkBadge, createSilkTexture, racingColours } from "./textures";
+import { saddleclothFor, type Saddlecloth } from "./saddlecloth";
+import { createZekkenTexture, printZekken } from "./paddockTextures";
 import {
+  createAvatarBadgeTexture,
+  createAvatarDecal,
+  createAvatarDecalMaterial,
   extractAvatarColors,
   loadGitHubAvatar,
 } from "./githubAvatar";
 
 // 競走馬と騎手。馬体は +X 方向を向く。
 
-const COATS = [
-  { body: "#654336", mane: "#151313" }, // 鹿毛
-  { body: "#845132", mane: "#402a25" }, // 栗毛
-  { body: "#503b33", mane: "#141415" }, // 黒鹿毛
-  { body: "#383439", mane: "#151417" }, // 青毛
-  { body: "#918e89", mane: "#575757" }, // 芦毛
-  { body: "#664034", mane: "#8d7665" }, // 栃栗毛
-];
-
-const SILK_ACCENTS = ["#ffffff", "#111111", "#ffd23f", "#e53935", "#1e88e5", "#43a047"];
-/** 芦毛（まだら模様をつける毛色） */
-const GREY_COAT = 4;
 const MARKINGS: CoatMarking[] = ["none", "star", "blaze"];
 
 export interface HorseSpec {
@@ -47,18 +49,22 @@ export interface HorseSpec {
   login?: string;
 }
 
-/**
- * 走っているときの鼻先が、馬の中心（root）からどれだけ前にあるか（ワールド単位）。
- * 首の付け根 0.78 から、首（長さ 0.98、ギャロップの平均の角度 0.78rad）と、頭（首に対して −1.55rad）の鼻先まで 0.72 を足した長さ。
- * JRA の着順は鼻先（鼻端）が決勝線に達した順なので、レースの位置はこの鼻先の位置として描く
- */
-export const HORSE_NOSE_REACH = 0.78 + 0.98 * Math.cos(0.78) + 0.72 * Math.cos(0.78 - 1.55);
+interface Leg {
+  hipX: number;
+  hipZ: number;
+  shoulder: THREE.Group;
+  upper: THREE.Group;
+  lower: THREE.Group;
+  foot: THREE.Group;
+  shoe: THREE.Bone;
+  front: boolean;
+  load: number;
+}
 
-/** これより遅いと並足で歩く（ワールド単位/秒） */
-const WALK_MAX_SPEED = 4;
-/** Radius of a hoof sole and how close above the track it counts as touching, in metres. */
-const SOLE_RADIUS = 0.05;
-const CONTACT_MARGIN = 0.018;
+// Project the leading lip onto the track at the mean gallop pose. The
+// muzzle is a rounded profile, with the foremost point above its centre.
+export const HORSE_NOSE_REACH = noseProjection(0, RACE_NECK, RACE_FACE - RACE_NECK);
+
 // From the closed stall stance through compression, push-off, flight and the
 // first forefoot contact. Distances are relative to each shoulder/hip (metres).
 type LaunchPose = readonly [time: number, reach: number, height: number, pitch: number];
@@ -68,9 +74,9 @@ const HIND_LAUNCH: LaunchPose[] = [
   [0.53, -0.59, 0.43, -0.75], [0.65, 0.29, 0.58, -0.51], [0.79, 0.68, 0, 0], [0.93, -0.23, 0, 0],
 ];
 const FORE_LAUNCH: LaunchPose[] = [
-  [0, 0.025, 0, 0], [0.10, -0.12, 0, -0.04], [0.22, -0.40, 0.27, -0.67],
+  [0, 0.025, 0, 0], [0.10, -0.035, 0, -0.04], [0.22, -0.40, 0.27, -0.67],
   [0.34, -0.14, 0.60, -0.89], [0.45, 0.53, 0.44, -0.35],
-  [0.55, 0.81, 0.10, 0.06], [0.59, 0.74, 0, 0], [0.76, -0.52, 0, -0.07], [0.93, -0.61, 0.44, -0.79],
+  [0.55, 0.81, 0.10, 0.06], [0.59, 0.74, 0, 0], [0.76, -0.25, 0, -0.07], [0.93, -0.61, 0.44, -0.79],
 ];
 
 function launchPose(keys: LaunchPose[], time: number, out: THREE.Vector3) {
@@ -82,100 +88,112 @@ function launchPose(keys: LaunchPose[], time: number, out: THREE.Vector3) {
 }
 
 export class HorseModel {
+  readonly finishRider: FinishRider;
+  readonly silkBadge: HTMLCanvasElement;
   readonly root = new THREE.Group();
-  silkAtlas: HTMLCanvasElement;
   readonly label: THREE.Sprite;
-  private readonly rig = new HorseRig();
-  private readonly body = this.rig.body;
-  private readonly neck = this.rig.neck;
-  private readonly head = this.rig.head;
-  private readonly legs = this.rig.legs;
-  private readonly mixer = new THREE.AnimationMixer(this.root);
-  private action?: THREE.AnimationAction;
+  private readonly cloth: THREE.CanvasTexture;
+  private readonly hem: number[];
+  private readonly updateHemShade: () => void;
+  private design = saddleclothFor("G1", "");
+  private avatar?: HTMLImageElement;
+  private readonly body = new THREE.Group();
+  private readonly neck = new THREE.Group();
+  private readonly head = new THREE.Group();
+  private readonly ears: THREE.InstancedMesh;
+  private readonly hooves: THREE.InstancedMesh;
+  private readonly shoeFrame = new THREE.Matrix4();
+  private readonly earPose = new THREE.Object3D();
+  private readonly walking: HorseWalk;
   private readonly tail: HorseTail;
   private readonly mane: HorseMane;
-  private readonly hairWind = new THREE.Vector3();
-  private resetSecondaryMotion = false;
+  private readonly maneContact = new ManeContact();
   private readonly jockey = new THREE.Group();
   private readonly rider: JockeyRig;
   private readonly riderFrame: JockeyPoseInput = { phase: 0, speed: 0, effort: 0, bodyLift: 0, bodyPitch: 0, neckPitch: 0.92 };
   private readonly reins: Reins;
-  readonly finishRider: FinishRider;
+  private readonly legs: Leg[] = [];
   private readonly skinDetail: ReturnType<typeof fitSkin>;
+  private readonly localUp = new THREE.Vector3();
+  private withers = 0;
   private readonly disposables: Array<{ dispose: () => void }> = [];
-  private grounded = 0;
-  private readonly hoofCenter = new THREE.Vector3();
-  private readonly contactPoint = new THREE.Vector3();
+  /** Bits for left/right hind hoof leaving the turf during this frame. */
+  hoofStrikes = 0;
+  /** All four feet, on contact rather than at the end of stance. */
+  hoofLandings = 0;
+  /** Local rise per metre along the track. Zero on the paddock floor. */
+  groundGrade = 0;
+  /** Weight of the timing plane constraint as the horse passes the post. */
+  finishAlignment = 0;
+  readonly homeStraight = new HomeStraight();
+  private readonly support = { ankleY: 0, pitch: 0 };
   private phase: number;
+  private strideRate?: number;
   private lastRaceTime = -1;
-  private readonly footTarget = this.rig.footTarget;
+  private readonly gallop = new GallopLeg();
+  private readonly carriage: GallopCarriage;
+  private readonly stall: StallAttention;
+  private readonly contacts = new GallopContacts();
+  private bank = 0;
   private readonly launchTarget = new THREE.Vector3();
   private idleTime = 0;
-  private readonly coatUniforms = createCoatUniforms();
-  /** 汗のツヤ 0..1。走るほど増え、止まると引いていく */
-  private sweat = 0;
+  private readonly coatUniforms: ReturnType<typeof createCoatUniforms>;
+  readonly reflectionTrack = new THREE.Vector4(0, 0, 0, 0);
+  readonly reflectionRing = new THREE.Vector4(0, 0, 0, 0);
+  private readonly muzzle: THREE.Mesh;
   private disposed = false;
 
-  constructor(readonly spec: HorseSpec, hairBackend: HairBackend = THREE,
-    private readonly windAt?: (position: THREE.Vector3) => THREE.Vector3) {
+  constructor(readonly spec: HorseSpec) {
     const seed = spec.seed >>> 0;
-    const coatIndex = seed % COATS.length;
-    const coat = COATS[coatIndex];
+    this.coatUniforms = createCoatUniforms(this.track(acquireHorseFur()).texture, seed);
+    const coat = racingCoat(seed);
     this.phase = (seed % 628) / 100;
+    this.walking = new HorseWalk(seed);
+    this.carriage = new GallopCarriage(seed);
+    this.stall = new StallAttention(seed);
 
-    const coatOptions = { color: coat.body, roughness: 0.64, metalness: 0, dapple: coatIndex === GREY_COAT };
+    const portraits = this.track(acquirePortraits());
+    const socks = (seed >>> 4) % 4;
+    const gear = raceGear(seed);
+    const coatOptions = { color: coat.body, roughness: 0.64, metalness: 0, dapple: coat.dapple, gear, neck: portraits.neck };
     // 皮膚全体の毛並みは、関節を曲げる前の立ち姿に固定する。
     const bodyMat = this.track(createCoatMaterial(this.coatUniforms, {
-      ...coatOptions, space: "part", skin: { socks: (seed >>> 4) % 4, darkPoints: coatIndex === 0 || coatIndex === 2 },
+      ...coatOptions, space: "part",
+      skin: {
+        socks, darkPoints: coat.darkPoints,
+        webbing: seed % 4, trim: spec.color, coat: portraits.coat,
+      },
     }));
     // 顔の白斑（なし・星・流星）。流星のときは額の星もつける
-    const portraits = this.track(acquirePortraits());
     const marking = MARKINGS[(seed >>> 9) % MARKINGS.length];
     const faceMat = this.track(createCoatMaterial(this.coatUniforms, { ...coatOptions, space: "part", marking, facePlate: portraits.horse }));
-    const maneMat = this.track(
-      new THREE.MeshStandardMaterial({ color: coat.mane, roughness: 0.8 })
-    );
-    const [inner, outer] = raceHairMaterials(hairBackend, portraits.mane,
-      new THREE.Color(coat.mane).lerp(new THREE.Color(coat.body), 0.24));
-    const earMat = this.track(addDetail(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, side: THREE.DoubleSide }), {
-      texture: getNoise3D(), period: 0.12, space: "object",
-      color: `vec4 fur = texture(uDetail, vDetailPos * vec3(1.0, 0.21, 1.0));
-        diffuseColor.rgb *= 0.76 + 0.40 * fur.r + 0.10 * detail.g;`,
-    }));
-    const hoofMat = this.track(addDetail(new THREE.MeshStandardMaterial({ color: "#494038", roughness: 0.64 }), {
-      texture: getNoise3D(), period: 0.25, space: "object",
-      color: `detail = texture(uDetail, vDetailPos * vec3(1.0, 0.16, 1.0));
-        diffuseColor.rgb *= 0.60 + 0.65 * detail.r + 0.13 * detail.g;`,
-      roughness: "roughnessFactor += 0.16 * (detail.r - 0.5);", bump: 0.00045,
-    }));
-    const leather = (color: string, roughness: number) => this.track(addDetail(new THREE.MeshStandardMaterial({ color, roughness }), {
-      texture: portraits.leather, period: 0.18, space: "object",
-      color: `vec4 fineGrain = texture(uDetail, vDetailPos.yzx * 2.17 + vec3(0.38, 0.17, 0.61));
-        detail = mix(detail, fineGrain, 0.48);
-        diffuseColor.rgb *= 1.0 + 2.2 * (detail.r - 0.5) - 0.20 * detail.g;`,
-      roughness: "roughnessFactor += 1.4 * (detail.b - 0.45);", bump: 0.0015,
-    }));
-    const leatherMat = leather("#3e2e25", 0.52);
-    const eyeMat = this.track(new THREE.MeshPhysicalMaterial({
-      color: "#332c29", roughness: 0.13, specularIntensity: 0.76, clearcoat: 1, clearcoatRoughness: 0.08,
-      transparent: true, opacity: 0.14, depthWrite: false,
-    }));
-    const accent = SILK_ACCENTS[(seed >>> 6) % SILK_ACCENTS.length];
-    const silkTex = this.track(
-      createSilkTexture(spec.color, seed >>> 3, accent)
-    );
-    this.silkAtlas = silkTex.image;
-    const silkMat = this.track(
-      wovenFabric(new THREE.MeshPhysicalMaterial({ map: silkTex, roughness: 0.59, sheen: 0.53, sheenColor: "#b5c0c8", sheenRoughness: 0.76 }))
-    );
-    const capMat = this.track(wovenFabric(new THREE.MeshPhysicalMaterial({ color: spec.color, roughness: 0.61, sheen: 0.42, sheenRoughness: 0.72, sheenColor: "#c3c2be" })));
-    const breechesMat = this.track(wovenFabric(new THREE.MeshStandardMaterial({ color: "#dedbd6", map: portraits.breeches, roughness: 0.81 })));
-    const bootMat = leather("#282321", 0.45);
+    const hairCards = this.track(groomedMane(coat.mane, coat.body, portraits.hair, this.maneContact));
+    const earMat = this.track(earMaterial(this.coatUniforms.uHorseFur));
+    const hoofMat = this.track(hoofMaterial(socks, this.coatUniforms.uSand, this.coatUniforms.uSweat, seed));
+    const rein = new THREE.Color(spec.color).multiplyScalar(0.21);
+    const leatherMat = this.track(workedLeather("#332018", 0.53, this.coatUniforms.shade, rein));
+    const eyeMat = this.track(eyeMaterial(this.coatUniforms, coat, this.reflectionTrack, this.reflectionRing));
+    const silks = racingColours(spec.color, seed);
+    this.coatUniforms.pack.setColours(coat.body, silks);
+    const silkTex = this.track(createSilkTexture(silks, seed >>> 3));
+    this.silkBadge = createSilkBadge(silkTex.image);
+    const silkMat = this.track(wovenFabric(new THREE.MeshPhysicalMaterial({
+      map: silkTex, roughness: 0.665, sheen: 0.23, sheenColor: "#d5cfca", sheenRoughness: 0.74,
+    }), "silk", this.coatUniforms));
+    const capMat = this.track(wovenFabric(new THREE.MeshPhysicalMaterial({
+      color: spec.color, roughness: 0.73, sheen: 0.20, sheenRoughness: 0.83, sheenColor: "#c3c2be",
+    }), "cap", this.coatUniforms));
+    const breechesMat = this.track(wovenFabric(
+      new THREE.MeshStandardMaterial({ color: "#e1ded7", roughness: 0.87 }), "breeches", this.coatUniforms
+    ));
+    const bootMat = this.track(workedLeather("#221d1b", 0.50));
+    const shaftMat = this.track(bootLeather(this.coatUniforms));
     const skinMat = this.track(new THREE.MeshStandardMaterial({ color: "#bc8371", roughness: 0.79 }));
     // ゼッケン（JRA と同じく馬番と馬名）。パドックでは騎手がいないので、鞍の下の布がよく見える
-    const clothTex = this.track(createZekkenTexture(spec.number, spec.name, spec.color));
+    this.cloth = this.track(createZekkenTexture(spec.number, spec.name, this.design));
     const clothMat = this.track(
-      wovenFabric(new THREE.MeshStandardMaterial({ map: clothTex, roughness: 0.8, side: THREE.DoubleSide }))
+      wovenFabric(new THREE.MeshStandardMaterial({ map: this.cloth, roughness: 0.8, side: THREE.DoubleSide }),
+        "saddlecloth", this.coatUniforms)
     );
 
     const mesh = (geometry: THREE.BufferGeometry, material: THREE.Material) => {
@@ -187,54 +205,104 @@ export class HorseModel {
 
     // ----- 胴体 -----
     this.root.add(this.body);
-    const hair = [this.track(inner), this.track(outer)];
-    this.mane = new HorseMane(hair, seed);
-    this.neck.add(this.mane.neck);
-    this.head.add(mesh(fitHeadPortrait(headShape(), 36), faceMat), this.mane.forelock);
-    const ironMat = this.track(new THREE.MeshStandardMaterial({ color: "#afaea6", metalness: 0.76, roughness: 0.32 }));
+    this.neck.position.set(...NECK_ROOT);
+    this.neck.rotation.z = NECK_ANGLE;
+    this.body.add(this.neck);
+    const face = fitHeadPortrait(headShape(seed), HEAD_SIDES);
+    const surface = headSurface(face);
+    this.mane = new HorseMane(seed, hairCards, surface.rim(0.11, 0).y);
+    this.neck.add(this.mane.crest);
+    this.head.position.set(NECK_LENGTH, 0, 0);
+    this.head.rotation.z = -1.6;
+    this.coatUniforms.uHeadToNeck.value = this.head.quaternion;
+    this.neck.add(this.head);
+    const fringe = mesh(faceFringe(face, surface), eyeMat);
+    fringe.castShadow = false;
+    this.muzzle = mesh(face, faceMat);
+    this.head.add(this.muzzle, fringe, this.mane.forelock);
+    const ironMat = this.track(new THREE.MeshStandardMaterial({ color: "#ccbea4", metalness: 0.63, roughness: 0.27 }));
+    this.ears = this.track(new THREE.InstancedMesh(earShell(coat.body), earMat, 2));
+    this.ears.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.ears.castShadow = this.ears.receiveShadow = true;
+    this.poseEars();
+    this.head.add(this.ears);
     for (const side of [-1, 1]) {
-      const ear = mesh(earShell(coat.body), earMat);
-      ear.position.set(-0.055, 0.106, side * 0.074);
-      ear.rotation.z = 0.71 + 0.16 * side;
-      ear.rotation.x = side * 0.31;
-      ear.rotation.y = side * -0.39;
-      const eye = mesh(oval(0.032, 0.019, 0.010), eyeMat);
-      eye.position.set(0.128, 0.057, side * 0.157);
-      const lip = mesh(piping([[0.50, -0.072, side * 0.081], [0.594, -0.081, side * 0.105], [0.686, -0.079, side * 0.102], [0.718, -0.063, side * 0.064]], 0.005), maneMat);
+      const eye = mesh(horseEye(surface, side), eyeMat);
       eye.castShadow = false;
-      this.head.add(ear, eye, lip);
+      this.head.add(eye);
     }
-    fitBridle(this.head, mesh, leatherMat, ironMat);
+    fitBridle(this.head, surface, mesh, leatherMat, ironMat, capMat);
+    if (gear.hood) {
+      const guard = this.track(new THREE.MeshStandardMaterial({ roughness: 0.48, vertexColors: true }));
+      guard.onBeforeCompile = centroidColors;
+      this.head.add(mesh(blinkerCups(surface), guard));
+      // The snaps are part of the same rigid batch as the bridle buckles.
+      for (const side of [-1, 1]) {
+        for (const [x, y] of [[0.147, 0.060], [0.314, 0.065]]) {
+          const snap = mesh(new THREE.SphereGeometry(0.0049, 10, 6), ironMat);
+          snap.position.set(x, y, side * (surface.flank(x, y) + 0.002));
+          snap.rotation.set(-0.40 * side, (x > EYE.x ? 0.52 : -0.15) * side, 0);
+          snap.scale.z = 0.59;
+          this.head.add(snap);
+        }
+      }
+    }
 
-    this.tail = this.track(new HorseTail(seed, hair, portraits.mane));
+    this.tail = this.track(new HorseTail(spec.seed, coat.mane, portraits.hair));
     this.body.add(this.tail.mesh);
 
     // ----- 脚 -----
-    for (const leg of this.legs) leg.foot.add(mesh(hoof(), hoofMat));
-    this.skinDetail = this.track(fitSkin(this.rig, bodyMat));
+    this.hooves = this.track(new THREE.InstancedMesh(hoof(), hoofMat, LIMBS.length));
+    this.hooves.name = "Hooves";
+    this.hooves.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.hooves.castShadow = this.hooves.receiveShadow = true;
+    // Includes the launch, the airborne reach and feet passing under the
+    // barrel. A bound computed from the first standing pose would clip.
+    this.hooves.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.46, 0), 2.28);
+    this.body.add(this.hooves);
+    LIMBS.forEach(({ x, z, front }) => {
+      const upper = new THREE.Group(), lower = new THREE.Group(), foot = new THREE.Group();
+      upper.position.set(x, HIP_HEIGHT, z);
+      const shoulder = new THREE.Group();
+      shoulder.position.copy(upper.position);
+      lower.position.y = -UPPER_LENGTH;
+      foot.position.y = -CANNON_LENGTH;
+      const shoe = new THREE.Bone();
+      foot.add(shoe);
+      lower.add(foot);
+      upper.add(lower);
+      this.body.add(upper, shoulder);
+      this.legs.push({ hipX: x, hipZ: z, upper, lower, foot, shoulder, shoe, front, load: 0 });
+    });
+
+    this.skinDetail = this.track(fitSkin(this.body, this.neck, this.legs, bodyMat));
+    this.setWeight(horseWeight(seed, 0));
+    this.poseShoesAndShade();
     const { skin } = this.skinDetail;
-    fitSaddle(this.body, mesh, leatherMat, ironMat);
-    for (const side of [-1, 1]) this.body.add(mesh(drapedCloth(side), clothMat));
+    this.coatUniforms.uPoll.value = pollProfile(skin.geometry);
+    const stirrupMat = this.track(new THREE.MeshStandardMaterial({ color: "#94999b", metalness: 0.74, roughness: 0.34 }));
+    fitSaddle(this.body, mesh, leatherMat, stirrupMat);
+    const panel = mesh(numberCloth(), clothMat);
+    this.hem = panel.morphTargetInfluences!;
+    this.updateHemShade = this.coatUniforms.shade.bindHem(panel);
+    this.body.add(panel);
     this.body.add(this.jockey);
     this.rider = this.track(dressJockey(this.jockey, {
-      silk: silkMat, trim: this.track(wovenFabric(new THREE.MeshStandardMaterial({ color: accent, roughness: 0.68 }))), cap: capMat, breeches: breechesMat, boot: bootMat, skin: skinMat,
-      face: this.track(createRiderFace(portraits.rider, (seed >>> 10) % 2)),
-      lens: this.track(new THREE.MeshPhysicalMaterial({
-        color: "#bcab80", roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.06,
-        transparent: true, opacity: 0.28, depthWrite: false,
-      })),
+      silk: silkMat, trim: this.track(new THREE.MeshStandardMaterial({ color: silks.trim, roughness: 0.68 })),
+      cap: capMat, breeches: breechesMat, boot: bootMat, shaft: shaftMat, skin: skinMat,
+      face: this.track(createRiderFace(portraits.rider, (seed >>> 10) % 2, this.coatUniforms)),
+      lens: this.track(goggleMaterial(["#211a15", "#172629", "#311d0d", "#11141b"][(seed >>> 11) % 4],
+        this.coatUniforms, this.reflectionTrack)),
     }, mesh, seed));
-    const [leftHand, rightHand] = this.rider.articulation.sides.map(side => side.grip);
-    this.mane.bindRiderContacts(this.jockey, [
-      { parent: this.rider.articulation.chest, center: new THREE.Vector3(0, 0.30, 0), radius: 0.19 },
-      { parent: leftHand, center: new THREE.Vector3(), radius: 0.052 },
-      { parent: rightHand, center: new THREE.Vector3(), radius: 0.052 },
-    ]);
-    this.reins = new Reins(leatherMat);
-    this.finishRider = new FinishRider(this.rider, this.jockey, this.neck, this.head, this.reins);
+    // Keep the jacket's back-face shader independent of the double-sided
+    // saddlecloth, even when their morph counts match at the edge of a cut.
+    this.rider.torso.customDepthMaterial = this.track(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
+    this.coatUniforms.shade.bind(this.rider.sides);
+    this.reins = new Reins(leatherMat, skin, this.coatUniforms.shade.uReins.value);
     this.body.add(this.reins.mesh);
+    this.finishRider = new FinishRider(this.rider, this.jockey, this.neck, this.head, this.reins, this.maneContact);
     this.poseMountedRider();
-    batchRigidMeshes(this.root, new Set([skin, this.rider.torso, this.tail.mesh, this.reins.mesh]));
+    batchRigidMeshes(this.root, new Set([this.rider.torso, this.reins.mesh]));
     this.root.traverse(object => { if (object instanceof THREE.Mesh && object !== skin) this.track(object.geometry); });
 
     // ----- 馬名ラベル -----
@@ -250,11 +318,23 @@ export class HorseModel {
     this.label.layers.set(1);
     this.root.add(this.label);
 
-    if (spec.login) void this.applyAvatar(spec.login, clothMat, silkMat, accent);
+    if (spec.login) void this.applyAvatar(spec.login, this.rider.torso);
+  }
+
+  setWeight(weight: number) {
+    const build = horseBuild(this.spec.seed, weight);
+    this.withers = build.height;
+    this.skinDetail.setBuild(build.volume, build.frame);
+  }
+
+  setSaddlecloth(design: Saddlecloth) {
+    if (this.design === design) return;
+    this.design = design;
+    printZekken(this.cloth, this.spec.number, this.spec.name, design, this.avatar);
   }
 
   /** アバターが読めたら、ゼッケンを描き直し、勝負服の背中に貼り、毛色に斑を足す。読めなければ今の見た目のまま */
-  private async applyAvatar(login: string, clothMat: THREE.MeshStandardMaterial, silkMat: THREE.MeshStandardMaterial, accent: string) {
+  private async applyAvatar(login: string, jockeyTorso: THREE.Mesh) {
     let image: HTMLImageElement;
     try {
       image = await loadGitHubAvatar(login);
@@ -262,12 +342,20 @@ export class HorseModel {
       return;
     }
     if (this.disposed) return;
-    clothMat.map = this.track(createZekkenTexture(this.spec.number, this.spec.name, this.spec.color, image));
-    clothMat.needsUpdate = true;
-    const silk = this.track(createSilkTexture(this.spec.color, this.spec.seed >>> 3, accent, image));
-    this.silkAtlas = silk.image;
-    silkMat.map = silk;
-    silkMat.needsUpdate = true;
+    this.avatar = image;
+    printZekken(this.cloth, this.spec.number, this.spec.name, this.design, image);
+    // 背中（前傾した胴の -X 側）。上は頭の向き
+    const material = this.track(createAvatarDecalMaterial());
+    material.map = this.track(createAvatarBadgeTexture(image));
+    const decal = createAvatarDecal(
+      jockeyTorso,
+      new THREE.Vector3(-0.126, 0.025, 0),
+      new THREE.Vector3(-1, 0, 0),
+      new THREE.Vector3(0, 1, 0),
+      0.26,
+      material
+    );
+    this.track(decal.geometry);
     const colors = extractAvatarColors(image);
     if (colors) setCoatAccent(this.coatUniforms, colors);
   }
@@ -277,50 +365,105 @@ export class HorseModel {
     return item;
   }
 
+  // Evaluate from the track coordinate on every cut, including replays.
+  setKickback(metresOnSand: number, wetness: number, spray = 0) {
+    this.coatUniforms.uSpray.value = metresOnSand > 0 ? spray : 0;
+    const coverage = 1 - Math.exp(-metresOnSand * (0.0034 + 0.0016 * wetness));
+    this.coatUniforms.uSand.value.set(coverage * (0.54 + 0.46 * wetness), wetness);
+  }
+
   /**
    * @param dt 経過秒
    * @param speed 前進速度（ワールド単位/秒）
    * @param effort 追い込み具合 0..1（騎手のアクション）
    * @param raceElapsed 発走からの秒数。ゲート待機中は負、パドックと入線後は未指定
+   * @param distance ゲートからの走行距離。リプレイでも同じ時刻・位置で同じ脚が接地する
+   * @param courseTime 入線後も連続する発走からの秒数。蹄の接地と騎手の呼吸・まばたきに使う
    */
-  update(dt: number, speed: number, effort = 0, raceElapsed?: number, turnLean = 0, runOut = 0) {
-    this.finishRider.reset();
+  update(dt: number, speed: number, effort = 0, raceElapsed?: number, turnLean = 0, runOut = 0,
+    distance?: number, courseTime?: number) {
+    this.reflectionRing.setScalar(0);
+    if (distance === undefined) {
+      this.reflectionTrack.setScalar(0);
+      this.coatUniforms.uSand.value.set(0, 0);
+      this.coatUniforms.uSpray.value = 0;
+    }
     const gallopTime = raceElapsed !== undefined && raceElapsed >= 0 ? raceElapsed : undefined;
     const newRacePose = gallopTime !== undefined && (this.lastRaceTime < 0 || gallopTime < this.lastRaceTime);
-    this.poseHorse(dt, speed, effort, gallopTime, newRacePose);
+    // Bank around the line of hoof support. The rider's small shift in
+    // the saddle is relative to this inclination of the entire horse.
+    const bank = THREE.MathUtils.clamp(turnLean, -0.15, 0.15);
+    if (gallopTime === undefined) this.bank = 0;
+    else if (newRacePose || gallopTime - this.lastRaceTime > 0.12) this.bank = bank;
+    else this.bank = THREE.MathUtils.damp(this.bank, bank, 7.5, dt);
+    this.body.rotation.x = this.bank;
     const frame = this.riderFrame;
+    frame.effort = newRacePose ? effort : THREE.MathUtils.damp(frame.effort, effort, 8, dt);
+    frame.runOut = runOut;
+    this.poseHorse(dt, speed, gallopTime, newRacePose, distance, courseTime);
+    const attention = this.stall.pose(dt, raceElapsed);
+    if (attention) {
+      // Match the base poll angle on both sides of the gate opening.
+      if (gallopTime === undefined) {
+        this.neck.rotation.z = 0.94;
+        this.head.rotation.z = -1.62;
+      }
+      attention.orient(this.neck, this.head);
+    }
+    // The rider absorbs stride motion, not the horse's standing height.
+    frame.bodyLift = this.body.position.y;
+    adjustWithers(this.body, this.legs, this.withers, this.localUp);
+    this.updateTail(dt, speed, newRacePose && gallopTime > 0.91);
+    this.poseShoesAndShade();
+    const gallop = THREE.MathUtils.smoothstep(speed, 2, 15);
+    this.skinDetail.poseJoints(gallop, ribExpansion(this.phase, this.idleTime, gallop));
+    const ripple = 2 * this.phase + (this.spec.seed % 31) * 0.2;
+    this.hem[0] = gallop;
+    this.hem[1] = gallop * Math.sin(ripple);
+    this.hem[2] = gallop * Math.cos(ripple);
+    this.updateHemShade();
+    const expressionTime = courseTime ?? attention?.time ?? gallopTime ?? this.idleTime;
+    this.coatUniforms.uLid.value = horseBlink(expressionTime, this.spec.seed, gallop);
+    this.coatUniforms.uJaw.value = jawRelease(this.spec.seed, expressionTime, this.phase, gallop, effort);
+    const flare = nostrilFlare(this.spec.seed, expressionTime, this.phase, gallop, effort);
+    this.coatUniforms.uFlare.value = attention ? attention.flare(flare) : flare;
+    this.muzzle.morphTargetInfluences![0] = this.coatUniforms.uFlare.value;
+    this.muzzle.morphTargetInfluences![1] = this.coatUniforms.uJaw.value;
+    if (!this.walking.active) this.poseEars(gallop, attention);
+    this.mane.update(dt, speed, this.phase, this.idleTime, newRacePose);
     frame.phase = this.phase;
     frame.speed = speed;
-    frame.effort = newRacePose ? effort : THREE.MathUtils.damp(frame.effort, effort, 8, dt);
-    frame.bodyLift = this.body.position.y;
     frame.bodyPitch = this.body.rotation.z;
     frame.neckPitch = this.neck.rotation.z;
     frame.raceElapsed = raceElapsed;
+    frame.expressionTime = courseTime;
     frame.turnLean = turnLean;
-    frame.runOut = runOut;
     if (this.jockey.visible) this.poseMountedRider();
-    this.updateSecondaryMotion(dt, speed, newRacePose);
   }
 
   private poseMountedRider() {
     this.rider.pose(this.riderFrame);
-    this.reins.pose(this.neck, this.head, this.rider.hands);
+    this.maneContact.pose(this.neck, this.rider.hands);
+    this.reins.pose(this.neck, this.head, this.rider.hands, this.riderFrame);
   }
 
-  private poseHorse(dt: number, speed: number, effort: number, raceElapsed: number | undefined, newRacePose: boolean) {
-    this.lastRaceTime = raceElapsed ?? -1;
+  private poseHorse(dt: number, speed: number, raceElapsed: number | undefined, newRacePose: boolean,
+    distance?: number, courseTime?: number) {
+    this.hoofStrikes = 0;
+    this.hoofLandings = 0;
+    const previousRaceTime = this.lastRaceTime;
+    this.lastRaceTime = gallopContactTime(raceElapsed, distance !== undefined ? courseTime : undefined, speed);
     if (newRacePose) {
       this.phase = (this.spec.seed % 11) * 0.019;
-      this.grounded = 0;
     }
     // A small separation between the two hindfeet is visible even at the break.
     const startTime = raceElapsed ?? Infinity;
     const launch = 1 - THREE.MathUtils.smootherstep(startTime, 0.60, 0.91);
-    const s = Math.min(1, Math.max(0, speed / 16));
+    const fraction = Math.max(0, speed / 16);
+    const s = Math.min(1, fraction);
+    this.strideRate = undefined;
     this.idleTime += dt;
-    // 追い込むほど早く汗をかく
-    this.sweat = s < 0.02 ? Math.max(0, this.sweat - dt * 0.05) : Math.min(1, this.sweat + dt * 0.04 * s * (0.4 + effort));
-    this.coatUniforms.uSweat.value = this.sweat;
+    this.coatUniforms.uSweat.value = coatDampness(this.spec.seed, distance);
 
     // パドックを引かれて歩く速さ（並足）。ギャロップとは脚の運びが違う
     const isWalking = speed > 0.05 && speed < WALK_MAX_SPEED;
@@ -328,131 +471,331 @@ export class HorseModel {
       this.walk(dt, speed);
       return;
     }
+    if (this.walking.active) {
+      this.walking.active = false;
+      this.body.position.x = this.neck.rotation.y = this.head.rotation.y = 0;
+    }
 
     if (s < 0.02 && !launch) {
       // 待機中: 呼吸と首振り
-      this.playMotion("idle", (this.idleTime * 2 + this.phase) / (2 * Math.PI));
+      const breathe = Math.sin(this.idleTime * 2 + this.phase) * 0.015;
+      this.body.position.set(0, breathe, 0);
+      this.body.rotation.z = 0;
+      this.neck.rotation.set(0, 0, 0.95 + Math.sin(this.idleTime * 0.9 + this.phase) * 0.06);
+      this.head.rotation.set(0, 0, -1.65);
+      for (const leg of this.legs) {
+        leg.upper.position.z = leg.hipZ;
+        this.placeHoof(leg, leg.front ? 0.025 : -0.04, 0, 0);
+      }
       return;
     }
 
-    const cadence = gallopCadence(s, this.spec.seed);
-    this.phase += dt * Math.PI * 2 * cadence;
+    const tau = Math.PI * 2;
+    const previous = this.phase / tau;
+    let cadence = gallopCadence(fraction, this.spec.seed);
+    if (distance !== undefined && this.lastRaceTime >= 0) {
+      const base = gallopPhase(this.lastRaceTime, distance, this.spec.seed);
+      this.phase = this.homeStraight.phase(base);
+      cadence *= this.homeStraight.rate(base);
+    } else {
+      this.phase += dt * tau * cadence;
+    }
     const p = this.phase;
+    const stride = p / tau;
+    const foreLead = this.homeStraight.leftLead(stride, true);
+    const hindLead = this.homeStraight.leftLead(stride, false);
+    const previousHind = this.homeStraight.leftLead(previous, false);
     const compression = Math.exp(-(((startTime - 0.145) / 0.105) ** 2));
     const thrust = Math.exp(-(((startTime - 0.37) / 0.135) ** 2));
     const landing = Math.exp(-(((startTime - 0.63) / 0.105) ** 2));
-    const inLaunch = launch > 0;
-    if (inLaunch) {
-      this.action?.stop();
-      this.action = undefined;
-      this.body.position.y = THREE.MathUtils.lerp(gallopElevation(p, s), -0.18 * compression + 0.08 * thrust - 0.12 * landing, launch);
-      this.body.rotation.z = THREE.MathUtils.lerp(gallopPitch(p, s), 0.035 * compression + 0.13 * thrust - 0.089 * landing, launch);
-      this.neck.rotation.z = THREE.MathUtils.lerp(0.74 + Math.sin(p + 1.8) * 0.12 * s, 0.94 - 0.35 * thrust - 0.20 * landing, launch);
-      this.head.rotation.z = THREE.MathUtils.lerp(-1.47 + Math.sin(p + 1.15) * 0.09, -1.62 + 0.41 * thrust + 0.13 * landing, launch);
-      const stance = 0.245;
-      const stride = THREE.MathUtils.clamp(speed * stance / (2 * cadence), 0.40, 0.92);
-      for (const [index, leg] of this.legs.entries()) {
-        const cycle = p / (Math.PI * 2) - leg.offset;
-        const wrapped = cycle - Math.floor(cycle);
-        this.rig.legTarget(leg, wrapped, stance, stride, (leg.front ? 0.63 : 0.60) * (0.58 + 0.42 * s));
+    this.strideRate = cadence;
+    const elevation = gallopElevation(p, fraction, this.spec.seed, cadence);
+    this.body.rotation.x += gallopRoll(p) * (1 - foreLead - hindLead) * (1 - launch) * THREE.MathUtils.smoothstep(s, 0.25, 1);
+    const pitch = gallopPitch(p, fraction, this.spec.seed);
+    this.body.position.y = THREE.MathUtils.lerp(elevation, -0.18 * compression + 0.08 * thrust - 0.12 * landing, launch);
+    this.body.rotation.z = THREE.MathUtils.lerp(pitch, 0.035 * compression + 0.13 * thrust - 0.089 * landing, launch);
+    // Pivot about the barrel. The feet stay in track coordinates during
+    // the transfer from the driving hindquarters to the forehand.
+    this.body.position.x = HIP_HEIGHT * Math.sin(this.body.rotation.z);
+    this.carriage.pose(p, s, this.riderFrame.effort, this.riderFrame.runOut ?? 0, pitch);
+    // The first strides after leaving the stalls are still accelerating.
+    // Hold the poll out through the transition to a speed-driven stride,
+    // opening the angle under the jaw as the horse reaches.
+    const extension = 0.14 * (1 - THREE.MathUtils.smootherstep(startTime, 0.84, 1.8)) * (1 - launch);
+    // Leave the break and the calibrated photo-finish plane untouched.
+    const freedom = (1 - this.finishAlignment) * THREE.MathUtils.smootherstep(startTime, 0.91, 1.8)
+      * THREE.MathUtils.smoothstep(speed, WALK_MAX_SPEED, 13);
+    this.carriage.balance(p, this.bank, this.body.rotation.x - this.bank, freedom);
+    this.neck.rotation.set(0, this.carriage.neckYaw,
+      THREE.MathUtils.lerp(this.carriage.neck, 0.94 - 0.35 * thrust - 0.20 * landing, launch) - extension);
+    this.head.rotation.set(this.carriage.headRoll, this.carriage.headYaw,
+      THREE.MathUtils.lerp(this.carriage.head, -1.62 + 0.41 * thrust + 0.13 * landing, launch) + extension);
+    // Shift the weight over the feet before solving the legs. The actual
+    // nose reaches the line on time, even if two runners nod out of phase.
+    if (this.finishAlignment > 0) {
+      const reach = noseProjection(this.body.rotation.z, this.neck.rotation.z, this.head.rotation.z);
+      this.body.position.x = THREE.MathUtils.lerp(this.body.position.x, HORSE_NOSE_REACH - reach, this.finishAlignment);
+    }
+    const gait = this.gallop;
+    const track = previousRaceTime >= 0 && this.lastRaceTime >= previousRaceTime &&
+      this.lastRaceTime - previousRaceTime <= 0.12;
+    this.contacts.advance(this.root.position, this.root.rotation.y, track ? Math.max(0.1, speed) * dt : 0, launch > 0);
+    for (const [index, leg] of this.legs.entries()) {
+      const left = leg.front ? foreLead : hindLead;
+      const lead = leg.hipZ < 0 ? left : 1 - left;
+      const cycle = footCycle(stride, leg.front, lead);
+      const wrapped = cycle - Math.floor(cycle);
+      const stance = gait.sample(leg.front, lead, wrapped, speed, cadence, this.groundGrade);
+      if (launch > 0) {
         const delay = (index % 2) * 0.048;
         launchPose(leg.front ? FORE_LAUNCH : HIND_LAUNCH, startTime - delay, this.launchTarget);
-        this.footTarget.lerp(this.launchTarget, launch);
-        this.rig.placeHoof(leg, this.footTarget.x, this.footTarget.y, this.footTarget.z);
+        gait.blendLaunch(this.launchTarget, launch, this.groundGrade);
+        const toeOff = 0.382 + delay;
+        if (!newRacePose && !leg.front && previousRaceTime < toeOff && startTime >= toeOff) this.hoofStrikes |= 1 << index;
       }
-    } else {
-      this.playMotion("gallop", p / (2 * Math.PI));
+      if (!newRacePose && !leg.front && startTime > 0.82) {
+        const before = footCycle(previous, false, leg.hipZ < 0 ? previousHind : 1 - previousHind);
+        if (Math.floor(cycle - stance) > Math.floor(before - stance)) this.hoofStrikes |= 1 << index;
+      }
+      // During gathered suspension, hind feet pass just outside the
+      // returning forefeet. Re-centre both before their next footfall.
+      const sweep = leg.front ? 0 : 0.124 * THREE.MathUtils.smoothstep(gait.target.y, 0.012, 0.12);
+      const z = leg.hipZ + Math.sign(leg.hipZ) * THREE.MathUtils.lerp(gait.lateral, sweep, launch);
+      const drift = this.contacts.correct(index, leg.hipX, z, gait);
+      leg.upper.position.z = z + drift;
+      this.placeHoof(leg, gait.target.x, gait.target.y, gait.target.z, 1 - launch, launch);
     }
+    this.hoofLandings = this.contacts.landings;
   }
 
-  /**
-   * 並足（常歩）。左後 → 左前 → 右後 → 右前 の順に 1/4 ずつずれて脚を運ぶ 4 拍子の歩き方で、
-   * 首は 1 歩ごとに上下に振る（1 完歩で 2 回）。1完歩は約1.75m
-   */
+  private poseEars(gallop = 0, attention?: StallAttention) {
+    const ear = this.earPose;
+    const straight = THREE.MathUtils.smootherstep(this.phase / (2 * Math.PI) - this.homeStraight.changeAt, 2, 15);
+    for (let i = 0; i < 2; i++) {
+      const side = i === 0 ? -1 : 1;
+      const turn = this.walking.active ? this.walking.ears[i] :
+        gallop * gallopEarTurn(this.phase, this.spec.seed, side, this.riderFrame.effort, this.riderFrame.runOut ?? 0, straight);
+      poseEar(ear, this.spec.seed, side, attention ? attention.ear(side, turn) : turn, attention?.tension(gallop) ?? gallop);
+      this.ears.setMatrixAt(i, ear.matrix);
+    }
+    this.ears.instanceMatrix.needsUpdate = true;
+  }
+
+  /** 常歩。肩と腰を交互に持ち上げ、接地中の蹄を同じ場所に残す。 */
   private walk(dt: number, speed: number) {
-    this.phase += (dt * Math.PI * 2 * speed) / WALK_STRIDE;
-    this.playMotion("walk", this.phase / (2 * Math.PI));
+    const walk = this.walking;
+    this.phase += walk.advance(dt, speed, this.root.position, this.root.rotation.y);
+    walk.pose(this.phase, this.idleTime);
+    // Pitch around the barrel instead of swinging the entire body about
+    // the floor. placeHoof inverts this translation when solving the legs.
+    this.body.position.set(HIP_HEIGHT * Math.sin(walk.pitch), walk.rise, 0);
+    this.body.rotation.z = walk.pitch;
+    this.neck.rotation.set(0, walk.neckYaw, walk.neckPitch);
+    this.head.rotation.set(0, walk.headYaw, walk.headPitch);
+    this.poseEars();
+    for (let i = 0; i < this.legs.length; i++) {
+      const leg = this.legs[i], z = leg.hipZ;
+      const foot = walk.foot(i, this.phase, leg.hipX, z);
+      leg.upper.position.z = z + foot.lateral;
+      this.placeHoof(leg, foot.reach, foot.lift, foot.pitch);
+    }
   }
 
-  private playMotion(name: HorseMotion, phase: number) {
-    const cycle = THREE.MathUtils.euclideanModulo(phase, 1);
-    const clip = this.skinDetail.clips.find(candidate => candidate.name === name);
-    if (!clip) {
-      this.rig.pose(name, cycle);
-      return;
+  private placeHoof(leg: Leg, reach: number, clearance: number, pitch: number, galloping = 0, launch = 0) {
+    const gait = this.gallop;
+    const flexion = gait.flexion * galloping;
+    leg.load = gait.load * galloping;
+    const shoe = leg.shoe;
+    shoe.rotation.z = -flexion;
+    articulateHoof(flexion, shoe.position);
+    const worldX = leg.hipX + reach;
+    const support = supportHoof(worldX, clearance, pitch, this.groundGrade, this.support);
+    // Solve in the pitched body's local space after moving the target from
+    // the rigid shoe up to the joint bearing the load.
+    const pastern = support.pitch + flexion;
+    const c = Math.cos(pastern), s = Math.sin(pastern);
+    const bank = this.body.rotation.x;
+    const ankleY = support.ankleY - this.body.position.y - s * shoe.position.x - c * shoe.position.y;
+    // Undo the bank before the pitch. A planted hoof stays on its line
+    // while a lifted cannon travels in the plane of the leaning body.
+    const sinBank = Math.sin(bank), cosBank = Math.cos(bank);
+    const lateral = leg.upper.position.z + clearance * sinBank;
+    const worldY = ankleY * cosBank + lateral * sinBank;
+    leg.upper.position.z = lateral * cosBank - ankleY * sinBank;
+    const relativeX = worldX - this.body.position.x - c * shoe.position.x + s * shoe.position.y;
+    const cos = Math.cos(this.body.rotation.z), sin = Math.sin(this.body.rotation.z);
+    const x = relativeX * cos + worldY * sin, y = worldY * cos - relativeX * sin;
+    const upperLength = UPPER_LENGTH, lowerLength = CANNON_LENGTH;
+    leg.upper.position.x = leg.hipX + reach * 0.20;
+    let dx = x - leg.upper.position.x;
+    const maxReach = upperLength + lowerLength - 0.003;
+    // A foreleg braces at the break. Let the chest drop between the
+    // shoulder blades before folding the knee once it leaves the ground.
+    const brace = leg.front ? 0.15 * launch * (1 - THREE.MathUtils.smoothstep(clearance, 0, 0.22)) : 0;
+    leg.upper.position.y = Math.min(HIP_HEIGHT + brace, y + Math.sqrt(Math.max(0, maxReach * maxReach - dx * dx)));
+    if (galloping > 0) {
+      // Protract the elbow before the folded cannon opens. A gliding
+      // shoulder lets the foreleg straighten under the load while the
+      // reciprocal hind mechanism keeps a visible bend in the hock.
+      const fold = Math.sin(Math.PI * gait.swing) ** 2;
+      // When the hind foot trails the hip, open the hock behind the
+      // pelvis. Keeping the same bend as in stance pulls the hock up
+      // into the thigh and stretches the hamstring horizontally.
+      const trailing = leg.front ? 0 : THREE.MathUtils.smootherstep(leg.hipX - x, 0.28, 1.16);
+      const aimX = leg.hipX + reach * (leg.front ? 0.274 : 0.27)
+        + fold * (leg.front ? 0.028 : -0.045) + 0.166 * trailing;
+      const aimY = HIP_HEIGHT + fold * (leg.front ? 0.071 : -0.02) - 0.147 * trailing;
+      const swing = THREE.MathUtils.smoothstep(gait.swing, leg.front ? 0 : 0.18, leg.front ? 0.25 : 0.58) *
+        (1 - THREE.MathUtils.smoothstep(gait.swing, leg.front ? 0.474 : 0.61, leg.front ? 0.782 : 0.967));
+      const extension = leg.front ? gait.carpalBend : hockBend(x - leg.hipX, trailing, gait.swing, gait.load);
+      const full = Math.sqrt(upperLength ** 2 + lowerLength ** 2 + 2 * upperLength * lowerLength * Math.cos(extension));
+      const distance = Math.hypot(aimX - x, aimY - y);
+      // Smooth minimum keeps the hock from snapping at full extension.
+      const deficit = full - distance;
+      const length = full - swing * 0.5 * (deficit + Math.sqrt(deficit * deficit + 0.0016));
+      const scale = length / Math.max(distance, 0.001);
+      leg.upper.position.x = THREE.MathUtils.lerp(leg.upper.position.x, x + (aimX - x) * scale, galloping);
+      leg.upper.position.y = THREE.MathUtils.lerp(leg.upper.position.y, y + (aimY - y) * scale, galloping);
+      dx = x - leg.upper.position.x;
     }
-    let action = this.action;
-    if (!action || action.getClip() !== clip) {
-      this.action?.stop();
-      action = this.mixer.clipAction(clip).play();
-      this.action = action;
+    const dy = leg.upper.position.y - y;
+    const cosBend = (dx * dx + dy * dy - upperLength ** 2 - lowerLength ** 2) / (2 * upperLength * lowerLength);
+    const bend = (leg.front ? -1 : 1) * Math.acos(THREE.MathUtils.clamp(cosBend, -1, 1));
+    const angle = Math.atan2(dx, dy) - Math.atan2(lowerLength * Math.sin(bend), upperLength + lowerLength * Math.cos(bend));
+    // Incline the leg about the solved fetlock. Narrowing the foot track
+    // must not pull the shoulder through the sternum or shorten the bones.
+    const adduction = galloping * THREE.MathUtils.clamp(Math.atan2(leg.hipZ - leg.upper.position.z, dy), -0.17, 0.17);
+    leg.upper.position.z += dy * Math.sin(adduction);
+    leg.upper.position.y = y + dy * Math.cos(adduction);
+    leg.upper.rotation.set(adduction, 0, angle);
+    leg.lower.rotation.z = bend;
+    // Counter the chain before applying the pastern pitch in track space,
+    // so neither inside edge of the shoe is driven through the turf.
+    leg.foot.quaternion.copy(this.body.quaternion).multiply(leg.upper.quaternion)
+      .multiply(leg.lower.quaternion).conjugate();
+    leg.foot.rotateZ(pastern);
+
+    // Move the muscle over the ribs by a fraction of the elbow/stifle
+    // travel. At a walk this bone reproduces the original skin transform.
+    const shoulder = leg.shoulder;
+    shoulder.position.copy(leg.upper.position);
+    shoulder.position.z = THREE.MathUtils.lerp(shoulder.position.z, leg.hipZ, 0.72 * galloping);
+    shoulder.rotation.z = angle;
+    if (leg.front) {
+      poseScapula(shoulder, leg.hipX, HIP_HEIGHT, bend, leg.load, galloping);
+    } else {
+      poseThigh(shoulder, leg.upper, leg.lower, leg.hipX, HIP_HEIGHT, galloping);
     }
-    action.time = cycle * clip.duration;
-    this.mixer.update(0);
+  }
+
+  // One draw for the four shoes, including the shadow pass. Build in
+  // body space so an oblique finish camera sees exactly the same feet.
+  private poseShoesAndShade() {
+    this.coatUniforms.shade.setForehand(this.neck, this.head, this.legs[2].upper.position, this.legs[3].upper.position);
+    for (let i = 0; i < this.legs.length; ++i) {
+      const { upper, lower, foot, shoe } = this.legs[i];
+      upper.updateMatrix();
+      lower.updateMatrix();
+      foot.updateMatrix();
+      shoe.updateMatrix();
+      this.shoeFrame.multiplyMatrices(upper.matrix, lower.matrix);
+      this.coatUniforms.shade.setCannon(i, this.shoeFrame, foot.matrix);
+      this.shoeFrame.multiply(foot.matrix).multiply(shoe.matrix);
+      this.coatUniforms.shade.setHoof(i, this.shoeFrame);
+      this.hooves.setMatrixAt(i, this.shoeFrame);
+    }
+    this.hooves.instanceMatrix.needsUpdate = true;
+  }
+
+  getUpperBodyPose(pose: UpperBodyPose) {
+    pose.croup.copy(this.tail.mesh.position);
+    pose.chest.copy(this.neck.position);
+    pose.poll.copy(this.head.position).applyQuaternion(this.neck.quaternion).add(this.neck.position);
+    pose.muzzle.set(0.65, 0, 0).applyQuaternion(this.head.quaternion)
+      .applyQuaternion(this.neck.quaternion).add(pose.poll);
+    pose.hips.copy(this.rider.hips);
+    pose.helmet.set(0.076, 0.314, 0).applyQuaternion(this.rider.head.quaternion).add(this.rider.head.position);
+    this.tail.sampleSwitch(pose.switchMiddle, pose.switchEnd);
+    for (const point of pose.points) point.applyQuaternion(this.body.quaternion).add(this.body.position);
+  }
+
+  /** 露光中の脚の軌跡。描画前なので matrixWorld に頼らず、解いた関節をそのまま使う。 */
+  getLegPose(index: number, pose: LegPose) {
+    const { foot, lower, upper } = this.legs[index];
+    this.getHoofPosition(index, pose.sole, pose.joint);
+    pose.root.copy(upper.position).applyQuaternion(this.body.quaternion).add(this.body.position);
+    pose.fetlock.copy(foot.position).applyQuaternion(lower.quaternion).add(lower.position)
+      .applyQuaternion(upper.quaternion).applyQuaternion(this.body.quaternion).add(pose.root);
+  }
+
+  /** 蹄跡の中心を馬のローカル座標で返す。接地を描画できなかった場合は蹄底の投影を使う。 */
+  getFootprint(index: number, target: THREE.Vector3) {
+    return this.contacts.footprint(index, target) ?? this.getHoofPosition(index, target);
+  }
+
+  /** 蹄底、前膝または飛節の中心、蹄先の向きを root のローカル座標で返す。 */
+  getHoofPosition(index: number, target: THREE.Vector3, joint?: THREE.Vector3, axis?: THREE.Vector3): THREE.Vector3 {
+    const { lower, upper } = this.legs[index];
+    joint?.copy(lower.position)
+      .applyQuaternion(upper.quaternion).add(upper.position)
+      .applyQuaternion(this.body.quaternion).add(this.body.position);
+    this.hooves.getMatrixAt(index, this.shoeFrame);
+    axis?.set(1, 0, 0).transformDirection(this.shoeFrame).applyQuaternion(this.body.quaternion);
+    return target.set(SOLE_CENTER, -SOLE_DEPTH, 0).applyMatrix4(this.shoeFrame)
+      .applyQuaternion(this.body.quaternion).add(this.body.position);
   }
 
   /** 騎手を乗せる / 降ろす（パドックでは騎乗合図まで鞍だけ） */
   setJockeyVisible(visible: boolean) {
     this.jockey.visible = visible;
+    this.coatUniforms.shade.uMounted.value = visible;
     this.reins.mesh.visible = visible;
     if (visible) this.poseMountedRider();
+    else this.maneContact.pose(this.neck);
   }
 
-  /** 引き手綱をつなぐ頭絡の位置（ワールド座標） */
+  /** 引き手が歩く左側（−Z）のハミ環。綱が口を横切らない位置へ結ぶ。 */
   bridlePosition(out: THREE.Vector3) {
-    return this.head.localToWorld(out.set(0.52, -0.072, 0.105));
+    return this.head.localToWorld(out.set(BIT_RING.x, BIT_RING.y - BIT_RING.radius, -BIT_RING.z));
   }
 
-  setHairWind(world: THREE.Vector3) {
-    const heading = this.root.rotation.y;
-    const c = Math.cos(heading), s = Math.sin(heading);
-    this.hairWind.set(world.x * c - world.z * s, world.y, world.x * s + world.z * c);
-    this.tail.setWind(world, heading);
+  setWind(world: THREE.Vector3) {
+    this.tail.setWind(world, this.root.rotation.y);
+    this.mane.setWind(world, this.root.rotation.y);
+    if (this.jockey.visible) this.rider.applyWind(this.riderFrame, world, this.root.rotation.y);
   }
 
-  private updateSecondaryMotion(dt: number, speed: number, newRace = false) {
-    if (this.windAt) this.setHairWind(this.windAt(this.root.position));
-    const cut = newRace || this.resetSecondaryMotion;
-    this.resetSecondaryMotion = false;
+  private updateTail(dt: number, speed: number, cut = false) {
     const croupHeight = this.tail.attachmentHeight(this.body.position.y, this.body.rotation.z);
-    this.tail.update(dt, speed, this.phase, this.idleTime, cut, croupHeight);
-    this.mane.update(dt, speed, this.hairWind, this.root, cut);
+    this.tail.update(dt, speed, this.phase, this.idleTime, cut, croupHeight, this.strideRate);
   }
 
-  resetSecondaryMotionOnNextPose() {
-    this.resetSecondaryMotion = true;
+  setTailAtCut(speed: number) {
+    this.updateTail(0, speed, true);
   }
 
   /** 毛並みの模様を体に貼りつけるため、描画直前（行列の更新後）に呼ぶ */
   syncCoatSpace(camera?: THREE.PerspectiveCamera, viewportHeight = 720) {
+    this.coatUniforms.pack.place(this.body, this.head, this.jockey.visible ? this.rider : undefined);
     const distance = camera?.position.distanceTo(this.root.position) ?? 1;
     const pixels = camera ? 1.3 * viewportHeight * camera.projectionMatrix.elements[5] / Math.max(0.1, distance) : Infinity;
     this.skinDetail.setProjectedHeight(pixels);
-    this.mane.setProjectedHeight(pixels);
+    this.coatUniforms.uPoll.value = pollProfile(this.skinDetail.skin.geometry);
     this.coatUniforms.uRootInverse.value.copy(this.root.matrixWorld).invert();
   }
 
-  /** Stamp the first contact of each sole on the local track surface. */
-  sampleHoofContacts(groundY: number, onContact: (point: THREE.Vector3) => void) {
-    let grounded = 0;
-    this.legs.forEach(({ foot }, index) => {
-      foot.localToWorld(this.hoofCenter.set(0.06, -0.123, 0));
-      // The sole is a small sphere over a level track: it touches once its
-      // lowest point is within the contact margin of the ground plane.
-      if (this.hoofCenter.y - SOLE_RADIUS - groundY > CONTACT_MARGIN) return;
-      const bit = 1 << index;
-      grounded |= bit;
-      const touchedDown = (this.grounded & bit) === 0;
-      if (touchedDown) onContact(this.contactPoint.set(this.hoofCenter.x, groundY, this.hoofCenter.z));
-    });
-    this.grounded = grounded;
+  shadeBeside(other: HorseModel) {
+    this.coatUniforms.pack.block(other.coatUniforms.pack);
+  }
+
+  /** 後脚の蹄のワールド座標（土煙用） */
+  hindHoofWorld(target: THREE.Vector3) {
+    return target.set(this.root.position.x - 0.7, 0.05, this.root.position.z);
   }
 
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
-    this.mixer.stopAllAction();
-    this.mixer.uncacheRoot(this.root);
     for (const item of this.disposables) item.dispose();
   }
 }

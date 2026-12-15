@@ -1,8 +1,11 @@
 import * as THREE from "three";
+import { retainStaffPortraits } from "./staffPortraits";
+import { GateAttendants } from "./gateAttendants";
 
 /** Four original views of racecourse staff. Scale is in metres, independent of
  * the legacy flag-pole asset. The same alpha mask cuts the sun shadow. */
 export function createGateCrew() {
+  const portraits = retainStaffPortraits();
   const atlas = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/race/gate-crew.webp`);
   atlas.colorSpace = THREE.SRGBColorSpace;
   atlas.anisotropy = 4;
@@ -34,6 +37,9 @@ export function createGateCrew() {
   };
   material.onBeforeCompile = depth.onBeforeCompile = pose;
   return {
+    attendants(matrices: THREE.Matrix4[]) {
+      return new GateAttendants(atlas, matrices, portraits.map);
+    },
     batch(matrices: THREE.Matrix4[]) {
       const mesh = new THREE.InstancedMesh(geometry, material, matrices.length);
       mesh.name = "Nakayama gate crew";
@@ -43,6 +49,6 @@ export function createGateCrew() {
       mesh.computeBoundingSphere();
       return mesh;
     },
-    dispose() { [atlas, geometry, material, depth].forEach(resource => resource.dispose()); },
+    dispose() { [portraits, atlas, geometry, material, depth].forEach(resource => resource.dispose()); },
   };
 }

@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { drawAvatarBadge } from "./githubAvatar";
 
 // three.js 用のテクスチャを Canvas で手続き生成する（外部アセットなし）
 
@@ -55,27 +54,86 @@ export const createTurfTexture = (
 export const createGroundTexture = (repeat: [number, number]) =>
   createTurfTexture("#4f7a35", "#5a8740", repeat, 1);
 
-/** The upper part of the atlas wraps the jacket. The sleeve panels have their
- * own colours and bands, with a narrow cuff at the wrist. */
-export const createSilkTexture = (color: string, pattern: number, accent: string, avatar?: CanvasImageSource) => {
-  const size = 512, waist = 309;
+const silkAccents = ["#ffffff", "#111111", "#ffd23f", "#e53935", "#1e88e5", "#43a047"];
+const lightSilks = ["#fff9ed", "#bcdfef", "#f5ddb1", "#fffdfa", "#f0d9e9", "#cdebdc"];
+const darkSilks = ["#14223a", "#81213e", "#114338", "#44265a", "#183e6c", "#821d2d"];
+const printContrast = 2.5;
+const luminance = (c: THREE.Color) => c.r * 0.213 + c.g * 0.715 + c.b * 0.072;
+const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+
+/** The cap keeps the original colour. Carry its deeper dye on the body or
+ * on both sleeves and the chest print, even with custom runner colours. */
+export function racingColours(color: string, seed: number) {
+  const cloth = new THREE.Color(color);
+  const {h, s, l} = cloth.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
+  if (s > 0.24 && l > 0.32) {
+    cloth.setHSL(h, Math.min(0.85, s * 0.92), Math.min(l, 0.41 + 0.16 * (l - 0.50)), THREE.SRGBColorSpace);
+  }
+  const dye = "#" + cloth.getHexString();
+  // Measure the same 8-bit colour the texture and badge will receive.
+  const y = luminance(cloth.set(dye));
+  // Pick the panel layout independently of the chest and sleeve motifs.
+  const roll = Math.imul(seed ^ (seed >>> 16), 0x9e3779b1) >>> 0;
+  const layout = roll >>> 29;
+  const pale = lightSilks[(roll >>> 21) % lightSilks.length];
+  const ink = darkSilks[(roll >>> 18) % darkSilks.length];
+  const accent = silkAccents[(seed >>> 6) % silkAccents.length];
+  const paleY = luminance(new THREE.Color(pale));
+  const inkY = luminance(new THREE.Color(ink));
+  const lightPrint = contrast(y, paleY) >= printContrast ? pale : "#ffffff";
+  // Keep each motif legible on an 18-pixel badge. Very light yellows and
+  // greens need a dark print, even if another light silk was drawn.
+  const trim = contrast(y, luminance(new THREE.Color(accent))) >= printContrast ? accent
+    : contrast(y, inkY) >= printContrast ? ink : "#fff9ed";
+  const canPrintOnWhite = contrast(y, 1) >= printContrast;
+  if (layout < 2 && canPrintOnWhite) {
+    return { cloth: lightPrint, trim: dye, sleeve: dye, sleeveTrim: trim };
+  }
+  if (layout === 2) {
+    const light = contrast(paleY, luminance(new THREE.Color(trim))) >= printContrast;
+    return { cloth: dye, trim, sleeve: trim, sleeveTrim: light ? pale : dye };
+  }
+  if (layout <= 4 && y < 0.59) {
+    // Solve for stripe luminance on a pale sleeve, allowing for 8-bit rounding.
+    const stripeY = (paleY + 0.05) / (printContrast + 0.05) - 0.05;
+    const scale = y > stripeY ? stripeY / y : 1;
+    return { cloth: dye, trim, sleeve: pale, sleeveTrim: "#" + cloth.multiplyScalar(scale).getHexString() };
+  }
+  if (layout === 5 && canPrintOnWhite) {
+    return { cloth: dye, trim, sleeve: dye, sleeveTrim: lightPrint };
+  }
+  return (seed >>> 7) & 1
+    ? { cloth: dye, trim, sleeve: dye, sleeveTrim: trim }
+    : { cloth: dye, trim, sleeve: trim, sleeveTrim: dye };
+}
+
+const SILK_WAIST = 309;
+/** The body wraps from the centre back over the side seams to the centre front.
+ * Each sleeve runs from the shoulder to the elastic cuff on the same atlas. */
+export const createSilkTexture = (silks: ReturnType<typeof racingColours>, pattern: number) => {
+  const size = 512, waist = SILK_WAIST;
   const { canvas, ctx } = makeCanvas(size, size);
-  ctx.fillStyle = color;
+  ctx.fillStyle = silks.cloth;
   ctx.fillRect(0, 0, size, size);
   ctx.save();
   ctx.beginPath(); ctx.rect(0, 0, size, waist); ctx.clip();
-  ctx.fillStyle = ctx.strokeStyle = accent;
+  ctx.fillStyle = ctx.strokeStyle = silks.trim;
   const panel = (coords: number[][]) => {
     ctx.beginPath(); ctx.moveTo(coords[0][0], coords[0][1]);
     for (const [x, y] of coords.slice(1)) ctx.lineTo(x, y);
     ctx.closePath(); ctx.fill();
   };
-  switch (pattern % 6) {
+  const star = (cx: number, cy: number, r: number) => panel(Array.from({length: 10}, (_, i) => {
+    const a = Math.PI * i / 5, d = r * (i % 2 ? 0.42 : 1);
+    return [cx + d * Math.sin(a), cy - d * Math.cos(a)];
+  }));
+  switch ((pattern ^ (pattern >>> 13)) % 10) {
     case 0: // A continuous sash across the chest and back.
       panel([[-16, 36], [0, 2], [256, 242], [512, 2], [528, 36], [256, 310]]);
       break;
     case 1:
-      ctx.fillRect(0, 100, size, 53); ctx.fillRect(0, 164, size, 15);
+      ctx.fillRect(0, 103, size, 65);
+      ctx.fillRect(0, 184, size, 21);
       break;
     case 2:
       for (let x = -64; x < size; x += 128) {
@@ -90,65 +148,93 @@ export const createSilkTexture = (color: string, pattern: number, accent: string
         panel([[x, 48], [x + 128, 154], [x + 256, 48], [x + 256, 109], [x + 128, 221], [x, 109]]);
       }
       break;
-    default:
+    case 5:
       for (let row = 0; row < 4; row++) for (let col = row % 2; col < 8; col += 2) {
         ctx.fillRect(col * 64, row * 78, 64, 78);
       }
+      break;
+    case 6:
+      for (const x of [0, 256, 512]) star(x, 149, 101);
+      break;
+    case 7:
+      for (let x = -32; x < size; x += 128) ctx.fillRect(x, 0, 64, waist);
+      break;
+    case 8:
+      for (let row = 0; row < 3; row++) for (let col = 0; col < 6; col++) {
+        ctx.beginPath(); ctx.arc(19 + col * size / 6 + row % 2 * 42, 52 + row * 98, 25, 0, 2 * Math.PI); ctx.fill();
+      }
+      break;
+    case 9:
+      ctx.fillRect(0, 0, size, 70);
+      for (const x of [0, 256, 512]) {
+        panel([[x - 96, 53], [x + 96, 53], [x, 179]]);
+      }
+      break;
   }
-  // Topstitching follows the real side seams independently of the printed motif.
-  for (const x of [128, 384]) {
-    ctx.fillStyle = "rgba(20,14,21,0.15)"; ctx.fillRect(x - 2, 0, 3, waist);
-    ctx.fillStyle = "rgba(255,247,230,0.3)";
-    for (let y = 3; y < waist; y += 6) ctx.fillRect(x + 2, y, 1, 3);
-  }
-  if (avatar) drawAvatarBadge(ctx, avatar, size / 2, 142, 60);
+  // Side panels, lapped zip front, and a tucked waist.
+  const seam = (x: number, y: number, h: number) => {
+    ctx.fillStyle = "rgba(20,14,21,0.20)"; ctx.fillRect(x - 2, y, 3, h);
+    ctx.fillStyle = "rgba(255,247,230,0.38)";
+    for (let i = 3; i < h; i += 6) ctx.fillRect(x + 2, y + i, 1, 3);
+  };
+  for (const x of [128, 384]) seam(x, 0, waist);
+  seam(253, 0, waist); seam(261, 0, waist);
+  const shade = ctx.createLinearGradient(0, 0, 0, waist);
+  shade.addColorStop(0, "rgba(12,9,14,0.5)");
+  shade.addColorStop(0.17, "rgba(22,12,18,0.0)");
+  shade.addColorStop(0.67, "rgba(22,12,18,0.0)");
+  shade.addColorStop(1, "rgba(23,13,27,0.38)");
+  ctx.fillStyle = shade; ctx.fillRect(0, 0, size, waist);
   ctx.restore();
-  const contrastSleeve = ((pattern >>> 4) & 1) === 0;
-  ctx.fillStyle = contrastSleeve ? accent : color;
+
+  ctx.fillStyle = silks.sleeve;
   ctx.fillRect(0, waist, size, size - waist);
-  ctx.fillStyle = contrastSleeve ? color : accent;
-  ctx.fillRect(0, waist + 58, size, 25);
-  if (pattern & 2) ctx.fillRect(0, waist + 93, size, 19);
-  ctx.fillRect(0, 484, size, 28);
+  ctx.fillStyle = silks.sleeveTrim;
+  const sleeve = (pattern >>> 15) % 6;
+  if (sleeve === 0) {
+    for (const x of [128, 384]) ctx.fillRect(x - 52, waist, 104, 200);
+  } else if (sleeve === 1) {
+    for (const x of [128, 384]) star(x, waist + 46, 38);
+    ctx.fillRect(0, waist + 147, size, 17);
+  } else if (sleeve === 2) {
+    for (let i = 0; i < 3; i++) ctx.fillRect(0, waist + 37 + 45 * i, size, 22);
+  } else if (sleeve !== 3) {
+    ctx.fillRect(0, waist + 58, size, 25);
+    if (sleeve === 4) ctx.fillRect(0, waist + 93, size, 19);
+  }
+  ctx.fillRect(0, 490, size, 22);
+  ctx.fillStyle = "rgba(6,6,17,0.33)";
+  ctx.fillRect(0, 489, size, 2);
+  seam(256, waist, 200);
   const texture = toTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   return texture;
 };
 
-/** One side of the breeches, mirrored across the saddle by their UVs. */
-export function createBreechesTexture() {
-  const { canvas, ctx } = makeCanvas(512, 512);
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, 512, 512);
-  ctx.fillStyle = "#e0ded9";
-  ctx.beginPath();
-  ctx.moveTo(0, 66); ctx.bezierCurveTo(91, 67, 167, 86, 242, 119);
-  ctx.lineTo(242, 108); ctx.bezierCurveTo(165, 74, 91, 55, 0, 54);
-  ctx.fill();
-  const seam = new Path2D();
-  seam.moveTo(157, 76); seam.bezierCurveTo(159, 119, 174, 143, 194, 159);
-  seam.bezierCurveTo(259, 209, 345, 235, 397, 310);
-  seam.quadraticCurveTo(420, 346, 417, 405);
-  const pocket = new Path2D();
-  pocket.moveTo(101, 93); pocket.quadraticCurveTo(133, 105, 155, 116);
-  pocket.quadraticCurveTo(151, 135, 141, 141);
-  const knee = new Path2D();
-  knee.moveTo(452, 284); knee.bezierCurveTo(419, 276, 390, 283, 387, 309);
-  knee.bezierCurveTo(382, 339, 400, 371, 439, 401);
-  knee.lineTo(506, 418); knee.lineTo(506, 284); knee.closePath();
-  ctx.fillStyle = "#f1eeea";
-  ctx.fill(knee);
-  for (const detail of [knee, seam, pocket]) {
-    ctx.setLineDash([]);
-    ctx.lineWidth = 2.4;
-    ctx.strokeStyle = "#c7c4c2";
-    ctx.stroke(detail);
-    ctx.setLineDash([2, 3]);
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = "#fafafa";
-    ctx.stroke(detail);
+/** Project the front panel and both sleeves of the actual jacket onto
+ * the running-order graphic once, while the horse is being dressed. */
+export function createSilkBadge(atlas: HTMLCanvasElement) {
+  const { canvas, ctx } = makeCanvas(88, 88);
+  ctx.scale(4, 4);
+  ctx.imageSmoothingQuality = "high";
+  const jacket = new Path2D("M8 2 Q11 5 14 2 L18 4 L21 18 L18 19 L16 10 L16 20 L6 20 L6 10 L4 19 L1 18 L4 4 Z");
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(5,10,15,.9)";
+  ctx.lineWidth = 2.2;
+  ctx.stroke(jacket);
+  ctx.clip(jacket);
+  ctx.drawImage(atlas, 128, 0, 256, SILK_WAIST, 5.5, 2, 11, 18);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.translate(11 + side * 4.9, 3);
+    ctx.rotate(-side * 0.20);
+    ctx.drawImage(atlas, side < 0 ? 64 : 320, SILK_WAIST, 128, atlas.height - SILK_WAIST, -2.15, -1, 4.3, 17.5);
+    ctx.restore();
   }
-  return toTexture(canvas);
+  ctx.lineWidth = 0.92;
+  ctx.strokeStyle = "rgba(255,255,255,.78)";
+  ctx.stroke(jacket);
+  return canvas;
 }
 
 /** 馬名ラベル（スプライト用） */

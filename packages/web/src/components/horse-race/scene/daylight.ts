@@ -1,11 +1,15 @@
 import * as THREE from "three";
 import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
+import { lowerAfternoonSun } from "./skyLatitude";
 
 // Kloofendal 48d Partly Cloudy (Pure Sky), Greg Zaal / Jarod Guest, CC0.
 // https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky
 // Locally oriented to the key light, with turf bounce below the horizon.
-export async function loadPhotographicDaylight() {
-  const map = await new HDRLoader().loadAsync(`${import.meta.env.BASE_URL}textures/race/daylight.hdr`);
+export async function loadPhotographicDaylight(sun: THREE.Vector3) {
+  const map = await new HDRLoader().setDataType(THREE.HalfFloatType)
+    .loadAsync(`${import.meta.env.BASE_URL}textures/race/daylight.hdr`);
+  const { data, width, height } = map.image;
+  if (data instanceof Uint16Array) lowerAfternoonSun(data, width, height, Math.asin(sun.y));
   map.mapping = THREE.EquirectangularReflectionMapping;
   return map;
 }

@@ -1,14 +1,14 @@
 import { nearestCoursePoint } from "../../../../utils/trackPath";
 import district from "../nakayama.json";
-import { PADDOCK, STANDS, VISION_BASES } from "../nakayamaLayout";
+import { PADDOCK_AREA, STANDS, VISION_BASES } from "../nakayamaLayout";
 
-it("パドックの観覧段が本館側、装鞍所の入口が県道側を向く", () => {
-  const localZ = (z: number) => PADDOCK.z + z * PADDOCK.scale * Math.cos(PADDOCK.yaw);
-  expect(localZ(-34.54)).toBeGreaterThan(PADDOCK.z);
-  expect(localZ(-34.54)).toBeLessThan(STANDS.front);
-  expect(localZ(45)).toBeLessThan(PADDOCK.z);
-  expect(PADDOCK.x - 75 * PADDOCK.scale).toBeGreaterThan(STANDS.start);
-  expect(PADDOCK.x + 75 * PADDOCK.scale).toBeLessThan(STANDS.end);
+it("実寸のパドックがスタンドの裏に収まり、走路に重ならない", () => {
+  const { x, z, halfX, halfZ } = PADDOCK_AREA;
+  expect(halfX).toBeGreaterThanOrEqual(75);
+  expect(halfZ).toBeGreaterThanOrEqual(45);
+  expect(z + halfZ).toBeLessThan(STANDS.front - 25);
+  expect(x - halfX).toBeGreaterThan(STANDS.start);
+  expect(x + halfX).toBeLessThan(STANDS.end);
 });
 
 it("2面のターフビジョンがダートの内側にあり、走路を塞がない", () => {

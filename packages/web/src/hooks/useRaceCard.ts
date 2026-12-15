@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { prepareOdds, type OddsInput } from "./raceOddsWorker";
 import {
   COLORS,
   MAX_HORSES,
@@ -61,6 +62,9 @@ import {
 import { QUERY_KEYS, readQueryParam, writeQueryParams } from "../utils/urlQuery";
 
 const ACTIVITY_TTL_MS = 60 * 60 * 1000;
+
+type Forecast = { key: string; values: number[] };
+type PredictionJob = { key: string; values?: number[]; cancel?: () => void };
 
 export type GitHubStatus = "idle" | "loading" | "notFound" | "rateLimited" | "network" | "invalid";
 
@@ -167,10 +171,10 @@ export const useRaceCard = (options: string[]) => {
     setAutomaticWind((current) => changeWindForGoing(current, value));
   }, []);
 
-  const base = useMemo(
-    () =>
+  const buildField = useCallback(
+    (records: RaceRecord[]) =>
       names.map((name, index) => {
-        const finishes = recentFinishes(name, history);
+        const finishes = recentFinishes(name, records);
         const login = getOwnValue(logins, name) ?? "";
         const activity = login
           ? (getOwnValue(activityCache, login.toLowerCase())?.activity ?? null)
@@ -193,22 +197,43 @@ export const useRaceCard = (options: string[]) => {
           strength: strengthFromRating(rating),
         };
       }),
-    [names, history, logins, activityCache]
+    [names, logins, activityCache]
   );
 
+  const base = useMemo(() => buildField(history), [buildField, history]);
   const target = raceTarget(distance);
-  const strengthKey = base.map((b) => `${b.strength}:${b.style}`).join("|");
+  const inputFor = useCallback((field: typeof base): OddsInput => [
+    field.map((b) => b.strength),
+    field.map((b) => b.style),
+    target,
+    field.length > 10 ? 500 : 900,
+  ], [target]);
+  const input = useMemo(() => inputFor(base), [inputFor, base]);
+  const key = useMemo(() => JSON.stringify(input), [input]);
+  const pending = useRef<PredictionJob>();
+  const cancelPrediction = useCallback(() => {
+    pending.current?.cancel?.();
+    pending.current = undefined;
+  }, []);
+  useEffect(() => cancelPrediction, [cancelPrediction]);
+
+  // 発走時には着順が決まっている。履歴や表示中の印は確定まで変えない。
+  const prepareNextRace = useCallback((order: string[]) => {
+    cancelPrediction();
+    const next = inputFor(buildField([{ distance, order, timestamp: 0 }, ...history]));
+    const nextKey = JSON.stringify(next);
+    if (nextKey === key) return;
+    const job: PredictionJob = { key: nextKey };
+    pending.current = job;
+    job.cancel = prepareOdds(next, (values) => { job.values = values; });
+  }, [buildField, cancelPrediction, distance, history, inputFor, key]);
+
+  const [forecast, setForecast] = useState<Forecast>();
   const probabilities = useMemo(
-    () =>
-      estimateWinProbabilities(
-        base.map((b) => b.strength),
-        base.map((b) => b.style),
-        target,
-        base.length > 10 ? 500 : 900
-      ),
-    // 能力値・脚質・距離が変わったときだけ再計算する（重い）
+    () => forecast?.key === key ? forecast.values : estimateWinProbabilities(...input),
+    // 同じ条件のまま抽選をやり直さない。key は全引数を含む。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [strengthKey, target]
+    [key]
   );
 
   const entries: RaceEntry[] = useMemo(() => {
@@ -224,17 +249,22 @@ export const useRaceCard = (options: string[]) => {
   }, [base, probabilities]);
 
   const recordRace = useCallback((record: RaceRecord) => {
+    const job = pending.current;
+    setForecast(job?.values ? { key: job.key, values: job.values } : undefined);
+    cancelPrediction();
     setHistory((prev) => {
       const next = [record, ...prev];
       saveRaceHistory(next);
       return next;
     });
-  }, []);
+  }, [cancelPrediction]);
 
   const clearHistory = useCallback(() => {
+    cancelPrediction();
+    setForecast(undefined);
     setHistory([]);
     saveRaceHistory([]);
-  }, []);
+  }, [cancelPrediction]);
 
   const setLogin = useCallback((name: string, value: string) => {
     setLogins((prev) => {
@@ -294,6 +324,7 @@ export const useRaceCard = (options: string[]) => {
     setWindPreset,
     entries,
     history,
+    prepareNextRace,
     recordRace,
     clearHistory,
     logins,

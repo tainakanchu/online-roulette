@@ -42,7 +42,22 @@ export class TicketShower {
     const vertices = geometry.attributes.position;
     for (let i = 0; i < vertices.count; i++) vertices.setZ(i, Math.abs(vertices.getX(i)) * 0.24);
     geometry.computeVertexNormals();
-    const material = new THREE.MeshStandardMaterial({ map: paperTexture(), side: THREE.DoubleSide, roughness: 0.92 });
+    // Paper close to a long lens occupies only part of the entrance pupil.
+    // Retain the depth and motion of the horses behind it, especially when
+    // a slip crosses the nose in the finish camera.
+    const material = new THREE.MeshStandardMaterial({
+      map: paperTexture(), side: THREE.DoubleSide, roughness: 0.92, transparent: true, depthWrite: false,
+    });
+    material.forceSinglePass = true;
+    material.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
+        float focus = smoothstep(5.0, 30.0, length(vViewPosition));
+        vec2 margin = min(vMapUv, 1.0 - vMapUv);
+        float edge = smoothstep(0.0, mix(0.31, 0.014, focus), min(margin.x, margin.y));
+        diffuseColor.a *= (0.08 + 0.92 * focus) * edge;
+        #include <opaque_fragment>
+      `);
+    };
     this.papers = throwers.flatMap((fan, i) => Array.from({ length: 3 }, (_, j) => {
       const seed = i * 3 + j;
       return { ...fan, at: fan.at + j * 0.048, seed, lift: 9.5 + (seed * 13 % 29) * 0.14,

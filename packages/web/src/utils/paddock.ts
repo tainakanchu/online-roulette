@@ -56,6 +56,35 @@ export const sOnUpperStraight = (shape: StadiumShape, x: number) => {
   return x >= 0 ? x : length + x;
 };
 
+/** 入退場路を周回路と接する円弧でつなぐ。lane は入場時は合流点までの残り、退場時は分岐点から進んだ道のり。 */
+export const paddockPassages = (shape: StadiumShape, entranceX: number) => {
+  const { straightHalf: h, radius: r } = shape;
+  const turn = 4;
+  const entryArc = turn * Math.PI / 2;
+  const mergeX = entranceX + turn;
+  // 半径 r の周回路と半径 turn の退場路は外接する。退場路の円の中心は通路の中心線から −Z 側へ turn。
+  const angle = Math.asin(turn / (r + turn));
+  const offset = (r + turn) * Math.cos(angle);
+  const exitArc = turn * (Math.PI / 2 - angle);
+  return {
+    entryS: sOnUpperStraight(shape, mergeX),
+    exitS: 3 * h + r * (1.5 * Math.PI - angle),
+    // 直角に折れる経路で測った距離から、円弧に置き換えた分を差し引く。
+    entryLength: (distance: number) => distance - turn + entryArc,
+    exitLength: (distance: number) => distance - (offset - r) + exitArc,
+    entrance(lane: number): PathPoint {
+      if (lane >= entryArc) return { x: entranceX, z: r + turn + lane - entryArc, heading: Math.PI / 2 };
+      const heading = lane / turn;
+      return { x: mergeX - turn * Math.sin(heading), z: r + turn * (1 - Math.cos(heading)), heading };
+    },
+    exit(lane: number): PathPoint {
+      if (lane >= exitArc) return { x: -h - offset - (lane - exitArc), z: 0, heading: Math.PI };
+      const a = angle + lane / turn;
+      return { x: -h - offset + turn * Math.cos(a), z: turn * (Math.sin(a) - 1), heading: 1.5 * Math.PI - a };
+    },
+  };
+};
+
 /** 名前などから作った seed から決める、0 以上 1 未満の値（同じ seed なら同じ値） */
 const unit = (seed: number, salt: number) => {
   let t = (seed ^ Math.imul(salt, 0x9e3779b1)) >>> 0;
@@ -64,11 +93,12 @@ const unit = (seed: number, salt: number) => {
   return ((t ^ (t >>> 16)) >>> 0) / 4294967296;
 };
 
-/** 馬体重（kg）。サラブレッドの出走馬らしい 420〜540kg を、馬ごとに決める（2kg 刻み） */
+/** 骨格を決める基準体重（kg）。出走馬ごとに420〜540kgの間で2kg刻み。 */
+export const baseHorseWeight = (seed: number) => 420 + Math.floor(unit(seed, 1) * 61) * 2;
+
 export const horseWeight = (seed: number, raceCount: number) => {
-  const base = 420 + Math.floor(unit(seed, 1) * 61) * 2;
   // レースごとに前走から増えたり減ったりする
-  return base + weightChange(seed, raceCount);
+  return baseHorseWeight(seed) + weightChange(seed, raceCount);
 };
 
 /** 前走からの増減（kg）。−12〜+12 の 2kg 刻みで、0 前後が多い */
@@ -142,3 +172,67 @@ export const stepRing = (positions: number[], speeds: number[], dt: number, opti
  */
 export const canMerge = (positions: number[], entry: number, lap: number, behind: number, front: number) =>
   positions.every((s) => aheadDistance(s, entry, lap) >= behind && aheadDistance(entry, s, lap) >= front);
+
+/** joining は周回列に場所を確保し、入口の円弧を歩いている状態。 */
+export interface PaddockMotion {
+  state: "entering" | "joining" | "circling" | "exiting" | "stopped";
+  /** 周回路の上の位置。合流中は合流点までの残り道のりを引いた仮想位置。 */
+  s: number;
+  lane: number;
+  speed: number;
+  /** 退場が決まった馬だけに設定し、地下馬道を抜けたときに呼ぶ。 */
+  onLeft: (() => void) | null;
+}
+
+/** 位置を一度だけ進める。退場の希望は入場途中でも受け付け、出口で初めて分岐する。 */
+export function stepPaddock(
+  walkers: PaddockMotion[], passages: ReturnType<typeof paddockPassages>,
+  waitLane: number, dt: number, ring: RingOptions,
+) {
+  const { entryS, exitS } = passages;
+  const { lap, minGap, walkSpeed } = ring;
+  const approach = walkers.filter(w => w.state === "entering").sort((a, b) => a.lane - b.lane);
+  const onRing = walkers.filter(w => w.state !== "entering" && w.state !== "exiting");
+  const rate = 1 - Math.exp(-dt * 6);
+  for (const w of walkers) {
+    if (w.state !== "exiting") continue;
+    w.lane += walkSpeed * dt;
+    w.speed += (walkSpeed - w.speed) * rate;
+  }
+  const positions = onRing.map(w => w.s);
+  const speeds = followSpeeds(positions, ring).map((speed, i) => {
+    if (onRing[i].state === "stopped") return 0;
+    // 入口のカーブでは外側を回る引き手の歩幅を保ち、直線に出てから前の馬に追いつく。
+    return onRing[i].state === "joining" ? Math.min(speed, walkSpeed) : speed;
+  });
+  const next = stepRing(positions, speeds, dt, ring);
+  onRing.forEach((w, i) => {
+    const distance = next[i] - w.s;
+    const toExit = w.onLeft ? aheadDistance(w.s, exitS, lap) : Infinity;
+    w.s = next[i];
+    if (dt > 0) w.speed += (distance / dt - w.speed) * rate;
+    if (distance >= toExit) {
+      // 分岐を越えた分だけを使う。同じフレームで出口通路の一歩を重ねない。
+      w.state = "exiting";
+      w.lane = distance - toExit;
+    } else if (w.state === "joining") {
+      w.lane = Math.max(0, entryS - w.s);
+      if (w.lane === 0) w.state = "circling";
+    }
+  });
+
+  // 合流点の手前に残りの道のりと同じ長さの仮想区間を置く。一度列に入ったら
+  // 周回中の馬と同じ間隔制御で歩くので、後続が近づいても待機位置には戻らない。
+  let limit = waitLane;
+  for (const w of approach) {
+    const distance = Math.min(walkSpeed * dt, Math.max(0, w.lane - limit));
+    w.lane -= distance;
+    if (dt > 0) w.speed += (distance / dt - w.speed) * rate;
+    if (w.lane <= waitLane && canMerge(next, entryS - w.lane, lap, minGap, minGap)) {
+      w.s = entryS - w.lane;
+      w.state = "joining";
+      next.push(w.s);
+    }
+    limit = w.lane + minGap;
+  }
+}

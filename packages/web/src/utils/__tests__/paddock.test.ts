@@ -6,9 +6,12 @@ import {
   horseWeight,
   lapLength,
   paddockGap,
+  paddockPassages,
   sOnUpperStraight,
   stadiumPoint,
+  stepPaddock,
   stepRing,
+  type PaddockMotion,
   weightChange,
 } from "../paddock";
 
@@ -132,5 +135,66 @@ describe("パドックの周回（重ならない）", () => {
     expect(canMerge([20, 100], 22, lap, 10, 5)).toBe(false);
     expect(canMerge([15, 100], 22, lap, 10, 5)).toBe(false);
     expect(canMerge([40, 100], 22, lap, 10, 5)).toBe(true);
+  });
+});
+
+describe("パドックの入退場", () => {
+  const route = paddockPassages(shape, 22);
+  const wait = route.entryLength(4.5);
+  const options = { lap: lapLength(shape), gap: 14, minGap: 5, walkSpeed: 1.52 };
+  const walker = (state: PaddockMotion["state"], s: number, lane = 0): PaddockMotion =>
+    ({ state, s, lane, speed: 0, onLeft: null });
+
+  it("入口と出口のレールを避け、通路でも円弧でも移動方向を向いて等速で進む", () => {
+    const entry = route.entryLength(27), exit = route.exitLength(21);
+    expect(route.entrance(entry)).toMatchObject({ x: 22, z: 45 });
+    expect(route.exit(exit)).toMatchObject({ x: -66, z: 0 });
+    for (const entering of [true, false]) {
+      const sample = (s: number) => {
+        if (entering && s <= 0) return route.entrance(-s);
+        if (!entering && s >= 0) return route.exit(s);
+        return stadiumPoint(shape, (entering ? route.entryS : route.exitS) + s);
+      };
+      for (let s = entering ? -entry : -2; s < (entering ? 2 : exit); s += 0.08) {
+        const p = sample(s), q = sample(s + 0.01);
+        expect((q.x - p.x) / 0.01).toBeCloseTo(Math.cos(p.heading), 2);
+        expect((q.z - p.z) / 0.01).toBeCloseTo(-Math.sin(p.heading), 2);
+        if (p.z >= 21) expect(Math.abs(p.x - 22)).toBeLessThan(1);
+        if (p.x < -47.7) expect(Math.abs(p.z)).toBeLessThan(1);
+      }
+    }
+  });
+
+  it("待機列から順に合流し、列の後ろから馬が近づいても後退しない", () => {
+    const gate = walker("stopped", 22);
+    const queue = [walker("entering", 0, wait + 1), walker("entering", 0, wait + 6)];
+    const field = [gate, ...queue, walker("circling", 12)];
+    for (let frame = 0; frame < 1200; frame++) {
+      const before = queue.map(w => w.lane);
+      stepPaddock(field, route, wait, 1 / 30, options);
+      if (frame === 50) {
+        expect(queue.map(w => w.lane)).toEqual([wait, wait + 5]);
+        gate.state = "circling";
+      }
+      queue.forEach((w, i) => expect(w.lane).toBeLessThanOrEqual(before[i]));
+      if (queue[0].state === "entering") expect(queue[1].lane - queue[0].lane).toBeGreaterThanOrEqual(4.9999);
+      if (queue[1].state !== "entering") expect(queue[0].s - queue[1].s).toBeGreaterThanOrEqual(4.9999);
+    }
+    expect(queue.map(w => w.state)).toEqual(["circling", "circling"]);
+  });
+
+  it("入場中の退場要求では周回路経由で進み、分岐を越えた距離だけ出口に進む", () => {
+    const w = walker("entering", 0, wait);
+    w.onLeft = jest.fn();
+    stepPaddock([w], route, wait, 1 / 60, options);
+    expect(w.state).toBe("joining");
+    for (let i = 0; i < 300; i++) stepPaddock([w], route, wait, 1 / 60, options);
+    expect(w.state).toBe("circling");
+    w.s = route.exitS - 0.01;
+    stepPaddock([w], route, wait, 1 / 60, options);
+    expect(w.state).toBe("exiting");
+    expect(w.lane).toBeCloseTo(1.52 / 60 - 0.01, 8);
+    stepPaddock([w], route, wait, 1 / 60, options);
+    expect(w.lane).toBeCloseTo(2 * 1.52 / 60 - 0.01, 8);
   });
 });

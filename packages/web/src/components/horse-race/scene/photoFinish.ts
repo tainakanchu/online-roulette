@@ -13,17 +13,17 @@ import * as THREE from "three";
 /** 写真の大きさ（ピクセル）。ターフビジョンの中継映像の枠と同じ 16:9 */
 export const PHOTO_WIDTH = 1024;
 export const PHOTO_HEIGHT = 576;
-/** 下の帯（スタンド側から見た馬）と上の帯（鏡に映った内ラチ側）の高さ */
-const MAIN_BAND = 400;
-const MIRROR_BAND = 168;
-const DIVIDER = PHOTO_HEIGHT - MAIN_BAND - MIRROR_BAND;
-/** 1 フレームで撮る帯の横の解像度 */
-const STRIP_WIDTH = 32;
+/** 中央の馬番札の上下に、内ラチ側の鏡像とスタンド側の像を同じ縮尺で並べる。 */
+export const PHOTO_TAG_BAND = 64;
+export const PHOTO_VIEW_HEIGHT = (PHOTO_HEIGHT - PHOTO_TAG_BAND) / 2;
 // Layer 0 is the broadcast, layer 1 contains name captions. Only runners move across the slit.
 export const FINISH_RUNNER_LAYER = 2;
-/** 写真に写す高さの範囲（地面から、騎手の帽子の上まで） */
-const VIEW_BOTTOM = -0.1;
-const VIEW_TOP = 4.1;
+/** 決勝線を通過する鼻先、ゼッケン、騎手が両側から見える範囲に絞る。 */
+const VIEW_BOTTOM = 0.76;
+const VIEW_TOP = 2.92;
+const PIXELS_PER_METER = PHOTO_VIEW_HEIGHT / (VIEW_TOP - VIEW_BOTTOM);
+/** 20 m/s の馬が 1/24 秒で通過する幅を収める。 */
+const STRIP_WIDTH = Math.ceil(PIXELS_PER_METER * 20 / 24);
 /** 写真の空の部分の色（平行投影では空のドームが写らないので、明るい空色で塗る。トーンマッピング前の明るさ） */
 const SKY_COLOR = new THREE.Color(0.75, 0.85, 0.95);
 
@@ -49,6 +49,8 @@ const COPY_FRAGMENT = /* glsl */ `
     float u = mix(vUv.x, 1.0 - vUv.x, uFlip);
     vec4 runner = texture2D(tStrip, vec2(u, vUv.y));
     vec3 background = texture2D(tBackdrop, vec2(0.5, vUv.y)).rgb;
+    // 明るい空や白い柵が帯状に伸びても、馬番札と判定線が読める露出に抑える。
+    background = min(background, vec3(0.38, 0.43, 0.49));
     vec3 color = acesFilm(mix(background, runner.rgb, runner.a) * 1.05) * uShade;
     gl_FragColor = vec4(color, 1.0);
     #include <colorspace_fragment>
@@ -75,12 +77,13 @@ export interface PhotoFinishSetup {
 }
 
 export class PhotoFinish {
+  static readonly pixelsPerMeter = PIXELS_PER_METER;
   private readonly mainCamera = new THREE.OrthographicCamera(-1, 0, VIEW_TOP, VIEW_BOTTOM, 0.1, 220);
   private readonly mirrorCamera = new THREE.OrthographicCamera(0, 1, VIEW_TOP, VIEW_BOTTOM, 0.1, 220);
-  private readonly mainStrip = new THREE.WebGLRenderTarget(STRIP_WIDTH, MAIN_BAND, { type: THREE.HalfFloatType });
-  private readonly mirrorStrip = new THREE.WebGLRenderTarget(STRIP_WIDTH, MIRROR_BAND, { type: THREE.HalfFloatType });
-  private readonly mainBackdrop = new THREE.WebGLRenderTarget(1, MAIN_BAND, { type: THREE.HalfFloatType });
-  private readonly mirrorBackdrop = new THREE.WebGLRenderTarget(1, MIRROR_BAND, { type: THREE.HalfFloatType });
+  private readonly mainStrip = new THREE.WebGLRenderTarget(STRIP_WIDTH, PHOTO_VIEW_HEIGHT, { type: THREE.HalfFloatType });
+  private readonly mirrorStrip = new THREE.WebGLRenderTarget(STRIP_WIDTH, PHOTO_VIEW_HEIGHT, { type: THREE.HalfFloatType });
+  private readonly mainBackdrop = new THREE.WebGLRenderTarget(1, PHOTO_VIEW_HEIGHT, { type: THREE.HalfFloatType });
+  private readonly mirrorBackdrop = new THREE.WebGLRenderTarget(1, PHOTO_VIEW_HEIGHT, { type: THREE.HalfFloatType });
   private readonly target = new THREE.WebGLRenderTarget(PHOTO_WIDTH, PHOTO_HEIGHT);
   private readonly copyMaterial = new THREE.ShaderMaterial({
     vertexShader: COPY_VERTEX,
@@ -187,7 +190,7 @@ export class PhotoFinish {
     const setup = this.setup;
     if (!setup || this.finished) return;
     const next = Math.min(PHOTO_WIDTH, Math.floor((time - setup.startTime) / setup.timePerPixel));
-    if (next <= this.column || (next < PHOTO_WIDTH && time - this.lastExposure < setup.exposure)) return;
+    if (next <= this.column || (next < PHOTO_WIDTH && time - this.lastExposure + 1e-7 < setup.exposure)) return;
     this.lastExposure = time;
 
     // 列 column..next は、時刻 from..to にゴール線を通ったもの。今（time）それは、ゴール線から速さ × (time - 通った時刻) だけ先にいる
@@ -206,6 +209,9 @@ export class PhotoFinish {
 
     const previous = renderer.getRenderTarget();
     const autoClear = renderer.autoClear;
+    const shadowAuto = renderer.shadowMap.autoUpdate;
+    // 影はメインの描画で更新したものをそのまま使う
+    renderer.shadowMap.autoUpdate = false;
     renderer.autoClear = true;
     const clearColor = renderer.getClearColor(this.clearColor);
     const clearAlpha = renderer.getClearAlpha();
@@ -227,7 +233,7 @@ export class PhotoFinish {
     uniforms.tBackdrop.value = this.mainBackdrop.texture;
     uniforms.uShade.value = 1;
     uniforms.uFlip.value = 0;
-    this.target.viewport.set(this.column, 0, width, MAIN_BAND);
+    this.target.viewport.set(this.column, 0, width, PHOTO_VIEW_HEIGHT);
     renderer.setRenderTarget(this.target);
     renderer.render(this.quad, this.quadCamera);
     // 鏡は少し暗い
@@ -235,13 +241,14 @@ export class PhotoFinish {
     uniforms.tBackdrop.value = this.mirrorBackdrop.texture;
     uniforms.uShade.value = 0.72;
     uniforms.uFlip.value = 1;
-    this.target.viewport.set(this.column, MAIN_BAND + DIVIDER, width, MIRROR_BAND);
+    this.target.viewport.set(this.column, PHOTO_VIEW_HEIGHT + PHOTO_TAG_BAND, width, PHOTO_VIEW_HEIGHT);
     renderer.setRenderTarget(this.target);
     renderer.render(this.quad, this.quadCamera);
     this.target.viewport.set(0, 0, PHOTO_WIDTH, PHOTO_HEIGHT);
 
     renderer.setRenderTarget(previous);
     renderer.autoClear = autoClear;
+    renderer.shadowMap.autoUpdate = shadowAuto;
     this.column = next;
     if (this.column >= PHOTO_WIDTH) this.finished = true;
   }

@@ -203,7 +203,7 @@ export class Pigeons {
   }
 
   /**
-   * レースの前に群れを置き直す。発走地点からゴールまでの 3 か所に、走路の上に降りた群れを置く
+   * レースの前に、発走地点から最初の 1 周以内に 3 群を置く。
    * @param startX 発走地点
    */
   reset(startX: number, path: CoursePath = TRACK) {
@@ -211,10 +211,12 @@ export class Pigeons {
     this.random = seededRandom(this.raceSeed * 7919);
     const random = this.random;
     this.pigeons = [];
-    const course = FINISH_X - startX;
+    // 2 周目の地点に置くと、同じ場所を 1 周目に通る馬に気づかない。
+    // 配置と飛び立ちの判定には、馬が最初に通過する距離を使う。
+    const firstLap = Math.min(FINISH_X - startX, path.circumference);
     for (let f = 0; f < FLOCKS; f += 1) {
       // 群れの場所はコース上の位置で決め、周回コースの形に沿ってワールドへ写す
-      const along = startX + course * (0.3 + 0.25 * f) + (random() - 0.5) * 10;
+      const along = startX + firstLap * (0.3 + 0.25 * f) + (random() - 0.5) * 10;
       const spot = path.pointAt(along, (random() - 0.5) * 16);
       const center = new THREE.Vector3(spot.x, spot.y, spot.z);
       const count = 6 + Math.floor(random() * (MAX_PER_FLOCK - 5));

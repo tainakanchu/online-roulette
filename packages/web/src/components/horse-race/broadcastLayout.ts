@@ -132,7 +132,7 @@ export function fieldMarkers(runners: readonly Position[], width: number, height
 
 /** Posts are fixed on the course. Interpolate between the drawn bibs so a
  * horse crosses the line at the right distance even in a bunched field. */
-export function distancePosts(runners: readonly Position[], points: readonly Point[], width: number, distance: number, liveLeader: number) {
+export function distancePosts(runners: readonly { meters: number }[], points: readonly Point[], width: number, distance: number, liveLeader: number) {
   const posts: Array<{ remaining: number; x: number }> = [];
   const last = runners.length - 1;
   if (last < 0) return posts;

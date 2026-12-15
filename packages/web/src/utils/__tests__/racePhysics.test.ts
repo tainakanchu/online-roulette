@@ -42,6 +42,16 @@ it("進路が塞がっても横へ避けるだけで、走った距離と着順�
   }
 });
 
+it("前に馬がいない直線では、進路を内へ寄せ直さない", () => {
+  const plan: RunningLine = {
+    distanceAt: (_, t) => 16 * t,
+    lateralAt: i => [-4, 7][i],
+    runningDistance: (_, metres) => metres,
+  };
+  const line = resolveRaceLanes(plan, 1200, 75, [-4, 7], HALF_WIDTH);
+  for (const t of [57, 63.02, 74.99, 76]) expect(line.lateralAt(0, t)).toBe(-4);
+});
+
 it.each([[8, 1200, 3], [12, 2500, 41], [16, 3200, 977]])(
   "%i頭 %im: ゴールの順番は抽選（core）の着順と一致する", (count, meters, seed) => {
     const options: RunningStyle[] = ["front", "stalker", "closer", "deep"];

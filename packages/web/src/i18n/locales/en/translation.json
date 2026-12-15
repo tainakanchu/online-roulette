@@ -119,7 +119,7 @@
     "mapCredit": "Adapted from GSI Japan optimized vector tiles and aerial imagery",
     "licenses": "Licenses",
     "licenseCourse": "Racecourse 3D background",
-    "licenseHairShader": "three.js hair shader (MIT)",
+    "licenseTextures": "Spectator and horse textures",
     "webglError": "Your browser does not support 3D graphics, so Derby mode can't be shown.",
     "needTwo": "Add at least 2 horses to race",
     "overflow": "Up to {{max}} horses can run ({{count}} scratched)",

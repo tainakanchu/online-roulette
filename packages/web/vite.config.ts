@@ -32,13 +32,16 @@ export default defineConfig(({ mode }) => ({
       workbox: {
         // License texts under /licenses are static files, not app routes.
         navigateFallbackDenylist: [/\/licenses\//],
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,mp3,webp,hdr}", "assets/jolt-physics.wasm-*.wasm", "models/{thoroughbred,jockey-silks}.glb"],
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,mp3,webp,hdr}", "assets/jolt-physics.wasm-*.wasm", "models/thoroughbred.glb"],
       },
     }),
   ],
   build: {
     outDir: mode === "benchmark" ? "dist/benchmark" : "dist",
-    rollupOptions: mode === "benchmark" ? { input: "renderer-benchmark.html" } : undefined,
+    // Keep each executable chunk below the service worker's 2 MiB precache limit.
+    rollupOptions: mode === "benchmark" ? { input: "renderer-benchmark.html" } : {
+      output: { manualChunks: { three: ["three"] } },
+    },
     sourcemap: true,
   },
 }));

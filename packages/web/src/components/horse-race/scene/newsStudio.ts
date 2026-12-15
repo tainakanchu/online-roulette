@@ -57,6 +57,18 @@ const STAGE_TOP = 0.08;
 const WALL_ASPECT = 16 / 9;
 /** キャスターの席（main は画面の左、sub は右） */
 const SEAT_X: Record<AnchorRole, number> = { main: -0.85, sub: 0.85 };
+
+// The portrait geometry only has a front face. The sky blocked by the two
+// cuffs and folded hands must shade the paper as well as the stone below it.
+const DESK_CONTACT = /* glsl */ `
+  float deskLight(vec2 position) {
+    vec2 p = vec2(abs(position.x) - ${SEAT_X.sub}, position.y + 0.13);
+    vec2 distanceToHands = vec2(max(abs(p.x) - 0.17, 0.0), p.y);
+    vec2 near = distanceToHands / vec2(0.075, 0.055);
+    vec2 far = distanceToHands / vec2(0.14, 0.15);
+    return 1.0 - 0.46 * exp(-dot(near, near)) - 0.32 * exp(-dot(far, far));
+  }
+`;
 /**
  * AD の立ち位置。左と正面のスタジオカメラ（x = -1.6, 0）の間で、キャスターの方を向く。
  * 正面の放送カメラと、その引きの画角から外れた位置でカンペを出す。
@@ -145,7 +157,7 @@ export class NewsStudio {
     this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
     this.scene.environment = this.environment;
-    this.scene.environmentIntensity = 0.35;
+    this.scene.environmentIntensity = 0.29;
 
     const city = this.track(plateTexture(skyline));
     const atlas = this.track(plateTexture(portraits));
@@ -182,11 +194,24 @@ export class NewsStudio {
 
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(renderer, target);
+    this.composer.setPixelRatio(1);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     // 光のライン・照明のレンズ・ハローだけがにじむ程度に（明るさ 1 を超える所だけ。画面全体が霞まないよう弱めに）
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.09, 0.3, 1.18);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+  }
+
+  /** Compile in the same linear render target as the studio pass. The
+   * renderer is shared with the race, so restore it before yielding. */
+  async prepareMaterials() {
+    const previous = this.renderer.getRenderTarget();
+    try {
+      this.renderer.setRenderTarget(this.composer.readBuffer);
+      return this.renderer.compileAsync(this.scene, this.camera);
+    } finally {
+      this.renderer.setRenderTarget(previous);
+    }
   }
 
   /** 大型ビジョンに出す写真・結果 */
@@ -247,14 +272,20 @@ export class NewsStudio {
       return;
     }
     this.scene.updateMatrixWorld();
+    // The mirror renders first, so it cannot rely on RenderPass to update
+    // the main camera after the crane move or the first frame of a cut.
+    this.camera.updateMatrixWorld();
     this.reflection.render(this.renderer, this.scene, this.camera, this.floors);
     this.composer.render();
   }
 
   setSize(width: number, height: number) {
-    this.composer.setSize(width, height);
-    this.bloom.resolution.set(width / 2, height / 2);
-    this.reflection.setSize(width * this.renderer.getPixelRatio(), height * this.renderer.getPixelRatio());
+    // Fullscreen and the compact player use different sampling densities.
+    // Do not retain the pixel ratio in effect when the studio was loaded.
+    const ratio = Math.min(this.renderer.getPixelRatio(), Math.sqrt(3_686_400 / (width * height)));
+    const w = Math.floor(width * ratio), h = Math.floor(height * ratio);
+    this.composer.setSize(w, h);
+    this.reflection.setSize(w, h);
     this.camera.aspect = width / height;
     const panelAspect = WALL_ASPECT / this.camera.aspect;
     this.resultPanel.scale.set(Math.min(1, panelAspect), Math.min(1, 1 / panelAspect), 1);
@@ -267,10 +298,12 @@ export class NewsStudio {
     this.crew?.dispose();
     this.scene.traverse((object) => {
       if (object instanceof THREE.Mesh) object.geometry.dispose();
+      if (object instanceof THREE.SpotLight) object.dispose();
     });
     this.materials.forEach((material) => material.dispose());
     this.disposables.forEach((item) => item.dispose());
     this.reflection.dispose();
+    this.bloom.dispose();
     this.environment.dispose();
     this.composer.dispose();
   }
@@ -393,25 +426,35 @@ export class NewsStudio {
         );
       // ----- デスク -----
       case "DeskTop":
-        return addDetail(physical({ roughness: 0.16, clearcoat: 0.8, clearcoatRoughness: 0.06 }), {
+        return addDetail(physical({ color: "#b0c2ce", roughness: 0.2, clearcoat: 0.55, clearcoatRoughness: 0.13 }), {
           texture: detail.stone,
           period: 0.8,
           space: "world",
-          color: `diffuseColor.rgb *= mix(1.0, 0.84, smoothstep(0.56, 0.86, detail.r)) * (0.97 + 0.06 * detail.g);`,
+          declarations: DESK_CONTACT,
+          color: `diffuseColor.rgb *= mix(1.0, 0.78, smoothstep(0.56, 0.86, detail.r)) * (0.97 + 0.06 * detail.g);
+            diffuseColor.rgb *= deskLight(vDetailPos.xz * 0.8);`,
           roughness: `roughnessFactor = clamp(roughnessFactor + (detail.b - 0.2) * 0.2, 0.05, 1.0);`,
           bump: 0.0008,
         });
       case "DeskWood":
       case "Hinoki":
         // 腰板は横に張った板（木目は横向き）、縦格子は縦の角材（木目は縦向き）
-        return addDetail(physical({ roughness: 0.55, sheen: 0.2, sheenColor: new THREE.Color("#ffe2b8") }), {
+        return addDetail(physical({
+          color: name === "DeskWood" ? "#925a37" : "#bc8651",
+          roughness: 0.46, sheen: 0.09, sheenColor: new THREE.Color("#ffe2b8"),
+        }), {
           texture: detail.wood,
           period: 0.5,
           space: "world",
           swizzle: name === "DeskWood" ? "yxz" : "xyz",
           color: `diffuseColor.rgb *= 0.8 + 0.36 * detail.r;
             diffuseColor.rgb *= 1.0 - 0.1 * detail.g;
-            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.6, 0.48), detail.b);`,
+            diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.6, 0.48), detail.b);
+            ${name === "DeskWood" ? `
+              float flutes = 0.5 + 0.5 * cos(vDetailPos.y * 71.4);
+              diffuseColor.rgb *= (0.58 + 0.42 * smoothstep(0.03, 0.31, flutes));
+              diffuseColor.rgb *= 1.0 - 0.37 * smoothstep(1.36, 1.53, vDetailPos.x);
+              detail.a += 0.78 * flutes;` : ""}`,
           roughness: `roughnessFactor *= 0.85 + 0.3 * detail.g;`,
           bump: 0.0015,
         });
@@ -498,7 +541,14 @@ export class NewsStudio {
       case "Watch":
         return physical({ roughness: 0.15, metalness: 1 });
       case "Paper":
-        return physical({ roughness: 0.85, side: THREE.DoubleSide });
+        return addDetail(physical({ roughness: 0.85, side: THREE.DoubleSide }), {
+          texture: detail.stone, period: 1, space: "world", declarations: DESK_CONTACT,
+          color: `vec2 sheet = vDetailPos.xz;
+            float line = abs(fract(sheet.y * 120.0) - 0.5);
+            float ink = (1.0 - smoothstep(0.07, 0.23, line)) * (1.0 - smoothstep(0.3, 0.8, fwidth(sheet.y) * 120.0));
+            float margin = 1.0 - smoothstep(0.067, 0.086, abs(abs(sheet.x) - 0.85));
+            diffuseColor.rgb *= deskLight(sheet) * (1.0 - 0.48 * ink * margin);`,
+        });
       // ----- キャスター -----
       case "Skin":
         return addDetail(physical({ roughness: 0.55, sheen: 0.25, sheenColor: new THREE.Color("#ffc6a8"), sheenRoughness: 0.6 }), {
@@ -587,7 +637,7 @@ export class NewsStudio {
     this.scene.add(new THREE.HemisphereLight("#9fb4d6", "#0b1220", 0.35));
     for (const role of ["main", "sub"] as const) {
       const x = SEAT_X[role];
-      const key = new THREE.SpotLight("#fff2e2", 48, 14, THREE.MathUtils.degToRad(22), 0.6, 2);
+      const key = new THREE.SpotLight("#fff2e2", 39, 14, THREE.MathUtils.degToRad(22), 0.6, 2);
       key.position.set(x + Math.sign(x) * 0.8, 4.4, 4.2);
       key.target.position.set(x, 1.15, -0.55);
       key.castShadow = true;

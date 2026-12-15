@@ -2,35 +2,34 @@ import * as THREE from "three";
 import type { RaceWind } from "../../../utils/raceWind";
 import type { CourseUniforms } from "./surfaceCommon";
 
-// Grass and tree vertices sample the same travelling gusts as the horse and
-// flags below. Using course time makes the wind reproducible on a replay seek.
-export const WIND_GLSL = /* glsl */ `
-  vec2 courseWindXZ(vec2 p) {
-    vec2 acrossDir = vec2(-uWindDir.y, uWindDir.x);
-    float across = dot(p, acrossDir);
-    float t = uTime - dot(p, uWindDir) / (3.0 * uWindStrength + 2.0);
-    float wave = sin(0.42 * t) + 0.58 * sin(0.79 * t + 0.9) + 0.24 * sin(0.17 * t - 1.2);
-    float pulse = sign(wave) * smoothstep(0.55, 1.45, abs(wave));
-    float strength = uWindStrength * (1.0 + 0.64 * pulse + 0.045 * sin(0.74 * t + 0.9));
-    float angle = 0.08 * sin(0.21 * t) + 0.25 * pulse * sin(0.19 * t + 1.1) + 0.038 * sin(1.15 * t + across * 0.07);
-    return strength * (uWindDir * cos(angle) + acrossDir * sin(angle));
-  }
-`;
+// 競馬場に吹く風。向きと平均の強さ（utils/raceWind.ts）から、時刻と場所ごとの風を求める。
+// 旗と馬の尾はここで求めた風を受け、芝と木のシェーダーには向きと強さを渡す。
+//
+// 風は一定ではなく、
+// - 突風（強弱のうねり）は風下へ流れていくので、風上の旗ほど先にはためき、少し遅れて風下の旗が続く
+// - 向きもゆっくり振れる
+// - 細かな乱れが横と上下に混じる
+
+/** The course, flags and horses use metres. */
+export const DEFAULT_WIND_SPEED = 3;
+export const gustDelay = (speed: number) => 1 / (speed + 2);
 
 export class CourseWind {
   /** 風が吹いていく向き（x-z 平面。+X がゴールへ向かう向き、+Z が内馬場） */
-  private readonly direction = new THREE.Vector2(1, 0);
+  private readonly direction: THREE.Vector2;
   /** 平均の風速（ワールド単位/秒） */
-  private speed = 3;
+  private speed = DEFAULT_WIND_SPEED;
 
-  constructor(private readonly uniforms: CourseUniforms) {}
+  constructor(private readonly uniforms: CourseUniforms) {
+    this.direction = uniforms.uWindDir.value;
+  }
 
   set(wind: RaceWind) {
     const rad = THREE.MathUtils.degToRad(wind.directionDeg);
     this.direction.set(Math.cos(rad), Math.sin(rad));
-    this.speed = wind.speedMps; // The track and horse rig are metre-scale.
-    this.uniforms.uWindDir.value.copy(this.direction);
-    this.uniforms.uWindStrength.value = this.speed / 3;
+    this.speed = wind.speedMps;
+    this.uniforms.uGustDelay.value = gustDelay(this.speed);
+    this.uniforms.uWindStrength.value = Math.min(2.4, this.speed / DEFAULT_WIND_SPEED);
   }
 
   /**
@@ -39,7 +38,7 @@ export class CourseWind {
   sample(position: THREE.Vector3Like, time: number, out: THREE.Vector3) {
     const along = position.x * this.direction.x + position.z * this.direction.y;
     const across = -position.x * this.direction.y + position.z * this.direction.x;
-    const t = time - along / (this.speed + 2);
+    const t = time - along * this.uniforms.uGustDelay.value;
     // Small waves leave quiet intervals. Overlapping crests and troughs
     // smoothly bring in a gust or lull without changing the forecast wind.
     const wave = Math.sin(0.42 * t) + 0.58 * Math.sin(0.79 * t + 0.9) + 0.24 * Math.sin(0.17 * t - 1.2);

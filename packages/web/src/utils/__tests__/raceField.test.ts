@@ -2,19 +2,43 @@ import { raceTarget, simulateHorseRace, type RunningStyle } from "@tainakanchu/r
 import { RaceField } from "../raceField";
 import { winningTimeSeconds } from "../raceResult";
 
-const makeField = (count: number, meters: number, seed: number) => {
+const makeField = (count: number, meters: number, seed: number, surface: "turf" | "dirt" = "turf") => {
   const options: RunningStyle[] = ["front", "stalker", "closer", "deep"];
   const styles = Array.from({ length: count }, (_, i) => options[i % options.length]);
-  const gates = styles.map((_, i) => (count / 2 - 0.5 - i) * Math.min(1.7, 24 / count));
+  const halfWidth = surface === "turf" ? 13.5 : 11.5;
+  const gates = styles.map((_, i) => (count / 2 - 0.5 - i) * Math.min(1.7, (2 * halfWidth - 3) / count));
   const race = simulateHorseRace({
     strengths: styles.map(() => 1), styles, target: raceTarget(meters),
     random: () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2 ** 32; },
   });
-  const seconds = winningTimeSeconds(meters, "turf", "firm");
-  return { race, seconds, field: new RaceField(race, styles, meters, seconds, gates, 13.5), gates };
+  const seconds = winningTimeSeconds(meters, surface, "firm");
+  return { race, seconds, field: new RaceField(race, styles, meters, seconds, gates, halfWidth), gates };
 };
 
 describe("発馬と内ラチ沿いの隊列", () => {
+  it("発馬の反応差が後肢の蹴りと前肢の着地に現れ、数完歩で共通の時計に戻る", () => {
+    const { field, gates } = makeField(8, 1200, 127);
+    const phases = gates.map((_, i) => field.strideTimeAt(i, 0.63));
+    expect(new Set(phases).size).toBe(gates.length);
+    expect(Math.max(...phases) - Math.min(...phases)).toBeGreaterThan(0.09);
+    gates.forEach((_, i) => {
+      const clock = (t: number) => field.strideTimeAt(i, t);
+      expect(clock(-1)).toBe(-1);
+      expect(clock(0)).toBe(0);
+      expect(clock(0.63) - clock(0.39)).toBeCloseTo(0.24, 8);
+      let min = Infinity, max = 0;
+      for (let frame = 1; frame <= 300; frame++) {
+        const rate = (clock(frame / 120) - clock((frame - 1) / 120)) * 120;
+        min = Math.min(rate, min);
+        max = Math.max(rate, max);
+      }
+      expect(min).toBeGreaterThan(0.5);
+      expect(max).toBeLessThan(1.14);
+      expect(clock(2.25)).toBe(2.25);
+      expect(clock(0.63)).toBe(phases[i]);
+    });
+  });
+
   it("追い抜きで進路を変えるとき、計画の刻みをまたいでも横向きの速度が跳ねない", () => {
     const { field, seconds, gates } = makeField(8, 2500, 127);
     const dt = 1 / 120;
@@ -66,6 +90,29 @@ describe("発馬と内ラチ沿いの隊列", () => {
     expect(closest).toBeGreaterThan(1.02);
   });
 
+  it.each(["turf", "dirt"] as const)("%sの最後の直線では外へ出て追い抜いても内ラチへ戻らない", surface => {
+    const meters = 1200;
+    const { field, seconds, gates } = makeField(12, meters, 27, surface);
+    const previous = gates.map(() => Infinity);
+    let passes = 0, widestMove = 0, inward = 0;
+    for (let t = seconds - 21; t < seconds + 6; t += 0.08) {
+      gates.forEach((_, i) => {
+        const x = field.distanceAt(i, t);
+        if (x < meters - 310 || x > meters) return;
+        const lane = field.lateralAt(i, t);
+        inward = Math.max(inward, lane - previous[i]);
+        previous[i] = lane;
+        widestMove = Math.max(widestMove, field.lateralAt(i, t - 1) - lane);
+        for (let j = 0; j < gates.length; j++) {
+          if (field.distanceAt(j, t) < x && field.distanceAt(j, t - 0.08) > field.distanceAt(i, t - 0.08)) passes++;
+        }
+      });
+    }
+    expect(passes).toBeGreaterThan(0);
+    expect(widestMove).toBeGreaterThan(0.5);
+    expect(inward).toBeLessThan(0.00001);
+  });
+
   it("後方の馬の計時が打ち切られても、掲示板と同じ順に決勝線を越える", () => {
     const { race, gates } = makeField(6, 3200, 27);
     const duration = winningTimeSeconds(3200, "turf", "firm");
@@ -74,6 +121,12 @@ describe("発馬と内ラチ沿いの隊列", () => {
       race.finishTimes[horse] = place < 4 ? first * (1 + place * 0.45) : Infinity;
     });
     const field = new RaceField(race, [], 3200, duration, gates, 13.5);
+    expect(field.finishSeconds[race.winner]).toBe(duration);
+    for (const i of race.order) {
+      expect(Number.isFinite(field.finishSeconds[i])).toBe(true);
+      expect(field.distanceAt(i, field.finishSeconds[i])).toBeCloseTo(3200, 6);
+    }
+    expect([...race.order].sort((a, b) => field.finishSeconds[a] - field.finishSeconds[b])).toEqual(race.order);
     const order = gates.map((_, i) => i).sort((a, b) => field.distanceAt(b, duration) - field.distanceAt(a, duration));
     expect(order).toEqual(race.order);
   });

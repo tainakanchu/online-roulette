@@ -78,6 +78,11 @@ export function createPresenter(atlas: THREE.Texture, role: AnchorRole) {
         photo.rgb *= 1. - 0.74 * blend * lashes;
         float inner = smoothstep(0.002, 0.004, opening) * (1. - smoothstep(0., 0.0015, abs(lipY + opening * 0.5) - opening * 0.46));
         photo.rgb = mix(photo.rgb, vec3(0.065, 0.018, 0.016), inner * 0.75);
+        // Keep the soft edge of the hair under MSAA. Add a narrow cool
+        // rim on the wall side and the contact shadow below the cuffs.
+        float edge = 1.0 - smoothstep(0.0, 0.042, portrait.y);
+        float rim = smoothstep(0.28, 0.85, portrait.y) * (1.0 - photo.a);
+        photo.rgb = photo.rgb * (1.0 - 0.32 * edge) + vec3(0.03, 0.066, 0.11) * rim;
         diffuseColor *= photo;
       `);
   };

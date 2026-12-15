@@ -54,6 +54,8 @@ const VOXELS_3D = SIZE_3D ** 3;
 
 const AMBULANCE_WIDTH = 1024;
 const AMBULANCE_HEIGHT = 256;
+// The body outline used by vehicles() in tools/blender/course_extras.py.
+export const VAN = { nose: 3.38, tail: -3.35, sill: 0.77, roof: 3.24 };
 
 const HORSE_AMBULANCE_WIDTH = 1024;
 const HORSE_AMBULANCE_HEIGHT = 512;
@@ -454,6 +456,112 @@ const createPavementTexture = (random: () => number): THREE.Data3DTexture => {
 // 3. 救急車側面リバリー (ambulanceLivery / ambulanceLiveryFrontRight)
 // =============================================================================
 
+/** The glass is a separate opaque mesh over solid bodywork. Reuse the
+ * interior painted on the left door for both side views. The windscreen
+ * and tailgate see only the recessed interior, clear of the side seals. */
+export function mapAmbulanceGlass(geometry: THREE.BufferGeometry) {
+  const pos = geometry.getAttribute("position");
+  const uv = new THREE.BufferAttribute(new Float32Array(2 * pos.count), 2);
+  for (let i = 0; i < pos.count; i++) {
+    const z = pos.getZ(i);
+    let x = pos.getX(i), y = pos.getY(i);
+    // Both end panes stop inside the pillars. The tapered side glass
+    // remains outside |z|=1.22 all the way to the roof.
+    if (Math.abs(z) < 1.22) {
+      if (x > 0) {
+        // The side-view silhouette of the headrest cannot be projected
+        // onto the tilted windscreen. Sample the open part of the cabin.
+        x = 2.025 + 0.285 * z;
+        y = 2.18 + 0.69 * (y - 1.91);
+      } else {
+        x = -1.45 + 1.04 * z;
+        y = 2.65 + 0.57 * (y - 2.57);
+      }
+    }
+    uv.setXY(i, (VAN.nose - x) / (VAN.nose - VAN.tail), (y - VAN.sill) / (VAN.roof - VAN.sill));
+  }
+  geometry.setAttribute("uv", uv);
+}
+
+// Draw in the same local space as the van. Only the hardware is mirrored,
+// leaving the original labels legible from either side.
+function ambulancePanels(ctx: CanvasRenderingContext2D, frontLeft: boolean) {
+  const sx = AMBULANCE_WIDTH / (VAN.nose - VAN.tail), sy = AMBULANCE_HEIGHT / (VAN.roof - VAN.sill);
+  ctx.save();
+  ctx.setTransform(frontLeft ? -sx : sx, 0, 0, -sy, sx * (frontLeft ? VAN.nose : -VAN.tail), sy * VAN.roof);
+  ctx.lineJoin = "round";
+  const seam = (width: number, color = "#596065") => {
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  };
+  // Raised gutter, recessed sliding-door rail and the returns around
+  // the two doors. The red band runs under the door edges.
+  ctx.fillStyle = "#737a7f";
+  ctx.fillRect(-3.22, 3.09, 5.69, 0.032);
+  ctx.fillRect(-3.08, 2.08, 2.49, 0.045);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(-3.22, 3.122, 5.63, 0.028);
+  ctx.fillRect(-3.08, 2.125, 2.48, 0.027);
+  ctx.beginPath();
+  ctx.roundRect(-3.11, 0.88, 4.1, 2.18, 0.085);
+  ctx.roundRect(-0.61, 0.88, 1.60, 2.18, 0.07);
+  ctx.moveTo(1.06, 0.88);
+  ctx.lineTo(1.06, 3.06);
+  ctx.lineTo(2.49, 3.06);
+  ctx.lineTo(3.04, 2.10);
+  ctx.lineTo(2.96, 0.89);
+  ctx.closePath();
+  seam(0.024);
+
+  ctx.fillStyle = "#f7b658";
+  ctx.fillRect(2.99, 1.57, 0.24, 0.111);
+
+  // Tinted rear glass with the folds of a closed privacy curtain.
+  ctx.beginPath();
+  ctx.roundRect(-2.7, 2.335, 2.5, 0.63, 0.07);
+  const rear = ctx.createLinearGradient(0, 2.335, 0, 2.965);
+  rear.addColorStop(0, "#192229");
+  rear.addColorStop(0.67, "#495556");
+  rear.addColorStop(1, "#23333a");
+  ctx.fillStyle = rear;
+  ctx.fill();
+  ctx.save();
+  ctx.clip();
+  for (let i = 0; i < 24; i++) {
+    ctx.fillStyle = i % 3 ? "#0c1b263b" : "#bccac824";
+    ctx.fillRect(-2.65 + i * 0.104, 2.37, 0.029 + 0.015 * Math.sin(i * 3.7), 0.55);
+  }
+  ctx.fillStyle = "#14191e";
+  ctx.fillRect(-1.48, 2.33, 0.072, 0.65);
+  ctx.restore();
+  seam(0.105, "#10171c");
+
+  // Cabin seat and dashboard behind the quarterlight. The reflecting
+  // surface itself stays on the glass mesh and follows the camera.
+  ctx.beginPath();
+  ctx.moveTo(1.13, 2.12);
+  ctx.lineTo(2.97, 2.12);
+  ctx.lineTo(2.53, 2.97);
+  ctx.lineTo(1.13, 2.97);
+  ctx.closePath();
+  const cab = ctx.createLinearGradient(0, 2.12, 0, 2.97);
+  cab.addColorStop(0, "#131923");
+  cab.addColorStop(0.58, "#455661");
+  cab.addColorStop(1, "#172128");
+  ctx.fillStyle = cab;
+  ctx.fill();
+  seam(0.12, "#11181c");
+  ctx.fillStyle = "#10161a";
+  ctx.beginPath();
+  ctx.roundRect(1.25, 2.13, 0.42, 0.42, 0.09);
+  ctx.roundRect(1.30, 2.52, 0.26, 0.26, 0.07);
+  ctx.fill();
+  ctx.fillRect(2.39, 2.13, 0.48, 0.12);
+  ctx.fillRect(2.48, 2.12, 0.043, 0.80);
+  ctx.restore();
+}
+
 /**
  * 救急車の側面塗装・文字テクスチャを生成する。
  *
@@ -472,8 +580,15 @@ const createPavementTexture = (random: () => number): THREE.Data3DTexture => {
 const createAmbulanceLivery = (frontSide: "left" | "right" = "left"): THREE.CanvasTexture => {
   const { canvas, ctx } = makeCanvas(AMBULANCE_WIDTH, AMBULANCE_HEIGHT);
 
-  // 1. 下地（清潔感のあるホワイトボディ）
-  ctx.fillStyle = "#f5f6f8";
+  // 1. 光を拾うルーフと窓下の折り目、路面の色が映る裾。
+  const body = ctx.createLinearGradient(0, 0, 0, AMBULANCE_HEIGHT);
+  body.addColorStop(0, "#b4bdc4");
+  body.addColorStop(0.04, "#ffffff");
+  body.addColorStop(0.40, "#d4dadd");
+  body.addColorStop(0.45, "#fafbfb");
+  body.addColorStop(0.80, "#d1d5d3");
+  body.addColorStop(1, "#89918a");
+  ctx.fillStyle = body;
   ctx.fillRect(0, 0, AMBULANCE_WIDTH, AMBULANCE_HEIGHT);
 
   // 微細なパネル継ぎ目・シャドウライン（ルーフ側・窓下）
@@ -491,11 +606,17 @@ const createAmbulanceLivery = (frontSide: "left" | "right" = "left"): THREE.Canv
   const stripeTopY = AMBULANCE_HEIGHT * (1.0 - 0.50);
   const stripeHeight = AMBULANCE_HEIGHT * 0.02;
   ctx.fillRect(0, stripeTopY, AMBULANCE_WIDTH, stripeHeight);
+  ambulancePanels(ctx, frontSide === "left");
 
   // 4. 救急マーク（赤丸＋白星）: 前のドアの窓と後ろの窓の間のパネル (left: u = 0.43, right: u = 0.57, v = 0.72)
   const emblemU = frontSide === "left" ? 0.43 : 0.57;
   const emblemX = AMBULANCE_WIDTH * emblemU;
   const emblemY = AMBULANCE_HEIGHT * (1.0 - 0.72);
+  // Art pixels are taller than they are wide on the long side panel.
+  ctx.save();
+  ctx.translate(emblemX, emblemY);
+  ctx.scale(1, AMBULANCE_HEIGHT * (VAN.nose - VAN.tail) / (AMBULANCE_WIDTH * (VAN.roof - VAN.sill)));
+  ctx.translate(-emblemX, -emblemY);
   const emblemRadius = 28; // 直径は v で 0.22 前後（高さ 256 * 0.22 / 2 ≒ 28px）
 
   // 外側赤円
@@ -523,11 +644,13 @@ const createAmbulanceLivery = (frontSide: "left" | "right" = "left"): THREE.Canv
   ctx.closePath();
   ctx.fill();
 
+  ctx.restore();
+
   // 5. 赤い文字「救急車」: 前後の車輪の間・赤い帯の下 (left: u = 0.49, right: u = 0.51, v = 0.2)
-  // 文字の高さは v で 0.2 前後（約 50px）
+  // 下側のパネルは裾にかけて伸びるため、文字の高さを少し抑える。
   const textU = frontSide === "left" ? 0.49 : 0.51;
   ctx.fillStyle = "#d32020";
-  ctx.font = "900 50px 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', sans-serif";
+  ctx.font = "700 35px 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillText("救急車", AMBULANCE_WIDTH * textU, AMBULANCE_HEIGHT * (1.0 - 0.20));

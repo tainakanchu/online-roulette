@@ -1,6 +1,6 @@
 // レース映像を 2D キャンバスに合成して MediaRecorder で録画する（1080p・H.264 の MP4 を優先）
 
-import { drawBroadcast, type BroadcastFrame } from "./broadcastGraphics";
+import { drawBroadcast, numberInk, type BroadcastFrame } from "./broadcastGraphics";
 import { recordingBitsPerSecond } from "../../utils/raceTiming";
 import { drawBlackout, drawNews, RECORDER_FONT, roundRect, type RecorderBlackout, type RecorderNews } from "./recorderNews";
 
@@ -206,9 +206,9 @@ export class RaceRecorder {
       ctx.font = `700 ${11 * u}px ${FONT}`;
       const w = ctx.measureText(status).width + 14 * u;
       const y = pad;
-      ctx.fillStyle = "rgba(10, 8, 25, 0.65)";
+      ctx.fillStyle = "rgba(5, 28, 33, 0.90)";
       ctx.fillRect(pad, y, w, 18 * u);
-      ctx.fillStyle = "#ffd23f";
+      ctx.fillStyle = "#f2cd81";
       ctx.fillRect(pad, y, 2.5 * u, 18 * u);
       this.text(status, pad + 8 * u, y + 9 * u, 11 * u, "left");
     }
@@ -218,33 +218,37 @@ export class RaceRecorder {
       const h = 24 * u;
       const y = height - pad - h;
       const gradient = ctx.createLinearGradient(pad, 0, width - pad, 0);
-      gradient.addColorStop(0, "rgba(198, 40, 40, 0.92)");
-      gradient.addColorStop(0.3, "rgba(10, 8, 25, 0.8)");
-      gradient.addColorStop(1, "rgba(10, 8, 25, 0.8)");
+      gradient.addColorStop(0, "#09584d");
+      gradient.addColorStop(0.3, "rgba(5, 28, 33, 0.89)");
+      gradient.addColorStop(1, "rgba(5, 28, 33, 0.65)");
       ctx.fillStyle = gradient;
-      roundRect(ctx, pad, y, width - pad * 2, h, 6 * u);
-      ctx.fill();
+      ctx.fillRect(pad, y, width - pad * 2, h);
+      ctx.fillStyle = "#f2cd81";
+      ctx.fillRect(pad, y, 2 * u, h);
       this.text(`🎙 ${commentary}`, pad + 10 * u, y + h / 2, 12 * u, "left", width - pad * 2 - 20 * u);
     }
 
     // 着順確定
     if (result) {
       const rowH = 22 * u;
-      const boxW = Math.min(width - pad * 4, 260 * u);
+      const boxW = Math.min(width - pad * 4, 174 * u);
       const boxH = 30 * u + rowH * result.rows.length;
-      const x = (width - boxW) / 2;
+      const x = width - pad - boxW;
       const y = (height - boxH) / 2 - 10 * u;
-      ctx.fillStyle = "rgba(10, 8, 25, 0.82)";
-      roundRect(ctx, x, y, boxW, boxH, 10 * u);
-      ctx.fill();
-      this.text(result.title, width / 2, y + 16 * u, 14 * u, "center", boxW, "#ffd23f");
+      ctx.fillStyle = "rgba(5, 28, 33, 0.92)";
+      ctx.fillRect(x, y, boxW, boxH);
+      ctx.fillStyle = "#09584d";
+      ctx.fillRect(x, y, boxW, 26 * u);
+      ctx.fillStyle = "#f2cd81";
+      ctx.fillRect(x, y, 2 * u, boxH);
+      this.text(result.title, x + 14 * u, y + 13 * u, 12 * u, "left", boxW - 24 * u, "#ffdb97");
       result.rows.forEach((row, i) => {
         const ry = y + 30 * u + rowH * i + rowH / 2;
         this.text(row.rank, x + 14 * u, ry, 12 * u, "left");
         ctx.fillStyle = row.color;
         roundRect(ctx, x + 52 * u, ry - 8 * u, 16 * u, 16 * u, 4 * u);
         ctx.fill();
-        this.text(String(row.number), x + 60 * u, ry, 10 * u, "center");
+        this.text(String(row.number), x + 60 * u, ry, 10 * u, "center", undefined, numberInk(row.color));
         this.text(row.name, x + 76 * u, ry, 12 * u, "left", boxW - 90 * u);
       });
     }

@@ -1,6 +1,7 @@
 import { type FC } from "react";
 import { useTranslation } from "react-i18next";
 import { formatWeightChange } from "../../utils/paddock";
+import { numberInk } from "./broadcastGraphics";
 
 // パドック中継のテロップ。映している馬の馬番・馬名・馬体重（増減）・単勝オッズと人気を、画面の左下に出す。
 // 新しい参加者の馬が入口から入ってきたときは「入場」の札を付ける。
@@ -26,7 +27,7 @@ export const PaddockTelop: FC<PaddockTelopProps> = ({ entry, entering }) => {
   return (
     <div className="paddock-telop" aria-live="polite">
       <span className="paddock-telop-corner">{entering ? t("race.paddock.entering") : t("race.paddock.title")}</span>
-      <span className="paddock-telop-number" style={{ background: entry.color }}>
+      <span className="paddock-telop-number" style={{ background: entry.color, color: numberInk(entry.color) }}>
         {entry.number}
       </span>
       <span className="paddock-telop-name">{entry.name}</span>

@@ -119,7 +119,7 @@
     "mapCredit": "根據日本國土地理院優化向量圖磚及航拍影像製作",
     "licenses": "授權",
     "licenseCourse": "中山馬場及周邊 3D 背景",
-    "licenseHairShader": "three.js hair shader（MIT）",
+    "licenseTextures": "觀眾及馬匹的材質貼圖",
     "webglError": "你的瀏覽器不支援 3D 顯示，無法使用賽馬模式。",
     "needTwo": "至少需要 2 匹馬才能出賽",
     "overflow": "最多 {{max}} 匹馬出賽（{{count}} 匹退出）",

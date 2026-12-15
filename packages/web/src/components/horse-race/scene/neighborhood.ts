@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import { addDetail } from "./newsMaterials";
 import { getNoise3D } from "./noise3d";
+import { boundaryHouses } from "./courseBoundary";
+import { createCourseHousing } from "./courseHousing";
+import { PADDOCK_AREA } from "./nakayamaLayout";
+import { distantBlocks, residentialBlocks } from "./residentialBlocks";
+import { residentialFacade } from "./residentialFacade";
 import district from "./nakayama.json";
 import type { NakayamaTextures } from "./nakayamaTextures";
 
@@ -43,6 +48,31 @@ const parking = [
 
 export function createNeighborhood(textures: NakayamaTextures) {
   const group = new THREE.Group();
+  // Keep the high-detail homes at the course and third turn. In the
+  // distance use the surveyed streets instead of a second, random grid.
+  // The main board frames a narrow strip of skyline across the backstretch.
+  const plots = distantBlocks().filter(p => p.street || (p.z > 570 && p.x > 190 && p.x < 400));
+  const reserved = [...boundaryHouses(), ...plots];
+  const { material, map } = residentialFacade();
+  const blocks = residentialBlocks(material, plots);
+  const housing = createCourseHousing();
+  group.add(blocks.walls, blocks.roofs, blocks.penthouses, housing.mesh);
+
+  // The paddock slab and paths are full size. Check the oriented bounds
+  // of mapped buildings and road segments before placing their geometry.
+  function occupied(x: number, z: number, width: number, depth: number, yaw: number) {
+    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const w = width / 2, d = depth / 2;
+    const pad = PADDOCK_AREA;
+    if (Math.abs(x - pad.x) < pad.halfX + Math.abs(c * w) + Math.abs(s * d) &&
+        Math.abs(z - pad.z) < pad.halfZ + Math.abs(s * w) + Math.abs(c * d)) return true;
+    return reserved.some(p => {
+      const dx = p.x - x, dz = p.z - z;
+      const a = Math.max(0, Math.abs(c * dx - s * dz) - w);
+      const b = Math.max(0, Math.abs(s * dx + c * dz) - d);
+      return a * a + b * b < p.radius * p.radius;
+    });
+  }
   const house = instanceMaterial(textures.house, wallUV, 1.25);
   const apartment = instanceMaterial(textures.balcony, wallUV, 1.35);
   const tile = instanceMaterial(textures.tile, roofUV, 7.5, 0.56);
@@ -65,7 +95,7 @@ export function createNeighborhood(textures: NakayamaTextures) {
   roofShape.translate(0, 0, -0.5);
   // 地図の長辺がローカル X。切妻の棟も同じ向きに通す。
   roofShape.rotateY(Math.PI / 2);
-  const resources: { dispose(): void }[] = [box, roofShape, house, apartment, tile, metal, asphalt, paving, concrete, roofMaterial];
+  const resources: { dispose(): void }[] = [blocks, housing, material, map, box, roofShape, house, apartment, tile, metal, asphalt, paving, concrete, roofMaterial];
   const pose = new THREE.Object3D(), color = new THREE.Color();
   function batch(geometry: THREE.BufferGeometry, material: THREE.Material, capacity: number, cast = true) {
     const mesh = new THREE.InstancedMesh(geometry, material, capacity);
@@ -94,6 +124,7 @@ export function createNeighborhood(textures: NakayamaTextures) {
   const walls = ["#f5ebd8", "#e7e8e6", "#c8b8a6", "#fbfbf5", "#b4b7b9", "#b49984"];
   for (const [x, z, width, depth, degrees, code] of district.buildings) {
     const yaw = THREE.MathUtils.degToRad(degrees);
+    if (occupied(x, z, width + 1, depth + 1, yaw)) continue;
     const key = Math.abs(Math.round(x * 197 + z * 349));
     const canopy = code === 3111 || code === 3112;
     const multi = code === 3102;
@@ -149,6 +180,7 @@ export function createNeighborhood(textures: NakayamaTextures) {
       const dx = points[i] - points[i - 2], dz = points[i + 1] - points[i - 1];
       const x = points[i] - dx / 2, z = points[i + 1] - dz / 2;
       const len = Math.hypot(dx, dz), angle = Math.atan2(-dz, dx);
+      if (occupied(x, z, len + 1, width, angle)) continue;
       road(x, -0.08, z, len + 1, 0.2, width, angle, "#ffffff");
       const mainRoad = width >= 10;
       if (!mainRoad) continue;

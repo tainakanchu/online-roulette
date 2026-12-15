@@ -1,11 +1,68 @@
 import * as THREE from "three";
+import { fitCoatUV } from "./coatProjection";
+import { addBuildTargets, neckReach } from "./horseBuild";
+import {
+  gatherHamstring, glideShoulder, glideThigh, muscleTension,
+  refineLimbJoints, rollLimbJoint, rollUpperLeg, shapeRacehorse,
+} from "./horseMuscles";
 import { loadModel } from "./models";
 import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import { barrel, neckShape, cannon, pastern, upperLeg } from "./horseAnatomy";
-import { NECK_ROOT, NECK_ANGLE, LIMBS, HIP_HEIGHT, UPPER_LENGTH, CANNON_LENGTH, type HorseRig } from "./horseRig";
+import { barrel, neckShape, cannon, pastern, upperLeg, NECK_ANGLE, NECK_ROOT } from "./horseAnatomy";
 
-import { volume, blend } from "./anatomyVolume";
+// Rest-pose anatomy, shared by the geometry bake and the animated joints.
+export { NECK_ANGLE };
+export const HIP_HEIGHT = 1.265;
+export const UPPER_LENGTH = 0.64;
+export const CANNON_LENGTH = 0.485;
+export const LIMBS = [
+  { x: -0.64, z: -0.23, front: false }, { x: -0.64, z: 0.23, front: false },
+  { x: 0.62, z: -0.225, front: true }, { x: 0.62, z: 0.225, front: true },
+];
+
+/** Sample the contoured cross sections (including their asymmetric muscles)
+ * as an implicit solid, so the shoulder, barrel, neck and legs share one skin. */
+function volume(geometry: THREE.BufferGeometry, sides: number) {
+  const pos = geometry.getAttribute("position");
+  const rows = pos.count / sides;
+  const profiles = Array.from({ length: rows }, (_, i) => {
+    const n = i * sides;
+    const top = pos.getY(n), bottom = pos.getY(n + sides / 2);
+    const widths = Array.from({ length: sides / 2 + 1 }, (_, j) => {
+      const at = Math.max(1, Math.min(sides / 2 - 1, j));
+      return pos.getZ(n + at) / Math.sin(at * Math.PI * 2 / sides);
+    });
+    return { x: pos.getX(n), center: (top + bottom) / 2, height: (top - bottom) / 2, widths };
+  });
+  geometry.dispose();
+  return (x: number, y: number, z: number) => {
+    const first = profiles[0], last = profiles[rows - 1];
+    const excess = Math.max(first.x - x, x - last.x, 0);
+    if (excess > 0.13) return excess;
+    let low = 0, high = rows - 1;
+    while (low + 1 < high) {
+      const mid = (low + high) >>> 1;
+      if (x >= profiles[mid].x) low = mid; else high = mid;
+    }
+    const a = profiles[low], b = profiles[high];
+    const t = THREE.MathUtils.clamp((x - a.x) / (b.x - a.x), 0, 1);
+    const cy = THREE.MathUtils.lerp(a.center, b.center, t), ry = THREE.MathUtils.lerp(a.height, b.height, t);
+    const ny = (y - cy) / ry;
+    const sample = Math.acos(THREE.MathUtils.clamp(ny, -1, 1)) * sides / (2 * Math.PI);
+    const j = Math.min(sides / 2 - 1, Math.floor(sample));
+    const aw = THREE.MathUtils.lerp(a.widths[j], a.widths[j + 1], sample - j);
+    const bw = THREE.MathUtils.lerp(b.widths[j], b.widths[j + 1], sample - j);
+    const rz = Math.max(0.005, THREE.MathUtils.lerp(aw, bw, t));
+    const radius = Math.hypot(ny, z / rz);
+    const dist = (radius - 1) * Math.min(ry, rz);
+    return excess > 0 ? Math.hypot(Math.max(0, dist), excess) : dist;
+  };
+}
+
+function blend(a: number, b: number, radius: number) {
+  const h = Math.max(0, radius - Math.abs(a - b)) / radius;
+  return Math.min(a, b) - h * h * radius * 0.25;
+}
 
 export function bakeHorseSkin(resolution: number) {
   const body = volume(barrel(), 42), neck = volume(neckShape(), 30);
@@ -14,7 +71,7 @@ export function bakeHorseSkin(resolution: number) {
   const lower = volume(cannon().rotateZ(Math.PI / 2), 16);
   const ankle = volume(pastern().rotateZ(Math.PI / 2), 14);
   const material = new THREE.MeshBasicMaterial();
-  const mc = new MarchingCubes(resolution, material, false, false, 32000);
+  const mc = new MarchingCubes(resolution, material, false, false, Math.max(32000, 6 * resolution * resolution));
   // At the lower resolution, place samples on the cannon bones' centre lines.
   // A half-voxel offset would otherwise miss the narrowest part of the leg.
   const center = new THREE.Vector3(resolution === 36 ? 0.20 : 0.24, 1.26, 0);
@@ -64,7 +121,7 @@ export function bakeHorseSkin(resolution: number) {
     const upper = upperInfluence * (1 - THREE.MathUtils.smoothstep(Math.abs(x - LIMBS[limb].x), 0.21, 0.46));
     const lowerInfluence = 1 - THREE.MathUtils.smoothstep(y, 0.54, 0.73);
     const foot = 1 - THREE.MathUtils.smoothstep(y, 0.09, 0.19);
-    const neckWeight = THREE.MathUtils.smoothstep((x - 0.78) * cos + (y - 1.58) * sin, -0.04, 0.40);
+    const neckWeight = THREE.MathUtils.smoothstep((x - NECK_ROOT[0]) * cos + (y - NECK_ROOT[1]) * sin, -0.04, 0.40);
     if (upper > 0) {
       ids.push(0, leg, leg + 1, leg + 2);
       weights.push(1 - upper, upper * (1 - lowerInfluence), upper * lowerInfluence * (1 - foot), upper * lowerInfluence * foot);
@@ -80,32 +137,70 @@ export function bakeHorseSkin(resolution: number) {
 let fallback: THREE.BufferGeometry | undefined;
 let detailed: THREE.BufferGeometry | undefined;
 let distant: THREE.BufferGeometry | undefined;
-let motions: THREE.AnimationClip[] = [];
 let pending: Promise<void> | undefined;
 let horsesUsingFallback = 0;
 
 function loadHorseSkin() {
-  pending ??= loadModel("thoroughbred.glb").then(({ scene, animations }) => {
+  pending ??= loadModel("thoroughbred.glb").then(({ scene }) => {
     const high = scene.getObjectByName("Thoroughbred") as THREE.Mesh;
     const low = scene.getObjectByName("ThoroughbredLOD") as THREE.Mesh;
-    motions = animations;
-    detailed = high.geometry;
-    distant = low.geometry;
+    refineLimbJoints(high.geometry);
+    detailed = prepareSkin(high.geometry);
+    distant = prepareSkin(low.geometry);
   }).catch(() => {
     // The small procedural skin also works if the authored asset is unavailable.
     pending = undefined;
   });
 }
 
-export function fitSkin(rig: HorseRig, material: THREE.Material) {
-  const { body, bones } = rig;
+function prepareSkin(geometry: THREE.BufferGeometry) {
+  return addBuildTargets(fitCoatUV(shapeRacehorse(geometry)));
+}
+
+export function fitSkin(body: THREE.Group, neck: THREE.Group, legs: {
+  shoulder: THREE.Group; upper: THREE.Group; lower: THREE.Group; foot: THREE.Group; shoe: THREE.Bone; load: number;
+}[], material: THREE.Material) {
   loadHorseSkin();
   const usesFallback = !detailed;
   if (usesFallback) {
-    fallback ??= bakeHorseSkin(36);
+    fallback ??= prepareSkin(bakeHorseSkin(36));
     horsesUsingFallback++;
   }
   const skin = new THREE.SkinnedMesh(detailed ?? fallback!, material);
+  // Keep the indices used by shapeRacehorse. Body and neck occupy 0–1,
+  // four three-link chains 2–13, shoulders 14–17, caps 18–21, fetlocks
+  // 22–25, the inner crease of each knee and hock 26–29, hamstrings 30–31,
+  // and the same four shoe transforms used for the rigid hooves 32–35.
+  const joints = [body, neck, ...legs.flatMap(leg => [leg.upper, leg.lower, leg.foot]), ...legs.map(leg => leg.shoulder)];
+  const bones = joints.map(joint => {
+    const bone = new THREE.Bone();
+    joint.add(bone);
+    return bone;
+  });
+  // Separate guides carry the skin over the inside and outside of a
+  // folded joint. Neither changes the pose of the cannon or the shoe.
+  const hingeBones = () => legs.map(({ upper, lower }) => {
+    const cap = new THREE.Bone();
+    cap.position.copy(lower.position);
+    upper.add(cap);
+    bones.push(cap);
+    return cap;
+  });
+  const caps = hingeBones();
+  const fetlocks = legs.map(({ lower, foot }) => {
+    const cap = new THREE.Bone();
+    cap.position.copy(foot.position);
+    lower.add(cap);
+    bones.push(cap);
+    return cap;
+  });
+  const creases = hingeBones();
+  const hamstrings = [new THREE.Bone(), new THREE.Bone()];
+  hamstrings.forEach((bone, i) => {
+    bones[14 + i].add(bone);
+    bones.push(bone);
+  });
+  for (const leg of legs) bones.push(leg.shoe);
   body.add(skin);
   body.updateWorldMatrix(true, true);
   skin.bind(new THREE.Skeleton(bones));
@@ -113,11 +208,37 @@ export function fitSkin(rig: HorseRig, material: THREE.Material) {
   skin.receiveShadow = true;
   // The animated hind limbs can reach beyond the bounds of the rest pose.
   skin.boundingSphere = new THREE.Sphere(new THREE.Vector3(0.1, 1.28, 0), 2.2);
+  const targets = skin.morphTargetDictionary!;
   return {
     skin,
-    get clips() { return motions; },
+    setBuild(volume: number, frame: number) {
+      skin.morphTargetInfluences![targets.volume] = volume;
+      skin.morphTargetInfluences![targets.frame] = frame;
+    },
+    poseJoints(gallop: number, breath: number) {
+      skin.morphTargetInfluences![targets.breath] = breath;
+      skin.morphTargetInfluences![targets.neckReach] = neckReach(gallop, neck.rotation.z);
+      for (let i = 0; i < caps.length; i++) {
+        const { upper, lower, load, foot, shoulder } = legs[i];
+        if (LIMBS[i].front) skin.morphTargetInfluences![2 + i] = glideShoulder(bones[14 + i], upper.rotation.z, gallop);
+        else {
+          glideThigh(bones[14 + i], shoulder.rotation.z, gallop);
+          gatherHamstring(hamstrings[i], upper.rotation.z, lower.rotation.z, gallop);
+        }
+        const roll = rollUpperLeg(bones[2 + 3 * i], UPPER_LENGTH, LIMBS[i].front, upper.rotation.z, gallop, lower.rotation.z);
+        rollLimbJoint(caps[i], creases[i], UPPER_LENGTH, LIMBS[i].front, roll, lower.rotation.z);
+        if (LIMBS[i].front) {
+          // Measure the fold between the two skin bones. Each cannon
+          // opens independently, well before the foot takes weight.
+          skin.morphTargetInfluences![4 + i] = THREE.MathUtils.smoothstep(roll - lower.rotation.z, 0.39, 2.08);
+        }
+        // The pastern counters body bank and adduction as well as pitch.
+        fetlocks[i].quaternion.identity().slerp(foot.quaternion, 0.5);
+        skin.morphTargetInfluences![i] = gallop * muscleTension(LIMBS[i].front, upper.rotation.z, lower.rotation.z, load);
+      }
+    },
     setProjectedHeight(pixelHeight: number) {
-      if (detailed && distant) skin.geometry = pixelHeight < (skin.geometry === distant ? 85 : 65) ? distant : detailed;
+      if (detailed && distant) skin.geometry = pixelHeight < (skin.geometry === distant ? 225 : 188) ? distant : detailed;
     },
     dispose() {
       skin.skeleton.dispose();

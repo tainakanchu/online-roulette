@@ -1,0 +1,193 @@
+import * as THREE from "three";
+import { DIRT_CHUTE, DIRT_1200_TURF_END, NAKAYAMA_OUTER } from "../../../../utils/trackPath";
+import { createTurfMaterial, GrassField } from "../grass";
+import { GroundContact } from "../groundContact";
+import { createFarGroundMaterial } from "../landscape";
+import { createCourseUniforms } from "../surfaceCommon";
+import { TURF_STRIPE_PERIOD } from "../trackRibbon";
+import { CourseWind } from "../wind";
+
+jest.mock("../noise3d", () => {
+  const volume = {};
+  return { getNoise3D: () => volume, noise3DUniform: () => ({ uNoise3D: { value: volume } }), NOISE3D_GLSL: "" };
+});
+
+function assemble(material: THREE.Material) {
+  const shader = { ...THREE.ShaderLib.standard, uniforms: {} } as THREE.WebGLProgramParametersWithUniforms;
+  material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
+  return shader;
+}
+
+function inspect(material: THREE.Material) {
+  return assemble(material).uniforms;
+}
+
+function createField(stripePeriod = 16, count = 64) {
+  const contact = new GroundContact();
+  const weather = createCourseUniforms(new THREE.Vector3(0, 1, 0));
+  const height = { value: 0.068 };
+  const wear = new THREE.Texture();
+  const field = new GrassField(weather, {
+    count, contact, wear, period: 112, stripePeriod,
+    bladeWidth: 0.01, bladeHeight: height, color: "#68763d",
+  });
+  const material = field.mesh.material as THREE.MeshStandardMaterial;
+  return { field, material, weather, wear, height, dispose() {
+    field.dispose();
+    wear.dispose();
+    contact.dispose();
+  } };
+}
+
+it("keeps the same tufts on compact screens when batching nearby roots", () => {
+  const compact = createField(16, 2091);
+  const full = createField(16, 5934);
+  try {
+    const roots = ({ field }: ReturnType<typeof createField>) => {
+      const blade = field.mesh.geometry.getAttribute("aBlade");
+      return Array.from({ length: blade.count }, (_, i) => new THREE.Vector4().fromArray(blade.array, i * 4));
+    };
+    const plants = roots(full);
+    const cells = plants.map(p => Math.floor(p.x / 112 * 64) * 16 + Math.floor((1 + p.y) * 8));
+    expect(cells).toEqual([...cells].sort((a, b) => a - b));
+    const seeds = new Set(plants.map(p => p.toArray().join()));
+    expect(seeds.size).toBe(5934);
+    expect(roots(compact).every(p => seeds.has(p.toArray().join()))).toBe(true);
+  } finally {
+    compact.dispose();
+    full.dispose();
+  }
+});
+
+it("keeps the mowing passes, wear and daylight aligned on the blade tips and the cut surface", () => {
+  const stripePeriod = 12;
+  const { material, weather, wear, dispose } = createField(stripePeriod);
+  const map = new THREE.Texture();
+  const cut = createTurfMaterial(map, weather, stripePeriod, wear);
+  try {
+    const surface = inspect(cut);
+    const tips = inspect(material);
+    expect(surface.uNoise3D.value).toBe(tips.uNoise3D.value);
+    weather.uCloudCover.value = 0.93;
+    weather.uWetness.value = 1;
+    for (const shader of [surface, tips]) {
+      expect(shader.uStripePeriod.value).toBe(stripePeriod);
+      expect(shader.uTurfWear.value).toBe(wear);
+      expect(shader.uCloudCover.value).toBe(0.93);
+      expect(shader.uWetness.value).toBe(1);
+    }
+  } finally {
+    dispose();
+    cut.dispose();
+    map.dispose();
+  }
+});
+
+it("keeps the cut in focus across the inside rail on a zoom, with hoof pressure only on the course", () => {
+  const { material, weather, wear, dispose } = createField(TURF_STRIPE_PERIOD);
+  const map = new THREE.Texture();
+  const cut = createTurfMaterial(map, weather, TURF_STRIPE_PERIOD, wear);
+  const lawn = createFarGroundMaterial(map, { value: new THREE.Vector4() }, weather, { x: 0, z: 0 });
+  try {
+    const tips = assemble(material), track = assemble(cut), infield = assemble(lawn);
+    for (const { uniforms } of [tips, track, infield]) {
+      expect(uniforms.uStripePeriod.value).toBe(TURF_STRIPE_PERIOD);
+      expect(uniforms.uNoise3D.value).toBe(tips.uniforms.uNoise3D.value);
+      expect(uniforms.uSunDir).toBe(weather.uSunDir);
+    }
+    for (const shader of [tips.vertexShader, track.fragmentShader, infield.fragmentShader]) {
+      expect(shader).toMatch(/mowingLight\([^;]+projectionMatrix\[1\]\[1\]/);
+    }
+    expect(infield.uniforms.uTurfWear).toBeUndefined();
+    for (const shader of [tips.vertexShader, track.fragmentShader]) {
+      expect(shader).toMatch(/oldStrikes\([^;]+\* survivingPrint\(/);
+    }
+    // Preserve skylight on a shaded blade even at the bottom of a print.
+    expect(track.fragmentShader).toMatch(/min\(outgoingLight, reflectedLight\.directDiffuse\)[^;]+scuffShade/);
+  } finally {
+    lawn.dispose();
+    cut.dispose();
+    map.dispose();
+    dispose();
+  }
+});
+
+it("carries a gust over both layers at the same speed as the horse feels it, even at the foliage limit", () => {
+  const { material, weather, wear, dispose } = createField();
+  const wind = new CourseWind(weather);
+  const map = new THREE.Texture();
+  const ground = createTurfMaterial(map, weather, 16, wear);
+  const shaders = [inspect(ground), inspect(material)];
+  try {
+    for (const [speedMps, directionDeg] of [[1, 0], [3, 180], [8, 90]]) {
+      wind.set({ speedMps, directionDeg });
+      for (const { uGustDelay, uWindDir } of shaders) {
+        const delay = uGustDelay.value;
+        expect(delay).toBeCloseTo(1 / (speedMps + 2), 8);
+        const downwind = uWindDir.value;
+        // The same gust reaches a point 16 m downwind after span * delay.
+        const span = 16;
+        const point = new THREE.Vector3(downwind.x * span, 0, downwind.y * span);
+        const arrival = 1.017 + span * delay;
+        const sample = wind.sample(point, arrival, new THREE.Vector3());
+        const start = wind.sample(new THREE.Vector3(), 1.017, new THREE.Vector3());
+        expect(Math.hypot(sample.x, sample.z)).toBeCloseTo(Math.hypot(start.x, start.z), 7);
+      }
+    }
+  } finally {
+    ground.dispose();
+    map.dispose();
+    dispose();
+  }
+});
+
+it("keeps the cut direction fixed on a bend when the camera recentres the grass strip", () => {
+  const { field, material, dispose } = createField();
+  try {
+    const { uTrackSamples, uTrackTangent, uStripStart } = inspect(material);
+    const sample = (centre: number) => {
+      field.setCenter(centre, NAKAYAMA_OUTER, Infinity);
+      // Sample the same 48 m on both sides of a cut and again on replay.
+      return Array.from({ length: 13 }, (_, i) => {
+        const s = -384 + 4 * i;
+        const j = (s - uStripStart.value) / 4;
+        const point = NAKAYAMA_OUTER.pointAt(s);
+        expect(uTrackTangent.value[j].toArray()).toEqual([point.dirX, point.dirZ]);
+        return [...uTrackSamples.value[j].toArray(), ...uTrackTangent.value[j].toArray()];
+      });
+    };
+    const before = sample(-381);
+    expect(sample(-337)).toEqual(before);
+    expect(sample(-381)).toEqual(before);
+  } finally {
+    dispose();
+  }
+});
+
+it("leaves the short dirt start at its original cut and restores the full turf without rebuilding the field", () => {
+  const { field, material, height, dispose } = createField();
+  try {
+    const { uFullTurf, uTurfEnd, uBladeHeight, uTrackSamples, uStripStart } = inspect(material);
+    const geometry = field.mesh.geometry as THREE.InstancedBufferGeometry;
+    const roots = geometry.getAttribute("aBlade");
+    field.setCenter(0, NAKAYAMA_OUTER, Infinity);
+    expect(uFullTurf.value).toBe(1);
+    height.value = 0.028;
+    field.setCenter(DIRT_1200_TURF_END-7, DIRT_CHUTE, DIRT_1200_TURF_END);
+    expect(uFullTurf.value).toBe(0);
+    expect(uTurfEnd.value).toBe(DIRT_1200_TURF_END);
+    expect(uBladeHeight.value).toBe(0.028);
+    for (let i = 0; i < uTrackSamples.value.length; i++) {
+      expect(uTrackSamples.value[i].y).toBe(DIRT_CHUTE.pointAt(uStripStart.value + 4*i).y);
+    }
+    height.value = 0.068;
+    field.setCenter(0, NAKAYAMA_OUTER, Infinity);
+    expect(uFullTurf.value).toBe(1);
+    expect(uBladeHeight.value).toBe(0.068);
+    expect(geometry.instanceCount).toBe(64);
+    expect(geometry.getAttribute("aBlade")).toBe(roots);
+    expect(material.depthWrite).toBe(false);
+  } finally {
+    dispose();
+  }
+});
