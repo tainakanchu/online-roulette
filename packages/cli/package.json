@@ -2,6 +2,7 @@
   "name": "@tainakanchu/roulette-cli",
   "version": "1.1.1",
   "private": false,
+  "description": "Terminal roulette: spin, shuffle, split into groups, battle draws and horse races",
   "type": "module",
   "bin": {
     "roulette": "./dist/index.js"
@@ -9,6 +10,9 @@
   "files": [
     "dist"
   ],
+  "engines": {
+    "node": ">=22"
+  },
   "publishConfig": {
     "access": "public"
   },
@@ -19,16 +23,19 @@
     "test": "echo 'No tests yet'"
   },
   "dependencies": {
-    "ink": "^5.2.1",
-    "meow": "^13.2.0",
-    "react": "^18.3.1"
+    "ink": "^8.0.0",
+    "meow": "^14.1.0",
+    "react": "^19.3.1",
+    "string-width": "^8.3.0"
   },
   "devDependencies": {
     "@tainakanchu/roulette-core": "workspace:*",
-    "@types/node": "^20.0.0",
-    "@types/react": "^18.3.18",
-    "tsup": "^8.5.1",
-    "tsx": "^4.19.0",
-    "typescript": "~5.6.2"
+    "@types/node": "^22.10.9",
+    "@types/react": "^19.3.4",
+    "ink-testing-library": "^4.0.0",
+    "tsup": "^9.0.0",
+    "tsx": "^4.23.16",
+    "typescript": "~7.0.2",
+    "vitest": "^5.1.2"
   }
 }
