@@ -338,7 +338,7 @@ export class NewsStudio {
       FloorMonitorR: this.screens.floor,
       TabletScreen: this.screens.floor,
     };
-    for (const child of [...gltf.scene.children]) {
+    for (const child of gltf.scene.children) {
       const node = takeNode(gltf, child.name);
       if (!node) continue;
       const group = new THREE.Group();

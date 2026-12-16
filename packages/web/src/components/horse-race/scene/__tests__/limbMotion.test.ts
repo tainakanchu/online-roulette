@@ -86,10 +86,10 @@ it("脚を折りたたむときは前膝と蹄の逆向きの動きを描画の�
   motion.expose(18, false, 1 / 60);
   expect(data[offset + 10]).toBe(0);
   expect(data[offset + 14]).toBe(0);
-  expect([...data.slice(extra + 8, extra + 16)]).toEqual(Array(8).fill(0));
+  expect(Array.from(data.slice(extra + 8, extra + 16))).toEqual(Array(8).fill(0));
   for (let i = 0; i < 4; ++i) {
     const start = upper + 16 * i + 8;
-    expect([...data.slice(start, start + 8)]).toEqual(Array(8).fill(0));
+    expect(Array.from(data.slice(start, start + 8))).toEqual(Array(8).fill(0));
   }
   motion.texture.dispose();
 });

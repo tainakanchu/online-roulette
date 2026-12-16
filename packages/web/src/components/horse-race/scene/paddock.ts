@@ -458,7 +458,7 @@ export class Paddock {
       JockeyRoomSign: this.track(createPaddockSignTexture("jockeyRoom")),
       SaddlingGateSign: this.track(createPaddockSignTexture("saddlingGate")),
     };
-    for (const child of [...gltf.scene.children]) {
+    for (const child of gltf.scene.children) {
       if (child.name === "Paddock_Hedge" || child.name === "Paddock_FlowerBed") continue;
       const node = takeNode(gltf, child.name);
       if (!node) continue;
