@@ -35,8 +35,14 @@ pnpm dev
 # ビルド
 pnpm build
 
-# テストの実行
+# テストの実行（vitest）
 pnpm test
+
+# 型チェック・lint（oxlint）・フォーマット（oxfmt）
+pnpm type-check
+pnpm lint
+pnpm format        # 書き換え
+pnpm format:check  # 確認のみ（CI で実行）
 ```
 
 ### 競走馬モデルの WebGL / WebGPU 比較
