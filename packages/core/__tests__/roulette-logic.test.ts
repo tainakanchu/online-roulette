@@ -1,4 +1,4 @@
-import { createDefaultRouletteLogic } from "../src/roulette";
+import { createBufferedCryptoRandom, createDefaultRouletteLogic } from "../src/roulette";
 
 describe("RouletteLogic", () => {
   describe("calculateRotation", () => {
@@ -102,6 +102,28 @@ describe("RouletteLogic", () => {
       expect(logic.calculateSelectedIndex(sixOptions, 0)).toBe(0); // 0度 -> 12時の位置
       expect(logic.calculateSelectedIndex(sixOptions, 60)).toBe(5); // 60度 -> 2時の位置
       expect(logic.calculateSelectedIndex(sixOptions, 120)).toBe(4); // 120度 -> 4時の位置
+    });
+  });
+});
+
+describe("createBufferedCryptoRandom", () => {
+  it("0 以上 1 未満の値を返し続ける（バッファの境界をまたいでも）", () => {
+    const random = createBufferedCryptoRandom(8);
+    const values = Array.from({ length: 100 }, () => random());
+    values.forEach((v) => {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThan(1);
+    });
+    expect(new Set(values).size).toBeGreaterThan(90);
+  });
+
+  it("おおむね一様に分布する", () => {
+    const random = createBufferedCryptoRandom();
+    const buckets = [0, 0, 0, 0];
+    for (let i = 0; i < 40000; i += 1) buckets[Math.floor(random() * 4)] += 1;
+    buckets.forEach((count) => {
+      expect(count).toBeGreaterThan(9000);
+      expect(count).toBeLessThan(11000);
     });
   });
 });

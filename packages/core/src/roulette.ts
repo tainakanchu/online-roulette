@@ -32,3 +32,22 @@ export const createDefaultRouletteLogic = (
     return index;
   },
 });
+
+/**
+ * まとめて取得した暗号学的乱数を順に返す乱数生成器。
+ * cryptoRandom は 1 回ごとに getRandomValues を呼ぶため、
+ * 数百万回の抽選（バトルモードなど）では数十倍遅くなる。
+ */
+export const createBufferedCryptoRandom = (
+  bufferSize = 16384
+): (() => number) => {
+  const buffer = new Uint32Array(Math.max(1, Math.floor(bufferSize)));
+  let index = buffer.length;
+  return () => {
+    if (index >= buffer.length) {
+      crypto.getRandomValues(buffer);
+      index = 0;
+    }
+    return buffer[index++] / (0xffffffff + 1);
+  };
+};
