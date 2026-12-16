@@ -375,9 +375,9 @@ const createPavementTexture = (random: () => number): THREE.Data3DTexture => {
     let cz = random() * SIZE_3D;
     let theta = random() * Math.PI * 2;
     let phi = (random() - 0.5) * Math.PI;
-    let dx = Math.cos(phi) * Math.cos(theta);
-    let dy = Math.cos(phi) * Math.sin(theta);
-    let dz = Math.sin(phi);
+    let dx: number;
+    let dy: number;
+    let dz: number;
 
     const steps = 25 + Math.floor(random() * 25);
     for (let s = 0; s < steps; s += 1) {

@@ -420,7 +420,7 @@ function locks(seed: number, brow?: number) {
         for (let k = 0; k < 2; k++) {
           const edge = k - 0.5;
           // Keep enough surface near the tip to filter the separate tufts.
-          let flight = 0;
+          let flight: number;
           // The visible tip is a handful of separate hairs, even on a
           // lock lifted by the wind. Avoid broad flags at full speed.
           const taper = under ? 0.71 : wisps ? 0.74 : 0.91 - 0.066 * lifted;

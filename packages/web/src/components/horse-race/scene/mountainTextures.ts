@@ -221,11 +221,11 @@ const createPeriodicWorley = (cells: number, random: () => number): Float32Array
         const dx1 = dxBase[x3 + 1];
         const dx2 = dxBase[x3 + 2];
 
-        let g = 0;
-        let px = 0;
-        let py = 0;
-        let pz = 0;
-        let d = 0;
+        let g: number;
+        let px: number;
+        let py: number;
+        let pz: number;
+        let d: number;
 
         // Z-1 平面 (dz0)
         {
