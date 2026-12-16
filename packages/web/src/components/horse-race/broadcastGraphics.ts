@@ -16,12 +16,21 @@ export interface BroadcastFrame {
   finished: boolean;
   remaining: number | null;
   map: ReturnType<typeof courseGraphic>;
-  runners: Array<{ number: number; color: string; name: string; odds: number; silk?: HTMLCanvasElement; dot: Point; meters: number; lane: number }>;
+  runners: Array<{
+    number: number;
+    color: string;
+    name: string;
+    odds: number;
+    silk?: HTMLCanvasElement;
+    dot: Point;
+    meters: number;
+    lane: number;
+  }>;
 }
 
 export function numberInk(hex: string) {
   const rgb = Number.parseInt(hex.slice(1), 16);
-  return (((rgb >> 16) & 255) * 0.299 + ((rgb >> 8) & 255) * 0.587 + (rgb & 255) * 0.114) > 147 ? "#112019" : "#fff";
+  return ((rgb >> 16) & 255) * 0.299 + ((rgb >> 8) & 255) * 0.587 + (rgb & 255) * 0.114 > 147 ? "#112019" : "#fff";
 }
 
 /** Place numbers by distance behind the leader and distance off the rail.
@@ -31,7 +40,8 @@ export function packPositions(runners: readonly { meters: number; lane: number }
   const n = runners.length;
   if (!n) return [];
   const pitch = Math.min(22, width / n, height);
-  let inside = runners[0].lane, outside = inside;
+  let inside = runners[0].lane,
+    outside = inside;
   for (const r of runners) {
     inside = Math.max(inside, r.lane);
     outside = Math.min(outside, r.lane);
@@ -54,18 +64,27 @@ export function packPositions(runners: readonly { meters: number; lane: number }
   const front = (width + end + perMeter * span) / 2;
   return slots.map(({ x, y }, i) => ({
     x: front - x - perMeter * (runners[0].meters - runners[i].meters),
-    y, radius: pitch * 0.465,
+    y,
+    radius: pitch * 0.465,
   }));
 }
 
 /** The player and recorder use the same coordinates and type treatment. */
-export function drawBroadcast(ctx: CanvasRenderingContext2D, width: number, height: number, frame: BroadcastFrame, now = performance.now()) {
+export function drawBroadcast(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  frame: BroadcastFrame,
+  now = performance.now()
+) {
   if (width <= 0 || height <= 0) return;
   // On a tall display give all 18 numbers a full-width row of their own.
   const portrait = height > 1.2 * width;
-  const scale = portrait ? width / 482
+  const scale = portrait
+    ? width / 482
     : Math.min(width / 596, height / 290, Math.max(0.54, Math.min(height / 615, width / 1030)));
-  const w = width / scale, h = height / scale;
+  const w = width / scale,
+    h = height / scale;
   const tight = w < 830 || h < 460;
   const safe = Math.min(38, w * 0.037);
   const baseline = h - (tight ? 14 : 21);
@@ -90,7 +109,11 @@ export function drawBroadcast(ctx: CanvasRenderingContext2D, width: number, heig
   label(frame.status, safe, top + (tight ? 23 : 28), 17, 170, "#fff2ac");
   // Clear the lower third as the camera tightens on the winning post.
   // The clock, distance and call stay at full contrast through the finish.
-  const visibility = frame.finished ? 0 : frame.remaining === null ? 1 : Math.min(1, Math.max(0, (frame.remaining - 45) / 20));
+  const visibility = frame.finished
+    ? 0
+    : frame.remaining === null
+      ? 1
+      : Math.min(1, Math.max(0, (frame.remaining - 45) / 20));
   if (!visibility) {
     ctx.textAlign = "center";
     if (frame.caption) label(frame.caption, w / 2, baseline, tight ? 17 : 18, w - 2 * safe);
@@ -121,16 +144,29 @@ export function drawBroadcast(ctx: CanvasRenderingContext2D, width: number, heig
       else ctx.moveTo(q.x, q.y);
     });
   }
-  for (const [stroke, size] of [[shadow, 8], ["#e8ddad", 5.2], ["#77986a", 2.25]] as const) {
-    ctx.strokeStyle = stroke; ctx.lineWidth = size; ctx.stroke();
+  for (const [stroke, size] of [
+    [shadow, 8],
+    ["#e8ddad", 5.2],
+    ["#77986a", 2.25],
+  ] as const) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = size;
+    ctx.stroke();
   }
   const post = at(frame.map.finish);
-  ctx.fillStyle = "#fff"; ctx.fillRect(post.x - 1.6, post.y - 6, 3.2, 12);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(post.x - 1.6, post.y - 6, 3.2, 12);
   for (let i = frame.runners.length - 1; i >= 0; i--) {
     const q = at(frame.runners[i].dot);
-    ctx.beginPath(); ctx.arc(q.x, q.y, i === 0 ? 4.6 : 2.2, 0, Math.PI * 2);
-    ctx.fillStyle = i === 0 ? "#fff67b" : frame.runners[i].color; ctx.fill();
-    if (i === 0) { ctx.strokeStyle = shadow; ctx.lineWidth = 1.6; ctx.stroke(); }
+    ctx.beginPath();
+    ctx.arc(q.x, q.y, i === 0 ? 4.6 : 2.2, 0, Math.PI * 2);
+    ctx.fillStyle = i === 0 ? "#fff67b" : frame.runners[i].color;
+    ctx.fill();
+    if (i === 0) {
+      ctx.strokeStyle = shadow;
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
   }
   ctx.textAlign = "center";
   label(`${frame.speed.toFixed(1)} km/h`, safe + mapWidth / 2, base - 6, 16, mapWidth);
@@ -172,12 +208,15 @@ export function drawBroadcast(ctx: CanvasRenderingContext2D, width: number, heig
   for (let i = markers.length - 1; i >= 0; i--) {
     const runner = frame.runners[i];
     const { x, y, radius } = turnMarker(markers[i], span, 68, markers[i].radius, turn);
-    const cx = start + x, cy = numbersBottom - 70 + y;
+    const cx = start + x,
+      cy = numbersBottom - 70 + y;
     ctx.beginPath();
     ctx.arc(cx, cy, radius, 0, Math.PI * 2);
     ctx.lineWidth = 2;
-    ctx.strokeStyle = shadow; ctx.stroke();
-    ctx.fillStyle = runner.color; ctx.fill();
+    ctx.strokeStyle = shadow;
+    ctx.stroke();
+    ctx.fillStyle = runner.color;
+    ctx.fill();
     ctx.fillStyle = numberInk(runner.color);
     ctx.font = `800 ${radius * (runner.number >= 10 ? 1.24 : 1.48)}px "Helvetica Neue", Arial, sans-serif`;
     ctx.fillText(String(runner.number), cx, cy + 0.75);

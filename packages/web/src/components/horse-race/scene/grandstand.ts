@@ -1,8 +1,13 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import {
-  createCrowdVariants, createSpectatorGeometry, createCrowdMaterial,
-  createFacadeMaterial, createRoofMaterial, createSeatMaterial, STEPS_PER_ROW,
+  createCrowdVariants,
+  createSpectatorGeometry,
+  createCrowdMaterial,
+  createFacadeMaterial,
+  createRoofMaterial,
+  createSeatMaterial,
+  STEPS_PER_ROW,
 } from "./stands";
 import { pavilionSpectators } from "./pavilionSpectators";
 import { cullStaticBatch } from "./staticBatch";
@@ -27,12 +32,15 @@ export function shelterTerraces(material: THREE.Material, sun: THREE.Vector3) {
   const wall = new THREE.Vector4(STANDS.start, STANDS.end, ROOF.back, galleryHeight);
   const slope = new THREE.Vector2(sun.x, sun.y).divideScalar(-sun.z);
   material.customProgramCacheKey = () => key + "-terraces";
-  material.onBeforeCompile = function(shader, renderer) {
+  material.onBeforeCompile = function (shader, renderer) {
     prepare.call(this, shader, renderer);
     shader.uniforms.uGalleryWall = { value: wall };
     shader.uniforms.uGallerySlope = { value: slope };
-    shader.fragmentShader = "uniform vec4 uGalleryWall;\nuniform vec2 uGallerySlope;\n" +
-      shader.fragmentShader.replace("#include <lights_fragment_end>", /* glsl */ `
+    shader.fragmentShader =
+      "uniform vec4 uGalleryWall;\nuniform vec2 uGallerySlope;\n" +
+      shader.fragmentShader.replace(
+        "#include <lights_fragment_end>",
+        /* glsl */ `
         #include <lights_fragment_end>
         vec3 deck = cameraPosition - vViewPosition * mat3(viewMatrix);
         float reach = deck.z - uGalleryWall.z;
@@ -42,7 +50,8 @@ export function shelterTerraces(material: THREE.Material, sun: THREE.Vector3) {
         float sunlit = 1.0 - smoothstep(-0.46, 0.46, cover);
         reflectedLight.directDiffuse *= sunlit;
         reflectedLight.directSpecular *= sunlit;
-      `);
+      `
+      );
   };
 }
 
@@ -51,7 +60,8 @@ export function shelterTerraces(material: THREE.Material, sun: THREE.Vector3) {
 // neighbour shadows once, without darkening the diffuse sky between coats.
 export function shelterSpectators(sun: THREE.Vector3, portraits: THREE.InstancedMesh, models: THREE.InstancedMesh[]) {
   if (sun.z >= -1e-5) return;
-  const head = new THREE.Vector3(), matrix = new THREE.Matrix4();
+  const head = new THREE.Vector3(),
+    matrix = new THREE.Matrix4();
   for (const mesh of [portraits, ...models]) {
     const light = mesh.geometry.getAttribute("crowdLight");
     for (let i = 0; i < mesh.count; i++) {
@@ -73,16 +83,28 @@ export function shelterSpectators(sun: THREE.Vector3, portraits: THREE.Instanced
 
 // The public side of the course: open terraces below the glazed galleries and a
 // projecting canopy. The occupied apron is also the source of the ticket throws.
-export function createGrandstand(finishX: number, uniforms: CourseUniforms,
-  groundAt: (x: number, z: number) => number) {
+export function createGrandstand(
+  finishX: number,
+  uniforms: CourseUniforms,
+  groundAt: (x: number, z: number) => number
+) {
   const { start, end, front } = STANDS;
   const group = new THREE.Group();
   const resources: { dispose(): void }[] = [];
-  const own = <T extends { dispose(): void }>(item: T) => { resources.push(item); return item; };
+  const own = <T extends { dispose(): void }>(item: T) => {
+    resources.push(item);
+    return item;
+  };
   const concrete = own(createConcreteMaterial(uniforms, { color: "#c5c2b5", joints: true, jointSpacing: 3 }));
-  const metal = own(createRustyMetalMaterial({ paint: "#afb5b0", rust: 0.12, scale: 1.4, metalness: 0.42, roughness: 0.55 }));
-  const fascia = own(createRustyMetalMaterial({ paint: "#d9e1d8", rust: 0.07, scale: 2.3, metalness: 0.1, roughness: 0.55 }));
-  const shade = own(createRustyMetalMaterial({ paint: "#485859", rust: 0.1, scale: 1.7, metalness: 0.15, roughness: 0.8 }));
+  const metal = own(
+    createRustyMetalMaterial({ paint: "#afb5b0", rust: 0.12, scale: 1.4, metalness: 0.42, roughness: 0.55 })
+  );
+  const fascia = own(
+    createRustyMetalMaterial({ paint: "#d9e1d8", rust: 0.07, scale: 2.3, metalness: 0.1, roughness: 0.55 })
+  );
+  const shade = own(
+    createRustyMetalMaterial({ paint: "#485859", rust: 0.1, scale: 1.7, metalness: 0.15, roughness: 0.8 })
+  );
   const glass = own(createFacadeMaterial(uniforms));
   const width = end - start;
   const center = (end + start) / 2;
@@ -91,7 +113,17 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
 
   // Batch fixed pieces by finish so mullions, columns and handrails cost one draw per material.
   const batches = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  function box(mat: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, pitch = 0, canopy = false) {
+  function box(
+    mat: THREE.Material,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    pitch = 0,
+    canopy = false
+  ) {
     const geometry = new THREE.BoxGeometry(w, h, d, canopy ? Math.ceil(w / 5) : 1).rotateX(pitch).translate(x, y, z);
     // The lip of the cantilever sweeps forwards at the middle. Deform the
     // entire assembly, including the soffit lights and the webs, as one.
@@ -119,17 +151,30 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
     }
   }
   box(concrete, center, apronY - 1.28, front + 4, width + 8, 2.56, 9);
-  const rowDepth = 1.02, rowRise = 0.52, spacing = 0.72;
-  const blockLength = 18, aisleWidth = 1.25;
-  const tread = rowDepth / STEPS_PER_ROW, riser = rowRise / STEPS_PER_ROW;
+  const rowDepth = 1.02,
+    rowRise = 0.52,
+    spacing = 0.72;
+  const blockLength = 18,
+    aisleWidth = 1.25;
+  const tread = rowDepth / STEPS_PER_ROW,
+    riser = rowRise / STEPS_PER_ROW;
   const terraces = [
     { front, bottom: 0, rows: 13 },
     { front: front - 14, bottom: 8.4, rows: 9 },
   ];
   for (const deck of terraces) {
-    const seats = own(createSeatMaterial({
-      start, front: deck.front, bottom: deck.bottom, rowDepth, rowRise, seatSpacing: spacing, blockLength, aisleWidth,
-    }));
+    const seats = own(
+      createSeatMaterial({
+        start,
+        front: deck.front,
+        bottom: deck.bottom,
+        rowDepth,
+        rowRise,
+        seatSpacing: spacing,
+        blockLength,
+        aisleWidth,
+      })
+    );
     for (let r = 0; r < deck.rows; r++) {
       const h = (r + 1) * rowRise;
       box(seats, center, deck.bottom + h / 2, deck.front - r * rowDepth, width, h, rowDepth + 0.01);
@@ -182,24 +227,28 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
       box(fascia, side, y, back - 10.1, 29.3, 0.84, 24.7);
     }
     for (let i = 0; i < 6; i++) {
-      box(fascia, side + i*5.4 - 13.5, 7.54, back + 1.2, 0.56, 15, 0.6);
+      box(fascia, side + i * 5.4 - 13.5, 7.54, back + 1.2, 0.56, 15, 0.6);
     }
     // Set the services behind a parapet. The plant room, louvres and
     // stair head do not follow the glazing grid of the floors below.
     box(metal, side, 15.92, back + 1.14, 28.6, 0.67, 0.14);
     box(concrete, side - sign * 6.2, 17.26, back - 7.2, 8.2, 2.84, 6.1);
     box(fascia, side - sign * 6.2, 18.76, back - 7.2, 8.8, 0.22, 6.6);
-    for (const y of [16.82,17.29,17.76]) {
+    for (const y of [16.82, 17.29, 17.76]) {
       box(shade, side - sign * 6.2, y, back - 4.1, 6.5, 0.27, 0.22);
     }
-    for (const offset of [2,6,10]) {
+    for (const offset of [2, 6, 10]) {
       const u = side + sign * offset;
       box(shade, u, 16.02, back - 8.3, 2.92, 0.62, 3.4);
       box(metal, u, 16.64, back - 8.3, 3.1, 1.04, 3.6);
     }
   }
   // Glazed commentary rooms sit above the roof near the finish line.
-  for (const [offset, span, h] of [[-96, 42, 3.6], [-43, 60, 4.4], [0, 21, 5.5]]) {
+  for (const [offset, span, h] of [
+    [-96, 42, 3.6],
+    [-43, 60, 4.4],
+    [0, 21, 5.5],
+  ]) {
     const x = finishX + offset;
     box(shade, x, 27.72, back - 6.1, span, 1.2, 10);
     box(glass, x, 27.9 + h / 2, back - 6.1, span - 0.8, h, 9.6);
@@ -209,11 +258,15 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
       box(shade, x, 34.01, back - 3.6, 8.3, 1.37, 5.6);
       box(fascia, x, 34.85, back - 3.5, 9.1, 0.3, 6.2);
     }
-    for (let dx = 0.6; dx < span; dx += 5.5)
-      box(metal, x + dx - span/2, 28 + h/2, back - 1.26, 0.25, h, 0.48);
+    for (let dx = 0.6; dx < span; dx += 5.5) box(metal, x + dx - span / 2, 28 + h / 2, back - 1.26, 0.25, h, 0.48);
   }
-  for (const [x, y] of [[start + 5, 28.3], [finishX - 90, 31.65], [finishX - 6, 33.5],
-    [finishX + 7, 33.5], [end - 5, 28.3]]) {
+  for (const [x, y] of [
+    [start + 5, 28.3],
+    [finishX - 90, 31.65],
+    [finishX - 6, 33.5],
+    [finishX + 7, 33.5],
+    [end - 5, 28.3],
+  ]) {
     box(metal, x, y + 2.9, back - 7, 0.18, 6.2, 0.18);
     box(fascia, x, y + 4.7, back - 7, 1.1, 0.1, 0.24);
   }
@@ -250,8 +303,7 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
     // Exposed diagonal web in the cantilever and a bank of downlights.
     box(shade, x, 21.78, back + 11, 0.22, 0.18, 22.8, -0.14, true);
     for (let k = 0; k < 12; k++) {
-      box(metal, x, 20.83 + k * 0.256, back + 1.02 + k * 1.82,
-        0.12, 0.13, 2.09, k % 2 ? 0.33 : -0.58, true);
+      box(metal, x, 20.83 + k * 0.256, back + 1.02 + k * 1.82, 0.12, 0.13, 2.09, k % 2 ? 0.33 : -0.58, true);
     }
     box(shade, x, 23.8, back + 21.51, 2.76, 0.48, 0.68, 0.41, true);
     for (const dx of [-0.9, 0, 0.9]) box(fascia, x + dx, 23.65, back + 21.84, 0.73, 0.31, 0.11, 0.41, true);
@@ -270,10 +322,19 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
     const rise = (deck.rows - 1) * rowRise;
     const railHeight = rowRise + riser + 0.84;
     for (let x = start + aisleWidth / 2; x < end; x += blockLength) {
-      box(metal, x, deck.bottom + railHeight + rise / 2, deck.front - depth / 2,
-        0.065, 0.07, Math.hypot(depth, rise), Math.atan2(rise, depth));
+      box(
+        metal,
+        x,
+        deck.bottom + railHeight + rise / 2,
+        deck.front - depth / 2,
+        0.065,
+        0.07,
+        Math.hypot(depth, rise),
+        Math.atan2(rise, depth)
+      );
       for (let row = 0; row < deck.rows; row += 4) {
-        const y = deck.bottom + row * rowRise, z = deck.front - row * rowDepth;
+        const y = deck.bottom + row * rowRise,
+          z = deck.front - row * rowDepth;
         // The final landing has no intermediate steps.
         const base = y + rowRise + (row === deck.rows - 1 ? 0 : riser);
         const post = y + railHeight - base;
@@ -289,7 +350,8 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
   // A dark drain and a weathered kerb separate the paving from the turf.
   box(shade, center, apronY, apronRail + 0.32, width + 2, 0.018, 0.25);
   box(metal, center, apronY + 0.045, apronRail + 0.54, width + 2, 0.09, 0.14);
-  const pickets: number[] = [], faces: number[] = [];
+  const pickets: number[] = [],
+    faces: number[] = [];
   for (let x = start; x <= end; x += 2.45) {
     box(metal, x, apronY + 0.54, apronRail, 0.055, 1.08, 0.065);
     box(shade, x, apronY + 0.089, apronRail, 0.105, 0.18, 0.106);
@@ -297,18 +359,18 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
     // A folded strip per upright gives both visible edges a highlight.
     // Batch the strips directly instead of allocating a box for each bar.
     for (let i = 1; i < 12; i++) {
-      const u = x + 2.45 * i / 12;
+      const u = x + (2.45 * i) / 12;
       if (u >= end) break;
       const v = pickets.length / 3;
       for (const y of [apronY + 0.096, apronY + 0.98]) {
-        pickets.push(u-0.011,y,apronRail-0.026, u,y,apronRail-0.01, u+0.011,y,apronRail-0.026);
+        pickets.push(u - 0.011, y, apronRail - 0.026, u, y, apronRail - 0.01, u + 0.011, y, apronRail - 0.026);
       }
-      faces.push(v,v+1,v+3, v+1,v+4,v+3, v+1,v+2,v+4, v+2,v+5,v+4);
+      faces.push(v, v + 1, v + 3, v + 1, v + 4, v + 3, v + 1, v + 2, v + 4, v + 2, v + 5, v + 4);
     }
   }
   const infill = new THREE.BufferGeometry();
   infill.setAttribute("position", new THREE.Float32BufferAttribute(pickets, 3));
-  infill.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(pickets.length / 3 * 2), 2));
+  infill.setAttribute("uv", new THREE.BufferAttribute(new Float32Array((pickets.length / 3) * 2), 2));
   infill.setIndex(faces);
   infill.computeVertexNormals();
   batches.get(shade)!.push(infill);
@@ -327,19 +389,43 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
 
   const person = own(createSpectatorGeometry(true));
   const crowdUniforms = {
-    uSunDir: uniforms.uSunDir, uCloudCover: uniforms.uCloudCover,
-    uTime: { value: 0 }, uAmp: { value: 0.02 }, uFinishSeconds: { value: -100 }, uField: { value: new THREE.Vector2() },
+    uSunDir: uniforms.uSunDir,
+    uCloudCover: uniforms.uCloudCover,
+    uTime: { value: 0 },
+    uAmp: { value: 0.02 },
+    uFinishSeconds: { value: -100 },
+    uField: { value: new THREE.Vector2() },
   };
   const crowdMaterial = own(createCrowdMaterial(crowdUniforms));
-  const positions: THREE.Matrix4[] = [], colors: THREE.Color[] = [];
+  const positions: THREE.Matrix4[] = [],
+    colors: THREE.Color[] = [];
   const variants = createCrowdVariants(true);
-  const phases: number[] = [], energies: number[] = [], throwers: TicketThrow[] = [];
-  const palette = ["#526687","#46474a","#917960","#a74b5c","#cf9c50","#507c9c","#77896a","#e9dbc9",
-    "#ba664a","#79b0c0","#ebe9dd","#95a7b3","#b2a99b","#e3b0a6","#c9b689","#dee0d7","#aac4ca"];
+  const phases: number[] = [],
+    energies: number[] = [],
+    throwers: TicketThrow[] = [];
+  const palette = [
+    "#526687",
+    "#46474a",
+    "#917960",
+    "#a74b5c",
+    "#cf9c50",
+    "#507c9c",
+    "#77896a",
+    "#e9dbc9",
+    "#ba664a",
+    "#79b0c0",
+    "#ebe9dd",
+    "#95a7b3",
+    "#b2a99b",
+    "#e3b0a6",
+    "#c9b689",
+    "#dee0d7",
+    "#aac4ca",
+  ];
   const pose = new THREE.Object3D();
   const nearby: RaceViewer[] = [];
   function fan(x: number, y: number, z: number, exposure: number, at = 1000, seated = 0) {
-    const h = 0.98 + Math.random() * 0.20;
+    const h = 0.98 + Math.random() * 0.2;
     pose.position.set(x, y + h, z);
     pose.rotation.y = (Math.random() - 0.5) * 1.25;
     pose.scale.set(h * (0.84 + Math.random() * 0.3), h, h);
@@ -355,13 +441,19 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
     const throws = at < 100;
     if (throws || (byFinish && !seated && inView)) {
       // The split above must not also synchronise that section's movements.
-      const phase = (seed * 19 % 1) * Math.PI * 2;
+      const phase = ((seed * 19) % 1) * Math.PI * 2;
       const gesture = throws ? (seed < 0.61 ? "clap" : "cheer") : gestures[Math.floor(seed * 157) % gestures.length];
       nearby.push({
         // A ticket thrower at the front rail needs the same fingers and
         // silhouette as the person immediately beside them.
-        x, z, terraceY: y === apronY && z > front + 4 ? undefined : y,
-        energy, phase, yaw: pose.rotation.y * 1.29, gesture, throwAt: at,
+        x,
+        z,
+        terraceY: y === apronY && z > front + 4 ? undefined : y,
+        energy,
+        phase,
+        yaw: pose.rotation.y * 1.29,
+        gesture,
+        throwAt: at,
       });
       if (throws) throwers.push({ x: x + 0.32, y: y + 1.87, z: z + 0.22, at });
       return;
@@ -381,10 +473,15 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
         const off = start + along - finishX;
         if (!deck.bottom && row >= deck.rows - 3 && off > -8 && off < 2.4) continue;
         const jitter = (Math.random() - 0.5) * 0.19;
-        const seated = Math.random() < 0.62 ? 0.24 + 0.20 * Math.random() : 0;
-        fan(start + along + jitter + (row % 2) * 0.13, deck.bottom + rowRise * (row + 1) - seated,
-          deck.front - row * rowDepth + (Math.random() - 0.5) * 0.35, (deck.bottom ? 0.49 : 1.07) - row * 0.031,
-          1000, seated);
+        const seated = Math.random() < 0.62 ? 0.24 + 0.2 * Math.random() : 0;
+        fan(
+          start + along + jitter + (row % 2) * 0.13,
+          deck.bottom + rowRise * (row + 1) - seated,
+          deck.front - row * rowDepth + (Math.random() - 0.5) * 0.35,
+          (deck.bottom ? 0.49 : 1.07) - row * 0.031,
+          1000,
+          seated
+        );
       }
     }
   }
@@ -397,16 +494,22 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
       const throws = off > -64 && off < 45 && Math.random() < 0.43;
       const release = -1.15 + Math.random() * 3.45 + Math.abs(off) * 0.004;
       const spot = apronSpot(x, line, Math.random(), Math.random());
-      const px = spot.x, z = front + spot.z;
+      const px = spot.x,
+        z = front + spot.z;
       const previous = foreground.at(-1)?.gesture;
       if (line === 2 && (!throws || previous !== "cheer") && Math.random() < (throws ? 0.52 : 0.83)) {
         let style = Math.floor(Math.random() * gestures.length);
         if (gestures[style] === previous) style = (style + 1) % gestures.length;
         foreground.push({
-          x: px, z, gesture: throws ? "cheer" : gestures[style], throwAt: throws ? release : 1000,
-          phase: Math.random() * Math.PI * 2, energy: Math.random(), yaw: (Math.random() - 0.5) * 1.48,
+          x: px,
+          z,
+          gesture: throws ? "cheer" : gestures[style],
+          throwAt: throws ? release : 1000,
+          phase: Math.random() * Math.PI * 2,
+          energy: Math.random(),
+          yaw: (Math.random() - 0.5) * 1.48,
         });
-        if (throws) throwers.push({x: px + 0.32, y: apronY + 1.87, z: z + 0.22, at: release});
+        if (throws) throwers.push({ x: px + 0.32, y: apronY + 1.87, z: z + 0.22, at: release });
       } else {
         fan(px, apronY, z, 0.86 + 0.09 * line, throws ? release : 1000);
       }
@@ -416,11 +519,16 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
   person.setAttribute("aVariant", variants.attribute());
   person.setAttribute("aEnergy", new THREE.InstancedBufferAttribute(new Float32Array(energies), 1));
   const people = own(new THREE.InstancedMesh(person, crowdMaterial, positions.length));
-  positions.forEach((m, i) => { people.setMatrixAt(i, m); people.setColorAt(i, colors[i]); });
+  positions.forEach((m, i) => {
+    people.setMatrixAt(i, m);
+    people.setColorAt(i, colors[i]);
+  });
   addCrowdShadows(people, apronStart);
   cullStaticBatch(people, 1.1);
   const { models, portraits } = pavilionSpectators(groundAt);
-  const frontRow = own(createRaceViewers([...foreground, ...nearby], crowdMaterial.map!, crowdUniforms, apronY, models));
+  const frontRow = own(
+    createRaceViewers([...foreground, ...nearby], crowdMaterial.map!, crowdUniforms, apronY, models)
+  );
   bakeCrowdLight(uniforms.uSunDir.value, people, frontRow.batches);
   shelterSpectators(uniforms.uSunDir.value, people, frontRow.batches);
   group.add(people, frontRow.group);
@@ -430,7 +538,9 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
   const terrace = own(createSpectatorGeometry(true));
   const visitors = createCrowdVariants();
   const upstairs: THREE.Matrix4[] = [];
-  const shades: THREE.Color[] = [], times: number[] = [], motion: number[] = [];
+  const shades: THREE.Color[] = [],
+    times: number[] = [],
+    motion: number[] = [];
   for (const v of portraits) {
     pose.position.set(v.x, v.y + v.height, v.z);
     pose.rotation.y = v.yaw;
@@ -446,10 +556,19 @@ export function createGrandstand(finishX: number, uniforms: CourseUniforms,
   terrace.setAttribute("aVariant", visitors.attribute());
   terrace.setAttribute("aEnergy", new THREE.InstancedBufferAttribute(new Float32Array(motion), 1));
   const audience = own(new THREE.InstancedMesh(terrace, crowdMaterial, upstairs.length));
-  upstairs.forEach((m, i) => { audience.setMatrixAt(i,m); audience.setColorAt(i,shades[i]); });
+  upstairs.forEach((m, i) => {
+    audience.setMatrixAt(i, m);
+    audience.setColorAt(i, shades[i]);
+  });
   addCrowdShadows(audience, 0);
   bakeCrowdLight(uniforms.uSunDir.value, audience, frontRow.infieldBatches);
   cullStaticBatch(audience, 1.1);
   group.add(audience);
-  return { group, crowdUniforms, throwers, update: frontRow.update, dispose: () => resources.forEach(r => r.dispose()) };
+  return {
+    group,
+    crowdUniforms,
+    throwers,
+    update: frontRow.update,
+    dispose: () => resources.forEach(r => r.dispose()),
+  };
 }

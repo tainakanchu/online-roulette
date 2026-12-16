@@ -28,10 +28,10 @@ export const OptionsInput = ({
     const lines = parseItemLines(current + text);
     if (lines.length === 0) return;
     if (/[\r\n]$/.test(text)) {
-      setItems((prev) => [...prev, ...lines]);
+      setItems(prev => [...prev, ...lines]);
       setCurrent("");
     } else {
-      setItems((prev) => [...prev, ...lines.slice(0, -1)]);
+      setItems(prev => [...prev, ...lines.slice(0, -1)]);
       setCurrent(lines[lines.length - 1]);
     }
   };
@@ -48,7 +48,7 @@ export const OptionsInput = ({
     if (key.return) {
       const value = current.trim();
       if (value) {
-        setItems((prev) => [...prev, value]);
+        setItems(prev => [...prev, value]);
         setCurrent("");
       } else if (items.length >= required) {
         onSubmit(items);
@@ -57,18 +57,18 @@ export const OptionsInput = ({
     }
 
     if (key.backspace || key.delete) {
-      setCurrent((prev) => prev.slice(0, -1));
+      setCurrent(prev => prev.slice(0, -1));
       return;
     }
 
     // 入力が空のときの S はシャッフル
     if ((input === "s" || input === "S") && current === "") {
-      if (items.length >= 2) setItems((prev) => shuffleArray(prev));
+      if (items.length >= 2) setItems(prev => shuffleArray(prev));
       return;
     }
 
     if (key.ctrl || key.meta || key.escape || key.tab) return;
-    if (input) setCurrent((prev) => prev + input);
+    if (input) setCurrent(prev => prev + input);
   });
 
   return (

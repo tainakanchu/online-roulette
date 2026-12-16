@@ -14,7 +14,7 @@ function texture(data: Uint8ClampedArray) {
 }
 
 function randomSource(seed = 8163) {
-  return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  return () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
 }
 
 /** Previous fields leave runs of prints with a common stride. One texel
@@ -22,11 +22,13 @@ function randomSource(seed = 8163) {
  * without washing out edges perpendicular to it. */
 function previousFields(surface: "turf" | "sand") {
   const sand = surface === "sand";
-  const width = 1536, height = 512;
+  const width = 1536,
+    height = 512;
   const data = new Uint8Array(width * height * 2);
   const random = randomSource(sand ? 71982 : 8163);
   const press = (x: number, y: number, force: number) => {
-    const length = 5.2 + random() * 6.6, radius = 2.9 + random() * 2.1;
+    const length = 5.2 + random() * 6.6,
+      radius = 2.9 + random() * 2.1;
     const skew = (random() - 0.5) * 0.36;
     const torn = Math.max(0, force * 1.08 + random() - 1.04);
     const slip = (random() - 0.5) * 0.47;
@@ -46,7 +48,7 @@ function previousFields(surface: "turf" | "sand") {
         const edge = (random() - 0.5) * 0.38;
         const core = 1 - a * a - b * b + edge;
         if (core <= 0) continue;
-        const k = 2 * (((j + height) % height) * width + (i + width) % width);
+        const k = 2 * (((j + height) % height) * width + ((i + width) % width));
         if (sand) {
           // The shoe digs into loose sand and throws a broken bank
           // behind the heel. Sand on the lip cannot also hold water.
@@ -71,15 +73,22 @@ function previousFields(surface: "turf" | "sand") {
   // Offset successive pairs of prints to either side of a drifting
   // centreline. Vary stride and load independently for each runner.
   for (let runner = 0; runner < (sand ? 102 : 135); runner++) {
-    const step = 186 + 44 * random(), start = random() * height;
-    const drift = (random() - 0.5) * 0.057, load = 0.40 + 0.60 * random();
+    const step = 186 + 44 * random(),
+      start = random() * height;
+    const drift = (random() - 0.5) * 0.057,
+      load = 0.4 + 0.6 * random();
     // Older fields leave faded tracks. On grass a horse also changes
     // stride, so adjacent pairs don't drift into a repeated lattice.
     const age = sand ? 0 : random() ** 2;
     const pressure = load * (1 - 0.41 * age);
     for (let x = random() * step; x < width; x += step * (sand ? 1 : 0.91 + 0.18 * random())) {
       const y = start + x * drift + 2 * Math.sin(x * 0.012 + start);
-      for (const [offset, side] of [[0, 1], [0.19, -1], [0.33, 1], [0.57, -1]]) {
+      for (const [offset, side] of [
+        [0, 1],
+        [0.19, -1],
+        [0.33, 1],
+        [0.57, -1],
+      ]) {
         press(x + step * offset + random() * 8, y + side * (3 + 5 * random()), pressure * (0.52 + 0.48 * random()));
       }
     }
@@ -106,7 +115,8 @@ export const createSandWear = () => previousFields("sand");
 export function createBladeAtlas() {
   const data = new Uint8ClampedArray(SIZE * SIZE * 4);
   const random = randomSource();
-  const width = SIZE / 2, height = SIZE / 4;
+  const width = SIZE / 2,
+    height = SIZE / 4;
   for (let tuft = 0; tuft < 8; tuft++) {
     const start = (tuft % 2) * width + (tuft >> 1) * height * SIZE;
     const set = (random() - 0.5) * 0.33;
@@ -119,7 +129,7 @@ export function createBladeAtlas() {
       return {
         x: x * width,
         crown: 0.76 + 0.23 * random() - 0.41 * edge,
-        lean: 0.39 * (x - peak) + 0.30 * (random() - 0.5),
+        lean: 0.39 * (x - peak) + 0.3 * (random() - 0.5),
       };
     });
     for (let blade = 0; blade < 46; blade++) {
@@ -178,7 +188,8 @@ export function createSandRelief() {
     data[i * 4 + 3] = 92 + 72 * random();
   }
   for (let i = 0; i < 30000; i++) {
-    const x0 = random() * SIZE, y0 = random() * SIZE;
+    const x0 = random() * SIZE,
+      y0 = random() * SIZE;
     // A few centimetre-scale clumps survive the harrow. Their broken
     // crust and darker fines remain visible between the finer grains.
     const clump = i < 260;

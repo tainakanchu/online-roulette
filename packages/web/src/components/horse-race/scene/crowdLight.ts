@@ -41,7 +41,8 @@ export function bakeCrowdLight(sun: THREE.Vector3, portraits: THREE.InstancedMes
     const viewers = Array.from({ length: mesh.count }, (_, i) => {
       mesh.getMatrixAt(i, matrix);
       const m = matrix.elements;
-      const x = m[12], z = m[14];
+      const x = m[12],
+        z = m[14];
       // The origin of the portrait is one unit above its feet. The
       // articulated geometry has its origin at the soles.
       const floor = m[13] - (mesh === portraits ? m[5] : 0);
@@ -57,33 +58,38 @@ export function bakeCrowdLight(sun: THREE.Vector3, portraits: THREE.InstancedMes
   });
 
   const horizontal = Math.max(1e-5, Math.hypot(sun.x, sun.z));
-  const sx = sun.x / horizontal, sz = sun.z / horizontal;
+  const sx = sun.x / horizontal,
+    sz = sun.z / horizontal;
   for (const { viewers, geometry } of batches) {
     const light = new THREE.InstancedBufferAttribute(new Float32Array(viewers.length * 4), 4);
     for (const [i, fan] of viewers.entries()) {
       const home = key(fan.x, fan.z);
-      let shade = 0, left = 0, back = 0, shadow = -0.5;
+      let shade = 0,
+        left = 0,
+        back = 0,
+        shadow = -0.5;
       for (let u = -1; u <= 1; u++) {
         for (let v = -1; v <= 1; v++) {
           const neighbours = grid.get(home + u + 2048 * v);
           if (!neighbours) continue;
           for (const other of neighbours) {
-            const dx = other.x - fan.x, dz = other.z - fan.z;
+            const dx = other.x - fan.x,
+              dz = other.z - fan.z;
             const d2 = dx * dx + dz * dz;
             if (d2 < 0.01 || d2 > span * span) continue;
             const d = Math.sqrt(d2);
             const crown = other.floor + other.height - fan.floor;
             // Project the visible upper body as seen from the shoulders.
             const rise = Math.max(0, Math.min(1.2, crown - fan.height * 0.62));
-            const amount = 0.108 * rise * (1 - d / span) / (0.17 + d2);
+            const amount = (0.108 * rise * (1 - d / span)) / (0.17 + d2);
             shade += amount;
-            left += amount * dx / d;
-            back += amount * dz / d;
+            left += (amount * dx) / d;
+            back += (amount * dz) / d;
             const reach = dx * sx + dz * sz;
             const across = Math.abs(dx * sz - dz * sx);
             if (reach > 0 && across < 0.48) {
-              const edge = THREE.MathUtils.smoothstep(across, 0.10, 0.48);
-              shadow = Math.max(shadow, crown - reach * sun.y / horizontal - 1.25 * edge);
+              const edge = THREE.MathUtils.smoothstep(across, 0.1, 0.48);
+              shadow = Math.max(shadow, crown - (reach * sun.y) / horizontal - 1.25 * edge);
             }
           }
         }

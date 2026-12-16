@@ -40,7 +40,7 @@ export const BattleRun = ({ options, draws, quickMode }: BattleRunProps) => {
   useEffect(() => {
     if (phase !== "countdown") return;
     const timer = setTimeout(() => {
-      if (countdown > 0) setCountdown((c) => c - 1);
+      if (countdown > 0) setCountdown(c => c - 1);
       else setPhase("running");
     }, COUNTDOWN_MS);
     return () => clearTimeout(timer);
@@ -81,7 +81,7 @@ export const BattleRun = ({ options, draws, quickMode }: BattleRunProps) => {
       const c = counter.current.counts;
       suddenDeathDraw(c, random.current);
       setCounts([...c]);
-      setSuddenDeath((n) => n + 1);
+      setSuddenDeath(n => n + 1);
       const top = findUniqueTop(c);
       if (top !== null) {
         setWinner(top);
@@ -138,7 +138,10 @@ export const BattleRun = ({ options, draws, quickMode }: BattleRunProps) => {
       {winner !== null && (
         <Box marginTop={1}>
           <Text dimColor>
-            Winner: <Text bold color="white">{options[winner]}</Text>
+            Winner:{" "}
+            <Text bold color="white">
+              {options[winner]}
+            </Text>
           </Text>
         </Box>
       )}

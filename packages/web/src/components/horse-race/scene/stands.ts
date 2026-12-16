@@ -97,7 +97,7 @@ const SEAT_FRAGMENT = /* glsl */ `
 /** 座席の段（箱を積んだスタンド）のマテリアル。地の色はコンクリート */
 export const createSeatMaterial = (options: SeatOptions) => {
   const material = new THREE.MeshStandardMaterial({ color: "#c9c4bb", roughness: 0.9 });
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, noise3DUniform(), {
       uSeatStart: { value: options.start },
       uSeatFront: { value: options.front },
@@ -135,12 +135,21 @@ export function createSpectatorGeometry(terrace = false) {
 export function createCrowdVariants(separatePoses = false) {
   type Spot = { x: number; y: number; z: number; tile: number; mirror: number };
   const cells = new Map<number, Spot[]>();
-  const distance = new Float32Array(spectatorCount), reverse = new Uint8Array(spectatorCount);
+  const distance = new Float32Array(spectatorCount),
+    reverse = new Uint8Array(spectatorCount);
   // Near-identical silhouettes exist on both sheets. At race-camera
   // distances two men bent over the paper read as the very same person.
   const twin = new Int8Array(spectatorCount).fill(-1);
   if (separatePoses) {
-    for (const [a, b] of [[6,17], [16,23], [7,18], [14,27], [8,25], [12,20], [4,15]]) {
+    for (const [a, b] of [
+      [6, 17],
+      [16, 23],
+      [7, 18],
+      [14, 27],
+      [8, 25],
+      [12, 20],
+      [4, 15],
+    ]) {
       twin[a] = b;
       twin[b] = a;
     }
@@ -168,18 +177,22 @@ export function createCrowdVariants(separatePoses = false) {
           }
         }
       }
-      let tile = 0, best = -1;
+      let tile = 0,
+        best = -1;
       for (let i = 0; i < count; i++) {
         // Step through both sheets with a stride coprime to the total.
         const id = (Math.floor(seed * count) + 11 * i) % count;
         const gesture = id === 4 || id === 11 || id === 13 || id === 15 || id === 28 || id === 31;
         const prominent = id === 6 || id === 10 || id === 21 || id === 27;
         const score = distance[id] * (gesture ? 0.34 : prominent ? 0.52 : 1);
-        if (score > best) { best = score; tile = id; }
+        if (score > best) {
+          best = score;
+          tile = id;
+        }
         if (best >= 13) break;
       }
       const mirror = distance[tile] < 25 ? reverse[tile] : Number(seed < 0.5);
-      const spot = {x, y, z, tile, mirror};
+      const spot = { x, y, z, tile, mirror };
       const cell = cells.get(key);
       if (cell) cell.push(spot);
       else cells.set(key, [spot]);
@@ -210,10 +223,14 @@ let sheets: { map: THREE.Texture; supporters: THREE.Texture; uses: number } | un
 
 export type LitCrowd = CrowdUniforms & Pick<CourseUniforms, "uSunDir" | "uCloudCover">;
 export const createCrowdMaterial = (uniforms: LitCrowd) => {
-  const atlas = sheets ??= { map: loadCrowdSheet("spectators"), supporters: loadCrowdSheet("stand-supporters"), uses: 0 };
+  const atlas = (sheets ??= {
+    map: loadCrowdSheet("spectators"),
+    supporters: loadCrowdSheet("stand-supporters"),
+    uses: 0,
+  });
   atlas.uses++;
   const material = new THREE.MeshBasicMaterial({ map: atlas.map, alphaTest: 0.32, side: THREE.DoubleSide });
-  material.customProgramCacheKey = () => uniforms.uField ? "grandstand" : "paddock-gallery";
+  material.customProgramCacheKey = () => (uniforms.uField ? "grandstand" : "paddock-gallery");
   function release() {
     material.removeEventListener("dispose", release);
     if (--atlas.uses > 0) return;
@@ -222,7 +239,7 @@ export const createCrowdMaterial = (uniforms: LitCrowd) => {
     sheets = undefined;
   }
   material.addEventListener("dispose", release);
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     Object.assign(shader.uniforms, wardrobe);
     shader.uniforms.uSupporters = { value: atlas.supporters };
@@ -236,7 +253,10 @@ export const createCrowdMaterial = (uniforms: LitCrowd) => {
       varying float vSupporter;
       varying vec2 vRelief;
     `;
-    shader.vertexShader = crowdVarying + CROWD_LIGHT_VERTEX + /* glsl */ `
+    shader.vertexShader =
+      crowdVarying +
+      CROWD_LIGHT_VERTEX +
+      /* glsl */ `
       attribute float aPhase;
       attribute float aEnergy;
       #ifndef TRACK_FIELD
@@ -256,8 +276,11 @@ export const createCrowdMaterial = (uniforms: LitCrowd) => {
       vec2 toRegion(vec2 pixel, vec4 box) {
         return (pixel - box.xy) / box.zw;
       }
-    ` + shader.vertexShader
-      .replace("#include <uv_vertex>", /* glsl */ `
+    ` +
+      shader.vertexShader
+        .replace(
+          "#include <uv_vertex>",
+          /* glsl */ `
         #include <uv_vertex>
         float id = aVariant.x;
         float photoU = mix(uv.x, 1.0 - uv.x, aVariant.z);
@@ -301,8 +324,11 @@ export const createCrowdMaterial = (uniforms: LitCrowd) => {
         #ifdef USE_INSTANCING_COLOR
           vClothingTint = vec3(0.24) + 1.38 * sqrt(instanceColor);
         #endif
-      `)
-      .replace("#include <project_vertex>", /* glsl */ `
+      `
+        )
+        .replace(
+          "#include <project_vertex>",
+          /* glsl */ `
         mat4 world = modelMatrix * instanceMatrix;
         vec3 origin = world[3].xyz;
         vec2 sight = normalize(cameraPosition.xz - origin.xz + vec2(0.0001, 0.0));
@@ -400,12 +426,21 @@ export const createCrowdMaterial = (uniforms: LitCrowd) => {
         p.y += position.y * length(world[1].xyz);
         vec4 mvPosition = viewMatrix * vec4(p, 1.0);
         gl_Position = projectionMatrix * mvPosition;
-      `);
-    shader.fragmentShader = crowdVarying + "uniform sampler2D uSupporters;\n" + shader.fragmentShader
-      .replace("#include <map_fragment>", `
+      `
+        );
+    shader.fragmentShader =
+      crowdVarying +
+      "uniform sampler2D uSupporters;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <map_fragment>",
+          `
         diffuseColor *= vSupporter > 0.5 ? texture2D(uSupporters, vMapUv) : texture2D(map, vMapUv);
-      `)
-      .replace("#include <color_fragment>", /* glsl */ `
+      `
+        )
+        .replace(
+          "#include <color_fragment>",
+          /* glsl */ `
         // Retain the photographed face, shoes and cloth folds while varying the coats.
         vec2 face = vPortrait.xy;
         float head = 1.0 - smoothstep(0.74,1.2,length(face));
@@ -445,7 +480,8 @@ export const createCrowdMaterial = (uniforms: LitCrowd) => {
         float bounce = 1.03 + 0.19*across*vRelief.x - 0.16*across*across - 0.32*chin;
         diffuseColor.rgb *= mix(vec3(1.0),mix(vec3(0.81,0.73,0.68),vec3(1.14,1.13,1.11),vRelief.y),head);
         diffuseColor.rgb *= skylight * vExposure * falloff * (bounce + 0.29 * rim);
-      `);
+      `
+        );
   };
   return material;
 };
@@ -514,7 +550,7 @@ const FACADE_OUTPUT = /* glsl */ `
 /** 背後の建物（箱）。窓のグリッド・空の映り込み・窓明かり */
 export const createFacadeMaterial = (uniforms: CourseUniforms) => {
   const material = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.6, metalness: 0.1 });
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, noise3DUniform());
     shader.vertexShader =
       "varying vec3 vFacadeWorld;\nvarying vec3 vFacadeNormal;\n" +
@@ -560,7 +596,7 @@ const ROOF_FRAGMENT = /* glsl */ `
 /** 屋根（薄い箱）。裏側の鉄骨と上面の金属板 */
 export const createRoofMaterial = (back: number, front: number) => {
   const material = new THREE.MeshStandardMaterial({ color: "#eeeeee", roughness: 0.5, metalness: 0.2 });
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, noise3DUniform(), { uCanopyDepth: { value: new THREE.Vector2(back, front) } });
     shader.vertexShader =
       "varying vec3 vRoofWorld;\nvarying vec3 vRoofNormal;\n" +

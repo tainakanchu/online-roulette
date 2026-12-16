@@ -27,8 +27,9 @@ it("周辺建物の軒先と道路の端が、引込線を含むどの走路に�
   expect(district.roads.length).toBeGreaterThan(600);
   let clearance = Infinity;
   for (const [x, z, width, depth, degrees] of district.buildings) {
-    const angle = degrees * Math.PI / 180;
-    const c = Math.cos(angle), s = Math.sin(angle);
+    const angle = (degrees * Math.PI) / 180;
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
     for (const sign of [-1, 1]) {
       const u = sign * (width / 2 + 0.5);
       for (const v of [-depth / 2 - 0.5, 0, depth / 2 + 0.5]) {
@@ -39,11 +40,13 @@ it("周辺建物の軒先と道路の端が、引込線を含むどの走路に�
   }
   for (const [width, ...points] of district.roads) {
     for (let i = 2; i < points.length; i += 2) {
-      const x = points[i - 2], z = points[i - 1];
-      const dx = points[i] - x, dz = points[i + 1] - z;
+      const x = points[i - 2],
+        z = points[i - 1];
+      const dx = points[i] - x,
+        dz = points[i + 1] - z;
       const steps = Math.ceil(Math.hypot(dx, dz) / 3);
       for (let j = 0; j <= steps; j++) {
-        const p = nearestCoursePoint(x + dx * j / steps, z + dz * j / steps);
+        const p = nearestCoursePoint(x + (dx * j) / steps, z + (dz * j) / steps);
         clearance = Math.min(clearance, p.clearance - width / 2);
       }
     }

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { NAKAYAMA_DIRT } from "../../../utils/trackPath";
 
-const width = 256, height = 1024;
+const width = 256,
+  height = 1024;
 export const HARROW_LENGTH = NAKAYAMA_DIRT.circumference / 17;
 export const HARROW_SPAN = 26;
 const step = HARROW_SPAN / height;
@@ -25,20 +26,23 @@ export function createSandHarrow() {
 
   // Each pass overlaps the previous one by a different amount. Tractor
   // steering changes slowly, while a single tine may skip over harder sand.
-  for (let start = -12.4; start < 12; ) {
+  for (let start = -12.4; start < 12;) {
     const span = 2.86 + 0.57 * random();
     const steer = 2 * Math.PI * random();
     const axle = 0.82 + 0.11 * random();
     const wheels = [-axle, axle].map(offset => ({
-      offset, radius: 0.14 + 0.12 * random(), depth: 0.003 + 0.006 * random(), phase: 2 * Math.PI * random(),
+      offset,
+      radius: 0.14 + 0.12 * random(),
+      depth: 0.003 + 0.006 * random(),
+      phase: 2 * Math.PI * random(),
     }));
     const teeth = [];
     for (let offset = 0.04; offset < span; offset += 0.11 + 0.06 * random()) {
       teeth.push({ offset, depth: 0.0008 + 0.0023 * random(), phase: 2 * Math.PI * random() });
     }
     for (let x = 0; x < width; x++) {
-      const t = Math.PI * 2 * (x + 0.5) / width;
-      const left = start + 0.10 * Math.sin(t + steer) + 0.038 * Math.sin(4 * t - steer);
+      const t = (Math.PI * 2 * (x + 0.5)) / width;
+      const left = start + 0.1 * Math.sin(t + steer) + 0.038 * Math.sin(4 * t - steer);
       const load = 0.75 + 0.23 * Math.sin(3 * t + steer);
       press(x, left, 0.19, 0.003 * load);
       for (const wheel of wheels) {
@@ -49,8 +53,8 @@ export function createSandHarrow() {
       }
       for (const tooth of teeth) {
         const depth = tooth.depth * load * (0.76 + 0.5 * Math.sin(8 * t + tooth.phase));
-        press(x, left + tooth.offset, 0.060, -depth);
-        press(x, left + tooth.offset + 0.061, 0.050, depth * 0.47);
+        press(x, left + tooth.offset, 0.06, -depth);
+        press(x, left + tooth.offset + 0.061, 0.05, depth * 0.47);
       }
     }
     start += span;
@@ -62,7 +66,7 @@ export function createSandHarrow() {
   data.fill(128, -2 * width);
   for (let i = width; i < bed.length - width; i++) {
     data[i * 2] = 128 + 8192 * bed[i];
-    data[i * 2 + 1] = 128 - 512 * (bed[i + width] - bed[i - width]) / (2 * step);
+    data[i * 2 + 1] = 128 - (512 * (bed[i + width] - bed[i - width])) / (2 * step);
   }
   const texture = new THREE.DataTexture(new Uint8Array(data.buffer), width, height, THREE.RGFormat);
   texture.wrapS = THREE.RepeatWrapping;

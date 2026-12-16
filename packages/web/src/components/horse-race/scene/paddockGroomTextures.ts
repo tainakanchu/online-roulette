@@ -55,8 +55,7 @@ const createSeededRandom = (initialSeed: number): (() => number) => {
   };
 };
 
-const clamp = (val: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, val));
+const clamp = (val: number, min: number, max: number): number => Math.max(min, Math.min(max, val));
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 
@@ -82,10 +81,7 @@ const createPeriodicNoise3D = (
   gridZ: number,
   rng: () => number
 ): Float32Array => {
-  const lattice = Float32Array.from(
-    { length: gridX * gridY * gridZ },
-    () => rng()
-  );
+  const lattice = Float32Array.from({ length: gridX * gridY * gridZ }, () => rng());
   const total = sizeX * sizeY * sizeZ;
   const output = new Float32Array(total);
 
@@ -135,20 +131,12 @@ const createPeriodicNoise3D = (
         const xi0 = xi0Arr[x];
         const xi1 = xi1Arr[x];
 
-        const x00 =
-          lattice[row00 + xi0] +
-          (lattice[row00 + xi1] - lattice[row00 + xi0]) * fx;
-        const x10 =
-          lattice[row10 + xi0] +
-          (lattice[row10 + xi1] - lattice[row10 + xi0]) * fx;
+        const x00 = lattice[row00 + xi0] + (lattice[row00 + xi1] - lattice[row00 + xi0]) * fx;
+        const x10 = lattice[row10 + xi0] + (lattice[row10 + xi1] - lattice[row10 + xi0]) * fx;
         const y0 = x00 + (x10 - x00) * fy;
 
-        const x01 =
-          lattice[row01 + xi0] +
-          (lattice[row01 + xi1] - lattice[row01 + xi0]) * fx;
-        const x11 =
-          lattice[row11 + xi0] +
-          (lattice[row11 + xi1] - lattice[row11 + xi0]) * fx;
+        const x01 = lattice[row01 + xi0] + (lattice[row01 + xi1] - lattice[row01 + xi0]) * fx;
+        const x11 = lattice[row11 + xi0] + (lattice[row11 + xi1] - lattice[row11 + xi0]) * fx;
         const y1 = x01 + (x11 - x01) * fy;
 
         output[yOffset + x] = y0 + (y1 - y0) * fz;
@@ -165,12 +153,7 @@ const createPeriodicNoise3D = (
  * Why not: カラー空間（SRGBColorSpace）を適用するとシェーダー側で暗黙のガンマ補正が掛かり
  * 粗さや高さ、マスクなどの数値データが歪んでしまうため、既定の NoColorSpace（生データ）として設定する。
  */
-const createData3D = (
-  data: Uint8Array,
-  width: number,
-  height: number,
-  depth: number
-): THREE.Data3DTexture => {
+const createData3D = (data: Uint8Array, width: number, height: number, depth: number): THREE.Data3DTexture => {
   const texture = new THREE.Data3DTexture(data, width, height, depth);
   texture.format = THREE.RGBAFormat;
   texture.type = THREE.UnsignedByteType;
@@ -240,15 +223,14 @@ export const createPiqueKnitDetail = (): THREE.Data3DTexture => {
         const pique = (patternXY + patternYZ + patternZX) * (1.0 / 3.0);
 
         // 低周波の汗じみ・しわ陰
-        const sweat =
-          sweatNoiseCoarse[yOffset + x] * 0.7 + sweatNoiseFine[yOffset + x] * 0.3;
+        const sweat = sweatNoiseCoarse[yOffset + x] * 0.7 + sweatNoiseFine[yOffset + x] * 0.3;
 
         // R: 編み目の明暗（凸部が明るく、谷間が暗い）
-        let r = 0.50 + pique * 0.30;
+        let r = 0.5 + pique * 0.3;
         r = clamp(r, 0.0, 1.0);
 
         // G: 汗じみ・しわの陰（低周波の明暗変化）
-        let g = 0.40 + sweat * 0.20;
+        let g = 0.4 + sweat * 0.2;
         g = clamp(g, 0.0, 1.0);
 
         // B: 粗さ（綿鹿の子の乾いた質感、凸部でわずかに粗い）
@@ -256,7 +238,7 @@ export const createPiqueKnitDetail = (): THREE.Data3DTexture => {
         b = clamp(b, 0.0, 1.0);
 
         // A: 高さ（編み目の凸凹）
-        let a = 0.50 + pique * 0.32;
+        let a = 0.5 + pique * 0.32;
         a = clamp(a, 0.0, 1.0);
 
         const idx = (yOffset + x) * 4;
@@ -320,27 +302,25 @@ export const createSlacksTwillDetail = (): THREE.Data3DTexture => {
         const phZX = (z + x) % SIZE;
 
         // 3D どの面でも斜めの綾線が現れる対角波
-        const twill =
-          (cosTable[phXY] + cosTable[phYZ] + cosTable[phZX]) * (1.0 / 3.0);
+        const twill = (cosTable[phXY] + cosTable[phYZ] + cosTable[phZX]) * (1.0 / 3.0);
 
         // 擦れのてかり（低周波の大きなむら）
-        const sheen =
-          sheenNoiseCoarse[yOffset + x] * 0.7 + sheenNoiseFine[yOffset + x] * 0.3;
+        const sheen = sheenNoiseCoarse[yOffset + x] * 0.7 + sheenNoiseFine[yOffset + x] * 0.3;
 
         // R: 綾線（畝の明暗）
-        let r = 0.50 + twill * 0.28;
+        let r = 0.5 + twill * 0.28;
         r = clamp(r, 0.0, 1.0);
 
         // G: 擦れのてかり（低周波、擦れた部分は明るい光沢）
-        let g = 0.30 + sheen * 0.40;
+        let g = 0.3 + sheen * 0.4;
         g = clamp(g, 0.0, 1.0);
 
         // B: 粗さ（基底 0.65 から、擦れ箇所(sheen)で滑らかになり、綾線の谷でわずかに変化）
-        let b = 0.68 - sheen * 0.24 + (yarnNoise[yOffset + x] - 0.5) * 0.10;
+        let b = 0.68 - sheen * 0.24 + (yarnNoise[yOffset + x] - 0.5) * 0.1;
         b = clamp(b, 0.0, 1.0);
 
         // A: 高さ（綾線の畝）
-        let a = 0.50 + twill * 0.25;
+        let a = 0.5 + twill * 0.25;
         a = clamp(a, 0.0, 1.0);
 
         const idx = (yOffset + x) * 4;
@@ -395,7 +375,7 @@ export const createHelmetShellDetail = (): THREE.Data3DTexture => {
     // 擦り傷の検出: ノイズ値の中心近傍を鋭角にマスク
     const sDist1 = Math.abs(scratchNoise1[i] - 0.5) * 2.0;
     const sDist2 = Math.abs(scratchNoise2[i] - 0.5) * 2.0;
-    const scratchLine1 = sDist1 > 0.90 ? (sDist1 - 0.90) / 0.10 : 0.0;
+    const scratchLine1 = sDist1 > 0.9 ? (sDist1 - 0.9) / 0.1 : 0.0;
     const scratchLine2 = sDist2 > 0.91 ? (sDist2 - 0.91) / 0.09 : 0.0;
     const scratch = Math.max(scratchLine1, scratchLine2);
 
@@ -416,11 +396,11 @@ export const createHelmetShellDetail = (): THREE.Data3DTexture => {
     g = clamp(g, 0.0, 1.0);
 
     // B: 粗さの揺らぎ（基本 0.10、マット部で 0.50、傷でわずかに粗い）
-    let b = 0.10 + matteFactor * 0.40 + scratch * 0.25;
+    let b = 0.1 + matteFactor * 0.4 + scratch * 0.25;
     b = clamp(b, 0.0, 1.0);
 
     // A: 高さ（傷の溝: 大半は 0.50、傷部分でわずかに凹む）
-    let a = 0.50 - scratch * 0.15;
+    let a = 0.5 - scratch * 0.15;
     a = clamp(a, 0.0, 1.0);
 
     const idx = i * 4;
@@ -476,7 +456,7 @@ export const createShoeLeatherDetail = (): THREE.Data3DTexture => {
     const crease = cDist > 0.75 ? (cDist - 0.75) / 0.25 : 0.0;
 
     // R: 皮のしぼ（細かい粒の明暗）
-    let r = 0.50 + (grain - 0.5) * 0.32;
+    let r = 0.5 + (grain - 0.5) * 0.32;
     r = clamp(r, 0.0, 1.0);
 
     // G: 履きじわ（線状の溝マスク）
@@ -484,11 +464,11 @@ export const createShoeLeatherDetail = (): THREE.Data3DTexture => {
     g = clamp(g, 0.0, 1.0);
 
     // B: 粗さ（合皮の落ち着いた艶 0.45、しわと粒で揺らぐ）
-    let b = 0.45 + (roughNoise[i] - 0.5) * 0.10 + crease * 0.20;
+    let b = 0.45 + (roughNoise[i] - 0.5) * 0.1 + crease * 0.2;
     b = clamp(b, 0.0, 1.0);
 
     // A: 高さ（しぼの粒凹凸 + しわの溝凹み）
-    let a = 0.50 + (grain - 0.5) * 0.16 - crease * 0.18;
+    let a = 0.5 + (grain - 0.5) * 0.16 - crease * 0.18;
     a = clamp(a, 0.0, 1.0);
 
     const idx = i * 4;
@@ -571,19 +551,19 @@ export const createLeadRopeDetail = (): THREE.Data3DTexture => {
         const fuzz = fuzzNoise[vIdx];
 
         // R: 撚りの螺旋の明暗（山のハイライトと谷のシャドウ）
-        let r = 0.50 + strandProfile * 0.32;
+        let r = 0.5 + strandProfile * 0.32;
         r = clamp(r, 0.0, 1.0);
 
         // G: 繊維の毛羽（高周波の明暗変動）
-        let g = 0.50 + (fuzz - 0.5) * 0.32;
+        let g = 0.5 + (fuzz - 0.5) * 0.32;
         g = clamp(g, 0.0, 1.0);
 
         // B: 粗さ（ナイロンの粗さ 0.60 付近 + 谷間でわずかに粗さ上昇）
-        let b = 0.60 + (yarnNoise[vIdx] - 0.5) * 0.12 - strandProfile * 0.06;
+        let b = 0.6 + (yarnNoise[vIdx] - 0.5) * 0.12 - strandProfile * 0.06;
         b = clamp(b, 0.0, 1.0);
 
         // A: 高さ（撚りの山の突出と谷間の窪み）
-        let a = 0.50 + strandProfile * 0.30;
+        let a = 0.5 + strandProfile * 0.3;
         a = clamp(a, 0.0, 1.0);
 
         const idx = vIdx * 4;
@@ -655,11 +635,11 @@ export const createArmbandDetail = (): THREE.Data3DTexture => {
         const density = weaveNoise[vIdx];
 
         // R: 布目（織り目の明暗）
-        let r = 0.50 + weave * 0.22 + (density - 0.5) * 0.10;
+        let r = 0.5 + weave * 0.22 + (density - 0.5) * 0.1;
         r = clamp(r, 0.0, 1.0);
 
         // G: 毛羽（フェルト特有の高周波毛羽立ち）
-        let g = 0.50 + (fuzz - 0.5) * 0.32;
+        let g = 0.5 + (fuzz - 0.5) * 0.32;
         g = clamp(g, 0.0, 1.0);
 
         // B: 粗さ（フェルト布の強いマット質感、平均 0.78 付近）
@@ -667,7 +647,7 @@ export const createArmbandDetail = (): THREE.Data3DTexture => {
         b = clamp(b, 0.0, 1.0);
 
         // A: 高さ（布目の細かな凹凸）
-        let a = 0.50 + weave * 0.20 + (fuzz - 0.5) * 0.08;
+        let a = 0.5 + weave * 0.2 + (fuzz - 0.5) * 0.08;
         a = clamp(a, 0.0, 1.0);
 
         const idx = vIdx * 4;

@@ -31,8 +31,12 @@ export const NewsOverlay = ({ news, onSkip }: { news: RecorderNews; onSkip: () =
   return (
     <div className="news-overlay">
       <canvas ref={canvasRef} aria-hidden="true" />
-      <span className="news-accessible-caption" aria-live="polite">{news.telop} {news.caption}</span>
-      <button type="button" className="news-skip" onClick={onSkip}>{t("race.news.skip")} ▶▶</button>
+      <span className="news-accessible-caption" aria-live="polite">
+        {news.telop} {news.caption}
+      </span>
+      <button type="button" className="news-skip" onClick={onSkip}>
+        {t("race.news.skip")} ▶▶
+      </button>
     </div>
   );
 };

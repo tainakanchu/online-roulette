@@ -12,8 +12,17 @@ export function boundPanel(side: number) {
   const { widthSegments: nx, heightSegments: ny } = cut.parameters;
   // Binary fractions keep the mirrored interpolation bit-identical
   // across the uncut bridge at the spine.
-  const columns = [0, 0.125, 0.375, 0.6875, ...Array.from({ length: nx - 1 }, (_, i) => i + 1),
-    nx - 0.6875, nx - 0.375, nx - 0.125, nx];
+  const columns = [
+    0,
+    0.125,
+    0.375,
+    0.6875,
+    ...Array.from({ length: nx - 1 }, (_, i) => i + 1),
+    nx - 0.6875,
+    nx - 0.375,
+    nx - 0.125,
+    nx,
+  ];
   const rows = [...Array.from({ length: ny }, (_, i) => i), ny - 0.71, ny - 0.38, ny - 0.15, ny];
   const g = new THREE.PlaneGeometry(1, 1, columns.length - 1, rows.length - 1);
   const { position, uv } = g.attributes;
@@ -26,49 +35,63 @@ export function boundPanel(side: number) {
   const folds = new THREE.Int16BufferAttribute(3 * position.count, 3, true);
   g.setAttribute("panelFolds", folds);
   let i = 0;
-  for (const row of rows) for (const col of columns) {
-    const ix = Math.min(nx - 1, Math.floor(col)), iy = Math.min(ny - 1, Math.floor(row));
-    const a = ix + iy * (nx + 1), b = a + nx + 1;
-    const sample = (attr: typeof position, k: number) => {
-      const read = (j: number) => lerp(attr.getComponent(j, k), attr.getComponent(j + 1, k), col - ix);
-      return lerp(read(a), read(b), row - iy);
-    };
-    const x = sample(cut.attributes.position, 0), y = sample(cut.attributes.position, 1);
-    const z = sample(cut.attributes.position, 2);
-    const u = sample(cut.attributes.uv, 0), v = sample(cut.attributes.uv, 1);
-    const free = 1 - smoothstep(v, 0.72, 0.96);
-    const edge = Math.min(0.712 * Math.min(u, 1 - u), 0.54 * v);
-    const roll = smoothstep(edge, 0, 0.004) * (1 - smoothstep(edge, 0.008, 0.019));
-    // The leather presses a small fan into the front of the panel. The
-    // upper ridge bows under the seat, the lower one falls away as it
-    // travels towards the haunch. Leave the full bridge undisturbed.
-    const back = smoothstep(-x, -0.08, 0.55);
-    const slack = free * back;
-    const span = Math.max(0, -x - 0.016);
-    const pull = free * smoothstep(span, 0, 0.15) * smoothstep(v, 0.015, 0.16);
-    const upper = v - (0.433 + span * (0.87 - 1.06 * span) + 0.029 * Math.sin(14 * span + side));
-    const lower = v - (0.408 - span * (0.46 + 0.053 * side) + 0.049 * Math.sin(10 * span + 0.53 * side));
-    folds.setXYZ(i, upper, lower, pull);
-    const crest = pull * (Math.exp(-((upper / (0.058 + 0.032 * back)) ** 2))
-      + 0.83 * Math.exp(-((lower / (0.054 + 0.022 * back)) ** 2)));
-    // The cantle holds the cloth down while the free back edge drapes
-    // around the haunch. A short opposing fold breaks up the long fan.
-    const rear = slack * smoothstep(span, 0.29, 0.48);
-    const tuck = rear * Math.exp(-(((span - 0.315 - 0.32 * (0.83 - v)) / 0.046) ** 2));
-    const curl = slack * (1 - smoothstep(v, 0, 0.18));
-    const wave = Math.sin(30 * x + 1.2 * side + 0.42 * Math.cos(19 * x - 5 * v));
-    // Turn the rear seam down onto the croup, clear of the cantle.
-    // Most of the air under the skirt belongs in the moving hem.
-    const hip = smoothstep(-x, 0.45, 0.55);
-    const bridge = hip * smoothstep(v, 0.61, 0.95);
-    const lift = crest * (0.012 + 0.004 * back) * (1 - 0.51 * rear)
-      + 0.014 * tuck + curl * (0.007 + 0.005 * wave) + 0.0048 * free * roll
-      - 0.012 * free * smoothstep(-x, 0.36, 0.52);
-    position.setXYZ(i, x + slack * 0.006 * Math.sin(11 * v + side) - 0.003 * crest,
-      y + 0.009 * curl * wave + 0.006 * crest - 0.006 * slack - 0.009 * tuck - 0.009 * bridge, z + side * lift);
-    print.setXY(i, (side < 0 ? u : u + 1) * 0.5, v);
-    uv.setXY(i++, u, v);
-  }
+  for (const row of rows)
+    for (const col of columns) {
+      const ix = Math.min(nx - 1, Math.floor(col)),
+        iy = Math.min(ny - 1, Math.floor(row));
+      const a = ix + iy * (nx + 1),
+        b = a + nx + 1;
+      const sample = (attr: typeof position, k: number) => {
+        const read = (j: number) => lerp(attr.getComponent(j, k), attr.getComponent(j + 1, k), col - ix);
+        return lerp(read(a), read(b), row - iy);
+      };
+      const x = sample(cut.attributes.position, 0),
+        y = sample(cut.attributes.position, 1);
+      const z = sample(cut.attributes.position, 2);
+      const u = sample(cut.attributes.uv, 0),
+        v = sample(cut.attributes.uv, 1);
+      const free = 1 - smoothstep(v, 0.72, 0.96);
+      const edge = Math.min(0.712 * Math.min(u, 1 - u), 0.54 * v);
+      const roll = smoothstep(edge, 0, 0.004) * (1 - smoothstep(edge, 0.008, 0.019));
+      // The leather presses a small fan into the front of the panel. The
+      // upper ridge bows under the seat, the lower one falls away as it
+      // travels towards the haunch. Leave the full bridge undisturbed.
+      const back = smoothstep(-x, -0.08, 0.55);
+      const slack = free * back;
+      const span = Math.max(0, -x - 0.016);
+      const pull = free * smoothstep(span, 0, 0.15) * smoothstep(v, 0.015, 0.16);
+      const upper = v - (0.433 + span * (0.87 - 1.06 * span) + 0.029 * Math.sin(14 * span + side));
+      const lower = v - (0.408 - span * (0.46 + 0.053 * side) + 0.049 * Math.sin(10 * span + 0.53 * side));
+      folds.setXYZ(i, upper, lower, pull);
+      const crest =
+        pull *
+        (Math.exp(-((upper / (0.058 + 0.032 * back)) ** 2)) +
+          0.83 * Math.exp(-((lower / (0.054 + 0.022 * back)) ** 2)));
+      // The cantle holds the cloth down while the free back edge drapes
+      // around the haunch. A short opposing fold breaks up the long fan.
+      const rear = slack * smoothstep(span, 0.29, 0.48);
+      const tuck = rear * Math.exp(-(((span - 0.315 - 0.32 * (0.83 - v)) / 0.046) ** 2));
+      const curl = slack * (1 - smoothstep(v, 0, 0.18));
+      const wave = Math.sin(30 * x + 1.2 * side + 0.42 * Math.cos(19 * x - 5 * v));
+      // Turn the rear seam down onto the croup, clear of the cantle.
+      // Most of the air under the skirt belongs in the moving hem.
+      const hip = smoothstep(-x, 0.45, 0.55);
+      const bridge = hip * smoothstep(v, 0.61, 0.95);
+      const lift =
+        crest * (0.012 + 0.004 * back) * (1 - 0.51 * rear) +
+        0.014 * tuck +
+        curl * (0.007 + 0.005 * wave) +
+        0.0048 * free * roll -
+        0.012 * free * smoothstep(-x, 0.36, 0.52);
+      position.setXYZ(
+        i,
+        x + slack * 0.006 * Math.sin(11 * v + side) - 0.003 * crest,
+        y + 0.009 * curl * wave + 0.006 * crest - 0.006 * slack - 0.009 * tuck - 0.009 * bridge,
+        z + side * lift
+      );
+      print.setXY(i, (side < 0 ? u : u + 1) * 0.5, v);
+      uv.setXY(i++, u, v);
+    }
   g.computeVertexNormals();
   cut.dispose();
   return g;
@@ -77,8 +100,10 @@ export function boundPanel(side: number) {
 // Only computed when cutting the shared pattern. The two mirrored panels
 // see the same leather seat and the same right-hand flap in this space.
 export function saddleContact(cloth: THREE.BufferGeometry, seat: THREE.BufferGeometry, flap: THREE.BufferGeometry) {
-  const p = cloth.attributes.position, shade = new Float32Array(p.count);
-  const v = new THREE.Vector3(), probe = new THREE.Vector3();
+  const p = cloth.attributes.position,
+    shade = new Float32Array(p.count);
+  const v = new THREE.Vector3(),
+    probe = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
     if (v.y < 1.49) continue;
@@ -126,11 +151,14 @@ const SEAT_COVER = /* glsl */ `
 /** The stirrup is fixed but the heel rocks. Recover the foot axis from
  * the ankle joint, keeping the ambient shadow in the same body frame. */
 export function shadeSaddle(shader: Shader, shade: CoatShade, cloth: boolean, sweat = { value: 0 }) {
-  const varying = "centroid varying float vTackShade;\n"
-    + (cloth ? "centroid varying vec4 vFolds; centroid varying float vBillow;\n" : "");
+  const varying =
+    "centroid varying float vTackShade;\n" +
+    (cloth ? "centroid varying vec4 vFolds; centroid varying float vBillow;\n" : "");
   Object.assign(shader.uniforms, { uMounted: shade.uMounted, uRider: shade.uRider });
   if (cloth) shader.uniforms.uSweat = sweat;
-  shader.vertexShader = varying + `
+  shader.vertexShader =
+    varying +
+    `
     uniform bool uMounted;
     uniform vec3 uRider[12];
     ${SEAT_COVER}
@@ -144,9 +172,14 @@ export function shadeSaddle(shader: Shader, shade: CoatShade, cloth: boolean, sw
       float gap = max(0.0, abs(ankle.z) - abs(p.z) - 0.053);
       return 1.0 - smoothstep(0.025, 0.128, sqrt(dot(d,d) + gap*gap));
     }
-  ` + shader.vertexShader.replace("#include <project_vertex>", `
+  ` +
+    shader.vertexShader.replace(
+      "#include <project_vertex>",
+      `
     vTackShade = ${cloth ? "0.81 * contact" : "0.0"};
-    ${cloth ? `
+    ${
+      cloth
+        ? `
       vFolds = vec4(panelFolds, contact);
       // The torso and near leg also block light along the number.
       // Use the flexed surface here and the sewn position for wear.
@@ -155,19 +188,32 @@ export function shadeSaddle(shader: Shader, shade: CoatShade, cloth: boolean, sw
         vTackShade += 0.76 * (1.0 - vTackShade) * riderShade;
       }
       vBillow = 34.0 * (abs(transformed.z) - abs(position.z));
-    ` : ""}
+    `
+        : ""
+    }
     if (uMounted && ${cloth ? "position.x > -0.12" : "uv.x > 7.9 && uv.x < 8.9"}) {
       vTackShade = max(vTackShade, 0.73 * bootCover(transformed));
     }
     ${cloth ? "" : "if (uMounted && uv.x > 8.9) vTackShade = seatCover(transformed, normal);"}
     #include <project_vertex>
-  `);
-  shader.fragmentShader = varying + shader.fragmentShader.replace("#include <aomap_fragment>", `
+  `
+    );
+  shader.fragmentShader =
+    varying +
+    shader.fragmentShader.replace(
+      "#include <aomap_fragment>",
+      `
     #include <aomap_fragment>
     reflectedLight.indirectDiffuse *= 1.0 - vTackShade;
     reflectedLight.indirectSpecular *= 1.0 - 0.86 * vTackShade;
-  `);
-  if (cloth) shader.fragmentShader = "uniform float uSweat;\n" + shader.fragmentShader.replace("#include <opaque_fragment>", `
+  `
+    );
+  if (cloth)
+    shader.fragmentShader =
+      "uniform float uSweat;\n" +
+      shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `
     // The nap on the turned edge catches the sky as the hem lifts.
     // Hold detail on the light inks and white cloth in full sun.
     vec3 sky = inverseTransformDirection(normal, viewMatrix);
@@ -182,7 +228,8 @@ export function shadeSaddle(shader: Shader, shade: CoatShade, cloth: boolean, sw
     float litPanel = max(0.0, 1.0 - mix(0.055, 0.49, ink) / max(0.001, bright));
     outgoingLight *= 1.0 - (0.54 + 0.18 * pleat) * litPanel;
     #include <opaque_fragment>
-  `);
+  `
+      );
 }
 
 export const NUMBER_CLOTH = /* glsl */ `

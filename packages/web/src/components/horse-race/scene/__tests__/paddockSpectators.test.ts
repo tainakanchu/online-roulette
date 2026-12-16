@@ -3,35 +3,37 @@ import * as THREE from "three";
 import { addTerraceSpectators, jacketPanels, spectatorGeometry } from "../paddockSpectators";
 
 const daylight = {
-  uCloudCover: {value: 0.4},
-  uSunDir: {value: new THREE.Vector3(-0.53, 0.704, -0.47).normalize()},
+  uCloudCover: { value: 0.4 },
+  uSunDir: { value: new THREE.Vector3(-0.53, 0.704, -0.47).normalize() },
 };
 
-it.each([true,false])("keeps both hands on the folded paper as it moves (detailed=%s)", detailed => {
+it.each([true, false])("keeps both hands on the folded paper as it moves (detailed=%s)", detailed => {
   const geometry = spectatorGeometry("paper", detailed, "race");
   const position = geometry.getAttribute("position");
   const lift = geometry.getAttribute("lift");
   const surface = geometry.getAttribute("surface");
   for (const phase of [0, 0.5, 1]) {
-    const paper: THREE.Vector3[] = [], hands: THREE.Vector3[] = [];
+    const paper: THREE.Vector3[] = [],
+      hands: THREE.Vector3[] = [];
     for (let i = 0; i < position.count; i++) {
       const part = surface.getW(i);
       if (part !== 8 && part !== 9) continue;
-      const point = new THREE.Vector3().fromBufferAttribute(position,i)
-        .addScaledVector(new THREE.Vector3().fromBufferAttribute(lift,i),phase);
+      const point = new THREE.Vector3()
+        .fromBufferAttribute(position, i)
+        .addScaledVector(new THREE.Vector3().fromBufferAttribute(lift, i), phase);
       (part === 8 ? paper : hands).push(point);
     }
     for (const side of [-1, 1]) {
-      const edge = paper.filter(v => v.x*side > 0.18);
+      const edge = paper.filter(v => v.x * side > 0.18);
       const gap = Math.min(...edge.flatMap(p => hands.map(h => h.distanceTo(p))));
       expect(gap).toBeLessThan(0.019);
       // Four fingers fold across the printed side. The thumb remains
       // behind the page, facing the reader.
-      const pads = hands.filter(p => p.x*side >= 0.136 && p.x*side < 0.171);
+      const pads = hands.filter(p => p.x * side >= 0.136 && p.x * side < 0.171);
       const offsets = pads.map(p => {
-        const y = p.y + phase*0.145 - 1.239;
-        const edge = Math.abs(p.x)/0.196;
-        return p.z - phase*0.011 - (0.357 + 0.505*y + (1-edge)*0.026 - y*edge*0.16);
+        const y = p.y + phase * 0.145 - 1.239;
+        const edge = Math.abs(p.x) / 0.196;
+        return p.z - phase * 0.011 - (0.357 + 0.505 * y + (1 - edge) * 0.026 - y * edge * 0.16);
       });
       expect(Math.min(...offsets)).toBeLessThan(-0.006);
       expect(Math.max(...offsets)).toBeGreaterThan(0.01);
@@ -42,32 +44,43 @@ it.each([true,false])("keeps both hands on the folded paper as it moves (detaile
 
 function buildCrowd() {
   const crowd = new THREE.InstancedMesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial(), 1);
-  const viewers = Array.from({length: 72}, (_, i) => {
+  const viewers = Array.from({ length: 72 }, (_, i) => {
     const heading = Math.max(0, i - 36) / 34;
     const x = i < 36 ? -i * 0.75 : -27 - Math.sin(heading) * 25;
     return [x, 0.45, -Math.cos(heading) * 25, Math.PI / 2 + heading, 1, i < 18 ? 0 : 1] as const;
   });
   let seed = 937;
-  const random = () => ((seed = Math.imul(1664525, seed) + 1013904223 >>> 0) / 4294967296);
-  addTerraceSpectators(crowd, viewers, {
-    ...daylight,
-    uTime: {value: 0}, uAmp: {value: 0.035}, uFinishSeconds: {value: -100},
-  }, random);
-  const batches = crowd.children.filter((child): child is THREE.InstancedMesh =>
-    child instanceof THREE.InstancedMesh && child.geometry.hasAttribute("motion"));
+  const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+  addTerraceSpectators(
+    crowd,
+    viewers,
+    {
+      ...daylight,
+      uTime: { value: 0 },
+      uAmp: { value: 0.035 },
+      uFinishSeconds: { value: -100 },
+    },
+    random
+  );
+  const batches = crowd.children.filter(
+    (child): child is THREE.InstancedMesh =>
+      child instanceof THREE.InstancedMesh && child.geometry.hasAttribute("motion")
+  );
   return { crowd, batches, viewers };
 }
 
 it("keeps the near crowd facing the ring from the straight through the bend", () => {
   const { crowd, batches, viewers } = buildCrowd();
-  const matrix = new THREE.Matrix4(), facing = new THREE.Vector3();
+  const matrix = new THREE.Matrix4(),
+    facing = new THREE.Vector3();
   const placed = new Set<number>();
   for (const batch of batches) {
     for (let i = 0; i < batch.count; i++) {
       batch.getMatrixAt(i, matrix);
       const [x, y, z] = new THREE.Vector3().setFromMatrixPosition(matrix).toArray();
-      const spot = viewers.findIndex(([sx, sy, sz]) =>
-        Math.abs(sx - x) < 0.01 && Math.abs(sy - y) < 0.01 && Math.abs(sz - z) < 0.01);
+      const spot = viewers.findIndex(
+        ([sx, sy, sz]) => Math.abs(sx - x) < 0.01 && Math.abs(sy - y) < 0.01 && Math.abs(sz - z) < 0.01
+      );
       expect(spot).toBeGreaterThanOrEqual(0);
       placed.add(spot);
       const heading = viewers[spot][3] - Math.PI / 2;
@@ -112,16 +125,18 @@ it("samples a complete face for every near spectator and distinguishes the back 
     const portrait = geometry.getAttribute("portrait");
     expect(portrait.count).toBe(count);
     for (let i = 0; i < count; i++) {
-      const x = portrait.getX(i), y = portrait.getY(i);
-      const width = portrait.getZ(i), height = portrait.getW(i);
+      const x = portrait.getX(i),
+        y = portrait.getY(i);
+      const width = portrait.getZ(i),
+        height = portrait.getW(i);
       faces.add(x);
       // Keep the cheeks and chin inside the same 256 x 512 atlas cell.
       expect(width).toBeGreaterThan(0);
       expect(height).toBeGreaterThan(0);
-      expect(x % 256 - width).toBeGreaterThan(0);
-      expect(x % 256 + width).toBeLessThan(256);
-      expect(y % 512 - height * 0.76).toBeGreaterThan(0);
-      expect(y % 512 + height).toBeLessThan(512);
+      expect((x % 256) - width).toBeGreaterThan(0);
+      expect((x % 256) + width).toBeLessThan(256);
+      expect((y % 512) - height * 0.76).toBeGreaterThan(0);
+      expect((y % 512) + height).toBeLessThan(512);
     }
     const surface = geometry.getAttribute("surface");
     const eyeLevel = [];
@@ -137,7 +152,7 @@ it("samples a complete face for every near spectator and distinguishes the back 
 
 it("separates adjacent portraits across accessories and avoids pulling trouser cuffs through the opposite leg", () => {
   const { crowd, batches, viewers } = buildCrowd();
-  const faces = new Map<number,number>();
+  const faces = new Map<number, number>();
   const matrix = new THREE.Matrix4();
   for (const batch of batches) {
     const { position, surface, portrait } = batch.geometry.attributes;
@@ -151,23 +166,30 @@ it("separates adjacent portraits across accessories and avoids pulling trouser c
       faces.set(matrix.elements[12], portrait.getX(i));
     }
   }
-  for (let i = 1; i < 36; i++) expect(faces.get(viewers[i][0])).not.toBe(faces.get(viewers[i-1][0]));
+  for (let i = 1; i < 36; i++) expect(faces.get(viewers[i][0])).not.toBe(faces.get(viewers[i - 1][0]));
   crowd.dispose();
 });
 
 it("tracks a passing horse with a delayed camera lift and relaxes after it leaves", () => {
   const crowd = new THREE.InstancedMesh(new THREE.PlaneGeometry(), new THREE.MeshBasicMaterial(), 1);
-  const uTime = {value: 0};
+  const uTime = { value: 0 };
   let roll = 0;
-  const update = addTerraceSpectators(crowd, [[0, 0.45, -25, Math.PI / 2]], {
-    ...daylight,
-    uTime, uAmp: {value: 0.035}, uFinishSeconds: {value: -100},
-  }, () => roll++ === 0 ? 0 : 0.5); // A photographer facing straight ahead.
+  const update = addTerraceSpectators(
+    crowd,
+    [[0, 0.45, -25, Math.PI / 2]],
+    {
+      ...daylight,
+      uTime,
+      uAmp: { value: 0.035 },
+      uFinishSeconds: { value: -100 },
+    },
+    () => (roll++ === 0 ? 0 : 0.5)
+  ); // A photographer facing straight ahead.
   const photographer = crowd.children[0] as THREE.InstancedMesh;
   const pose = photographer.geometry.getAttribute("focusPose");
   const center = new THREE.Vector3(150, 0, 320);
   const position = center.clone();
-  const walkers = [{horse: {root: {position}}}];
+  const walkers = [{ horse: { root: { position } } }];
   function move(x: number, z: number, frames: number) {
     position.set(x + center.x, 0, z + center.z);
     for (let i = 0; i < frames; i++) {

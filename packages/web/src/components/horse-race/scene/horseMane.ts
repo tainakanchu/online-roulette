@@ -12,8 +12,7 @@ export class ManeContact {
     this.inverse.copy(neck.quaternion).invert();
     for (let i = 0; i < 2; i++) {
       if (!hands) this.gloves[i].set(0, -1, 0);
-      else this.gloves[i].copy(hands[i]).sub(neck.position)
-        .add(gloveCentre).applyQuaternion(this.inverse);
+      else this.gloves[i].copy(hands[i]).sub(neck.position).add(gloveCentre).applyQuaternion(this.inverse);
     }
   }
 }
@@ -22,7 +21,9 @@ const gloveCentre = new THREE.Vector3(-0.027, 0.014, 0);
 // Max half-widths in metres: undercoat, locks and sub-mm flyaways.
 const HALF_SPAN = [0.04, 0.02, 0.004] as const;
 const ARC_SCALE = 0.004;
-const WAVE_X = 0.021, WAVE_Y = 0.040, WAVE_Z = 0.024;
+const WAVE_X = 0.021,
+  WAVE_Y = 0.04,
+  WAVE_Z = 0.024;
 
 // Bake both frames, the swept arc and flutter slopes once, in eighteen bytes per vertex.
 // The flutter and crosswind offsets are shared across each row, so the
@@ -30,8 +31,11 @@ const WAVE_X = 0.021, WAVE_Y = 0.040, WAVE_Z = 0.024;
 function fitHairFrames(g: THREE.BufferGeometry) {
   const { position, hairRibbon, uv } = g.attributes;
   const poses = g.morphAttributes.position!;
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), delta = new THREE.Vector3();
-  const prev = new THREE.Vector3(), next = new THREE.Vector3();
+  const a = new THREE.Vector3(),
+    b = new THREE.Vector3(),
+    delta = new THREE.Vector3();
+  const prev = new THREE.Vector3(),
+    next = new THREE.Vector3();
   const bend = new THREE.Int8BufferAttribute(position.count * 4, 4, true);
   const bow = new THREE.Vector3();
   for (const swept of [false, true]) {
@@ -59,9 +63,13 @@ function fitHairFrames(g: THREE.BufferGeometry) {
         // Both samples above are sums of the two ribbon edges.
         bow.setScalar(0);
         if (before && after) {
-          bow.copy(point(a, first)).add(point(b, last))
-            .addScaledVector(prev, -0.5).addScaledVector(next, -0.5)
-            .multiplyScalar(0.125 / ARC_SCALE).clampScalar(-1, 1);
+          bow
+            .copy(point(a, first))
+            .add(point(b, last))
+            .addScaledVector(prev, -0.5)
+            .addScaledVector(next, -0.5)
+            .multiplyScalar(0.125 / ARC_SCALE)
+            .clampScalar(-1, 1);
         }
         if (!before) odd = 0;
         for (let i = first; i <= last; i++) bend.setXYZW(i, bow.x, bow.y, bow.z, odd);
@@ -82,7 +90,10 @@ function fitHairFrames(g: THREE.BufferGeometry) {
       }
       next.normalize();
       const scale = HALF_SPAN[hairRibbon.getZ(first) + 1];
-      point(a, last).sub(point(b, first)).multiplyScalar(0.5 / scale).clampScalar(-1, 1);
+      point(a, last)
+        .sub(point(b, first))
+        .multiplyScalar(0.5 / scale)
+        .clampScalar(-1, 1);
       for (let i = first; i <= last; i++) {
         along.setXYZ(i, next.x, next.y, next.z);
         span.setXYZ(i, a.x, a.y, a.z);
@@ -100,20 +111,33 @@ export function groomedMane(color: string, body: string, map: THREE.Texture, con
   const rootTint = new THREE.Color(body);
   const material = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(color).lerp(rootTint, 0.13).multiplyScalar(1.39),
-    vertexColors: true, roughness: 0.72, specularIntensity: 0.19,
-    sheen: 0.26, sheenRoughness: 0.75,
+    vertexColors: true,
+    roughness: 0.72,
+    specularIntensity: 0.19,
+    sheen: 0.26,
+    sheenRoughness: 0.75,
     sheenColor: new THREE.Color(color).lerp(new THREE.Color("#8b776b"), 0.48),
-    map, alphaTest: 0.44, transparent: true, side: THREE.DoubleSide, forceSinglePass: true,
+    map,
+    alphaTest: 0.44,
+    transparent: true,
+    side: THREE.DoubleSide,
+    forceSinglePass: true,
   });
-  const height = { value: 720 }, viewport = new THREE.Vector4();
-  material.onBeforeRender = renderer => { height.value = Math.max(1, renderer.getCurrentViewport(viewport).w); };
+  const height = { value: 720 },
+    viewport = new THREE.Vector4();
+  material.onBeforeRender = renderer => {
+    height.value = Math.max(1, renderer.getCurrentViewport(viewport).w);
+  };
   material.onBeforeCompile = shader => {
     centroidColors(shader);
     shader.uniforms.uGloves = { value: contact.gloves };
     shader.uniforms.uRootTint = { value: rootTint };
     shader.uniforms.uHairHeight = height;
-    const ribbon = "centroid varying vec3 vRibbon, vStrand; centroid varying vec2 vHairUV; centroid varying vec4 vHairArea;\n";
-    shader.vertexShader = ribbon + `
+    const ribbon =
+      "centroid varying vec3 vRibbon, vStrand; centroid varying vec2 vHairUV; centroid varying vec4 vHairArea;\n";
+    shader.vertexShader =
+      ribbon +
+      `
       uniform vec3 uGloves[2];
       uniform float uHairHeight;
       attribute float freeHair;
@@ -122,7 +146,10 @@ export function groomedMane(color: string, body: string, map: THREE.Texture, con
       attribute vec4 lockTangent, sweptTangent;
       attribute vec4 sweptBend;
     ` +
-      shader.vertexShader.replace("#include <morphtarget_vertex>", `
+      shader.vertexShader
+        .replace(
+          "#include <morphtarget_vertex>",
+          `
         #include <morphtarget_vertex>
         vRibbon = hairRibbon;
         vHairUV = uv;
@@ -136,7 +163,11 @@ export function groomedMane(color: string, body: string, map: THREE.Texture, con
           transformed.z -= sign(hand.z) * inset * contact;
           transformed.y -= 0.019 * contact;
         }
-      `).replace("#include <project_vertex>", `
+      `
+        )
+        .replace(
+          "#include <project_vertex>",
+          `
         #include <project_vertex>
         // A bundle of round fibres retains thickness when viewed along
         // the plane of a hair card. Face its cross-section to the lens,
@@ -183,8 +214,15 @@ export function groomedMane(color: string, body: string, map: THREE.Texture, con
         #endif
         mvPosition.xyz = covered;
         gl_Position = projectionMatrix * mvPosition;
-      `);
-    shader.fragmentShader = ribbon + "uniform vec3 uRootTint;\n" + shader.fragmentShader.replace("#include <map_fragment>", `
+      `
+        );
+    shader.fragmentShader =
+      ribbon +
+      "uniform vec3 uRootTint;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <map_fragment>",
+          `
       // At a grazing angle a hair can cover only one MSAA sample. Use a
       // covered point for the texture and the taper, including at the tips.
       vec4 sampledDiffuseColor = texture2D(map, vHairUV);
@@ -228,7 +266,11 @@ export function groomedMane(color: string, body: string, map: THREE.Texture, con
       diffuseColor.a = integrated * mix(sqrt(vHairArea.x), vHairArea.x, fineHair);
       diffuseColor.a *= 1.0 - smoothstep(0.99, 1.14, abs(across));
       diffuseColor.rgb *= 0.81 + sampledDiffuseColor.g * 0.49 - 0.20 * roots + 0.20 * tuft - 0.14 * spine;
-    `).replace("#include <alphatest_fragment>", `
+    `
+        )
+        .replace(
+          "#include <alphatest_fragment>",
+          `
       float coverage = clamp(diffuseColor.a, 0.0, 1.0);
       diffuseColor.a = mix(coverage, smoothstep(0.06, 0.89, coverage),
         max(undercoat, 0.33 * (1.0 - fineHair)) * vHairArea.x);
@@ -237,7 +279,11 @@ export function groomedMane(color: string, body: string, map: THREE.Texture, con
       float focus = smoothstep(0.07, 0.31, footprint);
       if (diffuseColor.a < mix(0.018, alphaTest, 0.16 + 0.84 * focus)) discard;
       diffuseColor.a += alphaTest * focus * (1.0 - diffuseColor.a);
-    `).replace("#include <normal_fragment_begin>", `
+    `
+        )
+        .replace(
+          "#include <normal_fragment_begin>",
+          `
       #include <normal_fragment_begin>
       // Project the rest normal across the bent lock. A bundle of round
       // fibres has a lit side even when its support ribbon turns edge-on.
@@ -246,7 +292,11 @@ export function groomedMane(color: string, body: string, map: THREE.Texture, con
       vec3 bent = (normal - axis * dot(axis, normal)) * mix(0.34, 0.10, smoothstep(0.22, 0.74, footprint));
       vec3 visible = bent + radial * 0.78 + cross(eye, axis) * 0.32 * across;
       normal = normalize(visible + eye * (0.15 + max(0.0, -dot(eye, visible))));
-    `).replace("#include <opaque_fragment>", `
+    `
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `
       #ifdef RE_IndirectDiffuse
         // The reflection on a cylinder runs around the fibre, independently
         // of which face of a ribbon happens to be visible. Filter the band
@@ -279,7 +329,8 @@ export function groomedMane(color: string, body: string, map: THREE.Texture, con
           + vec3(0.012, 0.008, 0.006) * through * (0.62 + vRibbon.y));
       #endif
       #include <opaque_fragment>
-    `);
+    `
+        );
   };
   return material;
 }
@@ -289,7 +340,8 @@ export function groomedMane(color: string, body: string, map: THREE.Texture, con
 function crestSection(x: number) {
   let index = 1;
   while (index < NECK_SECTIONS.length - 1 && x > NECK_SECTIONS[index][0]) index++;
-  const a = NECK_SECTIONS[index - 1], b = NECK_SECTIONS[index];
+  const a = NECK_SECTIONS[index - 1],
+    b = NECK_SECTIONS[index];
   const f = THREE.MathUtils.clamp((x - a[0]) / (b[0] - a[0]), 0, 1);
   const top = THREE.MathUtils.lerp(a[1], b[1], f);
   return {
@@ -303,14 +355,21 @@ function crestSection(x: number) {
 // same lock around the neck rather than pulling its tip through the skin.
 function locks(seed: number, brow?: number) {
   const forelock = brow !== undefined;
-  const positions: number[] = [], colors: number[] = [], uvs: number[] = [];
+  const positions: number[] = [],
+    colors: number[] = [],
+    uvs: number[] = [];
   // Keep vertex and morph order stable, but lay down both sides of
   // the dense crest before a translucent wisp can write depth over it.
   const layers: number[][] = [[], [], [], []];
   const ribbons: number[] = [];
-  const draft: number[] = [], waveA: number[] = [], waveB: number[] = [], wind: number[] = [];
-  const shoulderSin: number[] = [], shoulderCos: number[] = [], stream: number[] = [];
-  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const draft: number[] = [],
+    waveA: number[] = [],
+    waveB: number[] = [],
+    wind: number[] = [];
+  const shoulderSin: number[] = [],
+    shoulderCos: number[] = [],
+    stream: number[] = [];
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const comb = random() < 0.5 ? 1 : -1;
   const parting = random() * 2 * Math.PI;
 
@@ -323,14 +382,15 @@ function locks(seed: number, brow?: number) {
   function softenBends(base: number, steps: number) {
     for (let row = 1; row < steps; row++) {
       const v = 2 * (base + row * 2) + 1;
-      left[row] = 0.64 * (uvs[v] - uvs[v + 4]) / (uvs[v - 4] - uvs[v + 4]);
+      left[row] = (0.64 * (uvs[v] - uvs[v + 4])) / (uvs[v - 4] - uvs[v + 4]);
     }
     // Six components per row. Save the previous unmodified value for
     // the next interval so the two passes do not pull towards the root.
     for (const shape of bends) {
       for (let pass = 0; pass < 2; pass++) {
         for (let k = 0; k < 6; k++) {
-          let i = 3 * base + k, prev = shape[i];
+          let i = 3 * base + k,
+            prev = shape[i];
           for (let row = 1; row < steps; row++) {
             i += 6;
             const value = shape[i];
@@ -347,7 +407,9 @@ function locks(seed: number, brow?: number) {
   }
 
   function layer(side: number, count: number, kind: "locks" | "under" | "wisps" | "poll") {
-    const wisps = kind === "wisps", under = kind === "under", behindEars = kind === "poll";
+    const wisps = kind === "wisps",
+      under = kind === "under",
+      behindEars = kind === "poll";
     const freedom = !forelock ? 1 : under ? 0.08 : wisps ? 0.52 : 0.32;
     function intervals(i: number) {
       if (forelock) return behindEars ? 14 : under ? 8 : wisps ? 10 : 12;
@@ -357,7 +419,8 @@ function locks(seed: number, brow?: number) {
       return i >= count - 8 ? 7 : 9;
     }
     for (let i = 0; i < count; i++) {
-      const u = (i + 0.06 + 0.88 * random()) / count, span = Math.sin(u * Math.PI);
+      const u = (i + 0.06 + 0.88 * random()) / count,
+        span = Math.sin(u * Math.PI);
       const base = positions.length / 3;
       const poll = forelock ? 0 : THREE.MathUtils.smoothstep(u, 0.84, 1);
       const clearHands = forelock ? 0 : 1 - THREE.MathUtils.smoothstep(u, 0.08, 0.36);
@@ -365,8 +428,10 @@ function locks(seed: number, brow?: number) {
       // the available vertices on the curves along each strand instead.
       const broad = kind === "locks" && !forelock && i % 6 === 0;
       const steps = intervals(i);
-      const width = (forelock ? 0.12 : 0.82) * (wisps ? 0.34 : broad ? 2.37 : 1.92) / count
-        * (0.74 + random() * 0.53) * (1 - 0.28 * poll);
+      const width =
+        (((forelock ? 0.12 : 0.82) * (wisps ? 0.34 : broad ? 2.37 : 1.92)) / count) *
+        (0.74 + random() * 0.53) *
+        (1 - 0.28 * poll);
       // The thicker flyaways can fill a broadcast pixel and keep
       // their own focus. Leave the gaps between them to the background.
       const fine = wisps && !forelock && width < 0.00466;
@@ -376,18 +441,20 @@ function locks(seed: number, brow?: number) {
       // Neighbours share the broad bend but have distinct flyaway tips.
       const group = Math.sin(33.8 * u + parting + side) + 0.52 * Math.sin(71 * u + parting);
       const lock = !forelock && !under && !wisps;
-      const length = (under ? 0.78 : 1) * (1 + (random() - 0.5) * (lock ? 0.19 : 0.30) + 0.09 * group);
+      const length = (under ? 0.78 : 1) * (1 + (random() - 0.5) * (lock ? 0.19 : 0.3) + 0.09 * group);
       const curl = (random() - 0.5) * (wisps ? 0.045 : lock ? 0.014 : 0.028) + 0.009 * group;
       const phase = -13.7 * u + (wisps ? 1.9 : lock ? 0.44 : 0.88) * random() + 0.83 * side + parting;
       const tint = (0.63 + 0.75 * random()) * (wisps ? 1.48 : 1);
       const envelope = (0.48 + 0.46 * Math.sqrt(span) + 0.19 * u * u) * (1 - 0.17 * poll);
       const loose = (wisps ? 0.18 + 0.55 * random() : 0.2 * random()) * (0.62 + 0.68 * u);
       const lay = side === comb ? 1 : 0.76;
-      const reach = (0.805 + (lock ? 0.16 : 0.31) * (random() - 0.5) + 0.12 * group + 0.34 * loose) * (under ? 0.63 : 1)
-        * (1 - 0.41 * clearHands);
+      const reach =
+        (0.805 + (lock ? 0.16 : 0.31) * (random() - 0.5) + 0.12 * group + 0.34 * loose) *
+        (under ? 0.63 : 1) *
+        (1 - 0.41 * clearHands);
       // A lock of the same length wraps farther around the narrow poll.
       const fall = lay * (0.97 + 0.71 * u) - 0.29 * loose;
-      const sweep = (under ? 0.086 : 0.140) + 0.056 * random() + 0.027 * Math.sin(19 * u + parting);
+      const sweep = (under ? 0.086 : 0.14) + 0.056 * random() + 0.027 * Math.sin(19 * u + parting);
       // A few exposed tufts break away together above the swept inner
       // layer. The rest stay combed against the flank of the neck.
       const crest = THREE.MathUtils.smoothstep(u, 0.28, 0.51) * (1 - 0.83 * poll);
@@ -401,13 +468,14 @@ function locks(seed: number, brow?: number) {
       const lifted = looseGroup * (forelock ? span : crest) * (0.81 + 0.19 * lay);
       // Centred behind the browband, a few fine neighbours sweep back
       // between the ears instead of following the part down the forehead.
-      const whorlLift = forelock && wisps ? span * span
-        * THREE.MathUtils.smoothstep(Math.cos(24.3 * u - parting), 0.18, 0.85) : 0;
+      const whorlLift =
+        forelock && wisps ? span * span * THREE.MathUtils.smoothstep(Math.cos(24.3 * u - parting), 0.18, 0.85) : 0;
       // Carry the hair from behind the poll, over the forehead and past
       // the browband. The centre grows longer and sweeps to one side.
       const whorl = -0.054 + 0.006 * group;
-      const end = under ? 0.143 + 0.030 * span + 0.051 * (length - 1)
-        : 0.168 + 0.073 * span + 0.117 * (length - 1) + 0.020 * Math.cos(parting) + 0.038 * comb * (u - 0.5);
+      const end = under
+        ? 0.143 + 0.03 * span + 0.051 * (length - 1)
+        : 0.168 + 0.073 * span + 0.117 * (length - 1) + 0.02 * Math.cos(parting) + 0.038 * comb * (u - 0.5);
       const loft = under ? 0.004 : 0.019 + 0.006 * group + 0.022 * loose;
       for (let j = 0; j <= steps; j++) {
         // The arc changes direction fastest partway along its length.
@@ -436,28 +504,29 @@ function locks(seed: number, brow?: number) {
             const fan = Math.abs(u - 0.5) * 2;
             // The rear locks grow across the whorl before falling back.
             // Overlap the front roots, including when seen from above.
-            const x = 0.002 - 0.143 * Math.sin(1.62 * t) + 0.40 * ripple
-              - (rise + 0.009 * group + 0.039 * (1 - t)) * arch;
-            const y = 0.151 - t * (0.256 + 0.045 * span) * length
-              + 0.31 * t * (1 - t) ** 6 + 0.021 * arch + 0.36 * ripple;
+            const x =
+              0.002 - 0.143 * Math.sin(1.62 * t) + 0.4 * ripple - (rise + 0.009 * group + 0.039 * (1 - t)) * arch;
+            const y =
+              0.151 - t * (0.256 + 0.045 * span) * length + 0.31 * t * (1 - t) ** 6 + 0.021 * arch + 0.36 * ripple;
             const z = (u - 0.5) * (0.076 + 0.178 * t) + across + 0.62 * ripple;
-            const bridge = arch * THREE.MathUtils.smoothstep(t, 0.10, 0.44) * (1 - 0.67 * fan * fan);
+            const bridge = arch * THREE.MathUtils.smoothstep(t, 0.1, 0.44) * (1 - 0.67 * fan * fan);
             const settle = (1 - looseGroup) * bridge;
             positions.push(x + 3.7 * z * z + 0.032 * t * t * fan - ridge + 0.014 * settle, y, z);
             // The longer locks behind the ears pick up the draft only
             // once clear of the roots. Keep the outer pair below the cups.
             flight = looseGroup * t * arch * (1 - fan * fan);
-            draft.push(-0.017 * free - 0.018 * bridge - 0.045 * flight, -0.030 * free - 0.061 * flight, 0);
+            draft.push(-0.017 * free - 0.018 * bridge - 0.045 * flight, -0.03 * free - 0.061 * flight, 0);
           } else if (forelock) {
             // Clear the steep rise between the ears before turning down
             // over this horse's brow. Change the reach at the free end
             // only, so even short locks emerge together at the whorl.
             const x = whorl + t * (0.172 + (end - whorl - 0.172 + 0.064 * lifted) * t) + 0.23 * ripple;
-            const spread = (u - 0.5) * (0.090 + 0.024 * t);
+            const spread = (u - 0.5) * (0.09 + 0.024 * t);
             const drape = (under ? 0 : 0.003) * Math.sin(parting + 8.4 * u + 3.6 * t) * arch;
-            const z = spread + across + (0.037 + 0.035 * lifted * t) * t * comb + drape + curl * t * arch + 0.57 * ripple;
-            const slope = THREE.MathUtils.lerp(0.181, brow, THREE.MathUtils.smoothstep(x, 0, 0.090));
-            const crown = slope - (slope - 0.110 - 0.006 * group) * (1 - t) ** 5;
+            const z =
+              spread + across + (0.037 + 0.035 * lifted * t) * t * comb + drape + curl * t * arch + 0.57 * ripple;
+            const slope = THREE.MathUtils.lerp(0.181, brow, THREE.MathUtils.smoothstep(x, 0, 0.09));
+            const crown = slope - (slope - 0.11 - 0.006 * group) * (1 - t) ** 5;
             // The dense layer stays close to the skin and rests on the
             // leather. Only the longer, lighter locks catch the wind.
             const band = 1 - THREE.MathUtils.smoothstep(Math.abs(x - 0.11), 0.006, 0.067);
@@ -467,10 +536,12 @@ function locks(seed: number, brow?: number) {
             // The browband pins the short underlayer. Neighbouring
             // locks lift at the whorl, then peel off towards the part.
             flight = lifted * (free + 0.56 * t * arch) * (wisps ? 1.16 : 0.58);
-            const looseEnd = whorlLift * t * t * (1 - 0.30 * lifted);
-            draft.push(-(0.029 + 0.042 * loose) * blown - 0.094 * flight - 0.112 * looseEnd,
+            const looseEnd = whorlLift * t * t * (1 - 0.3 * lifted);
+            draft.push(
+              -(0.029 + 0.042 * loose) * blown - 0.094 * flight - 0.112 * looseEnd,
               (0.009 + 0.027 * loose) * blown + 0.058 * flight + 0.056 * looseEnd,
-              (0.037 * flight - 0.017 * blown) * comb - 0.52 * z * looseEnd);
+              (0.037 * flight - 0.017 * blown) * comb - 0.52 * z * looseEnd
+            );
           } else {
             const root = 0.214 + 0.765 * u + across;
             // At rest the weight of a lock pulls its free end back along
@@ -482,37 +553,52 @@ function locks(seed: number, brow?: number) {
             // Shorter hairs behind the ears lie flatter on the poll. Tuck
             // the dense base inside the long locks as the skull pitches.
             const angle = fall * t * envelope * length * (under ? 1 - 0.16 * poll : 1 + 0.23 * poll);
-            const lift = arch * ((under ? 0.023 : 0.036 + 0.005 * group) + 0.024 * loose) * envelope + ridge + 0.33 * ripple
-              - (0.009 + 0.012 * poll + (under ? 0.018 : 0)) * (1 - t) ** 3 + 0.015 * loose * free;
+            const lift =
+              arch * ((under ? 0.023 : 0.036 + 0.005 * group) + 0.024 * loose) * envelope +
+              ridge +
+              0.33 * ripple -
+              (0.009 + 0.012 * poll + (under ? 0.018 : 0)) * (1 - t) ** 3 +
+              0.015 * loose * free;
             const y = rest.top - rest.half * (1 - Math.cos(angle)) + lift - 0.063 * shoulder * t;
             const z = (rest.radius + (under ? 0.008 : 0.018)) * Math.sin(angle) + t * 0.011 + ridge + 0.38 * ripple;
             positions.push(x, y, side * z);
             const dx = -0.189 * reach * envelope * length * t * (0.56 + 0.44 * t);
             const swept = crestSection(x + dx);
             const bend = angle * (1 - 0.53 * reach) * (1 - 0.43 * lifted);
-            const raised = Math.min(swept.top, rest.top + 0.057) - swept.half * (1 - Math.cos(bend))
-              + lift + (0.011 + 0.042 * loose) * free - 0.093 * shoulder * t;
-            const spread = (swept.radius + (under ? 0.006 : 0.026)) * Math.sin(bend) + t * 0.024 + ridge + 0.38 * ripple;
-            const clear = THREE.MathUtils.smoothstep(x + dx, 0.26, 0.50);
+            const raised =
+              Math.min(swept.top, rest.top + 0.057) -
+              swept.half * (1 - Math.cos(bend)) +
+              lift +
+              (0.011 + 0.042 * loose) * free -
+              0.093 * shoulder * t;
+            const spread =
+              (swept.radius + (under ? 0.006 : 0.026)) * Math.sin(bend) + t * 0.024 + ridge + 0.38 * ripple;
+            const clear = THREE.MathUtils.smoothstep(x + dx, 0.26, 0.5);
             // Lift only the outer ridge. The crest falls away beneath
             // the sweep, so the free ends can separate from the shoulder
             // without pulling their roots out of the skin.
             // Air carries a loose end on past the high point instead
             // of curling it sharply back down towards the withers.
-            flight = lifted * clear * t * (0.98 + 0.50 * arch);
-            draft.push(dx - 0.036 * flight, raised - y + (wisps ? 0.071 : 0.094) * flight,
-              side * (spread - z + flight * (0.013 * arch - 0.034 * t)));
+            flight = lifted * clear * t * (0.98 + 0.5 * arch);
+            draft.push(
+              dx - 0.036 * flight,
+              raised - y + (wisps ? 0.071 : 0.094) * flight,
+              side * (spread - z + flight * (0.013 * arch - 0.034 * t))
+            );
             // As a lock trails aft its ribbon would become edge-on to a
             // tracking lens. Roll some of its width across the crest.
             // Let the ends settle back before they reach the rider's grip.
             const exposed = catchWind * clear * THREE.MathUtils.smoothstep(t, 0, 0.47);
             const arc = (0.034 + 0.025 * loose + 0.012 * group) * (0.48 + 0.52 * arch);
             const turn = across * (0.83 + 0.35 * Math.sin(phase + t * 6.2));
-            stream.push(-0.021 * exposed * t, exposed * (arc + turn + 0.65 * ripple),
-              side * exposed * (0.013 * arch - 0.30 * spread));
+            stream.push(
+              -0.021 * exposed * t,
+              exposed * (arc + turn + 0.65 * ripple),
+              side * exposed * (0.013 * arch - 0.3 * spread)
+            );
             // At the withers the skin itself is partly bound to the
             // barrel. Factor the same relative rotation into two shapes.
-            const trunk = 1 - THREE.MathUtils.smoothstep(root, -0.04, 0.40);
+            const trunk = 1 - THREE.MathUtils.smoothstep(root, -0.04, 0.4);
             shoulderSin.push(-trunk * y, trunk * x, 0);
             shoulderCos.push(trunk * x, trunk * y, 0);
           }
@@ -520,7 +606,8 @@ function locks(seed: number, brow?: number) {
           // The two wave channels sum to cos(beat - wave). Keep
           // increasing the delay all the way to the end of each lock.
           const wave = phase + 0.24 * group + (2.16 + 0.86 * loose + 0.62 * lifted + 0.36 * t) * t;
-          const tilt = Math.sin(wave) * sway, roll = Math.cos(wave) * sway;
+          const tilt = Math.sin(wave) * sway,
+            roll = Math.cos(wave) * sway;
           waveA.push(WAVE_X * tilt, WAVE_Y * tilt, WAVE_Z * roll);
           waveB.push(WAVE_X * roll, WAVE_Y * roll, -WAVE_Z * tilt);
           wind.push(0, 0.008 * side * free, (forelock ? 0.029 : 0.037) * free);
@@ -531,7 +618,8 @@ function locks(seed: number, brow?: number) {
           ribbons.push(254 * edge, Math.round(127 * uvStart), wisps ? 127 : under ? -127 : 0);
           uvs.push(uvStart + k * (wisps ? 0.006 : 0.026) + 0.0025 * Math.sin(4.2 * t + phase), 1 - t);
           if (j < steps && k === 0) {
-            const p = base + j * 2, q = p + 2;
+            const p = base + j * 2,
+              q = p + 2;
             if (side > 0) indices.push(p, q, p + 1, p + 1, q, q + 1);
             else indices.push(p, p + 1, q, p + 1, q + 1, q);
           }
@@ -601,14 +689,15 @@ function hairMesh(seed: number, material: THREE.MeshPhysicalMaterial, brow?: num
     geometry.addGroup(0, stops[3], 0);
     geometry.addGroup(stops[3], stops[4] - stops[3], 1);
   }
-  const view = new THREE.Vector3(), side = new THREE.Vector3();
+  const view = new THREE.Vector3(),
+    side = new THREE.Vector3();
   let direction = 1;
   part.onBeforeRender = (_, __, camera) => {
     view.setFromMatrixPosition(camera.matrixWorld).sub(side.setFromMatrixPosition(part.matrixWorld)).normalize();
     side.setFromMatrixColumn(part.matrixWorld, 2).normalize();
     // Only swap sides on crossing the centre line. Allow for nod and
     // side sway so a head-on lens doesn't change the order every stride.
-    if (direction * view.dot(side) >= -0.10) return;
+    if (direction * view.dot(side) >= -0.1) return;
     direction *= -1;
     const index = geometry.getIndex()!;
     const a = index.array;
@@ -649,7 +738,8 @@ export class HorseMane {
   }
 
   setWind(world: THREE.Vector3, yaw: number) {
-    const sin = Math.sin(yaw), cos = Math.cos(yaw);
+    const sin = Math.sin(yaw),
+      cos = Math.cos(yaw);
     this.draft = world.x * cos - world.z * sin;
     this.crosswind = world.x * sin + world.z * cos;
   }
@@ -663,13 +753,15 @@ export class HorseMane {
     const gallop = THREE.MathUtils.smoothstep(speed, 2, 7);
     // Blend the waves, not the unbounded stride counters. Accelerating
     // after a long walk must not spin through all the elapsed strides.
-    const idle = 1 - walk, doubleBeat = walk * (1 - gallop), run = walk * gallop;
+    const idle = 1 - walk,
+      doubleBeat = walk * (1 - gallop),
+      run = walk * gallop;
     const sin = idle * Math.sin(time * 1.8) + doubleBeat * Math.sin(phase * 2) + run * Math.sin(phase);
     const cos = idle * Math.cos(time * 1.8) + doubleBeat * Math.cos(phase * 2) + run * Math.cos(phase);
     // A slower gust pattern keeps the free ends from resetting at the
     // same point in every stride. Use phase so race seeks remain exact.
     const gust = this.pressure * run * Math.sin(phase * 0.39 + this.offset * 9);
-    const amplitude = 0.10 + 0.21 * walk + 0.61 * this.pressure + 0.11 * gust;
+    const amplitude = 0.1 + 0.21 * walk + 0.61 * this.pressure + 0.11 * gust;
     const wind = Math.tanh(this.crosswind * 0.16 + 0.21 * gust);
     this.pose(this.crest, sin, cos, 0.73, amplitude, wind);
     this.pose(this.forelock, sin, cos, 0.42, amplitude, wind);
@@ -684,7 +776,8 @@ export class HorseMane {
 
   private pose(part: THREE.Mesh, sin: number, cos: number, delay: number, amplitude: number, wind: number) {
     const weights = part.morphTargetInfluences!;
-    const s = Math.sin(this.offset - delay), c = Math.cos(this.offset - delay);
+    const s = Math.sin(this.offset - delay),
+      c = Math.cos(this.offset - delay);
     weights[0] = this.pressure;
     weights[1] = (sin * c + cos * s) * amplitude;
     weights[2] = (cos * c - sin * s) * amplitude;

@@ -17,22 +17,25 @@ export function staggerHedgeJoints(matrices: THREE.Matrix4[]) {
   // Scale around the free end, including when the previous join has
   // already moved. The leaves and projected shadows use the same basis.
   const move = (e: number[], sign: number, offset: number) => {
-    e[0] += sign * offset * delta.x / 6;
-    e[2] += sign * offset * delta.z / 6;
-    e[12] += offset * delta.x / 2;
-    e[14] += offset * delta.z / 2;
+    e[0] += (sign * offset * delta.x) / 6;
+    e[2] += (sign * offset * delta.z) / 6;
+    e[12] += (offset * delta.x) / 2;
+    e[14] += (offset * delta.z) / 2;
   };
   for (let i = 1; i < matrices.length; i++) {
-    const a = matrices[i - 1].elements, b = matrices[i].elements;
+    const a = matrices[i - 1].elements,
+      b = matrices[i].elements;
     // Six metres on the racing line measure up to 7.27 m out at the
     // hedge. Use the surveyed centres, before staggering either end.
     delta.subVectors(centers[i], centers[i - 1]);
     const distance = delta.length();
     if (distance < 5.2 || distance > 7.5) continue;
     delta.divideScalar(distance);
-    const alignA = delta.x * a[0] + delta.z * a[2], alignB = delta.x * b[0] + delta.z * b[2];
+    const alignA = delta.x * a[0] + delta.z * a[2],
+      alignB = delta.x * b[0] + delta.z * b[2];
     if (Math.min(Math.abs(alignA), Math.abs(alignB)) < 0.8) continue;
-    const signA = Math.sign(alignA), signB = -Math.sign(alignB);
+    const signA = Math.sign(alignA),
+      signB = -Math.sign(alignB);
     const gap = end(b, signB).sub(end(a, signA)).dot(delta);
     // Preserve existing overlaps on the inside of a bend. On the outside,
     // cover the wedge between the two 60 cm shoulders as well as the gap.
@@ -52,7 +55,9 @@ export function clippedHedge(source: THREE.BufferGeometry, variant: number) {
   const pos = bush.getAttribute("position");
   const tint = new THREE.BufferAttribute(new Float32Array(pos.count * 3), 3);
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const x = pos.getX(i),
+      y = pos.getY(i),
+      z = pos.getZ(i);
     const section = Math.round((x + 3) / 0.3);
     const edge = THREE.MathUtils.smoothstep(3 - Math.abs(x), 0, 0.74);
     const side = THREE.MathUtils.smoothstep(Math.abs(z), 0.24, 0.62);
@@ -76,9 +81,10 @@ export function clippedHedge(source: THREE.BufferGeometry, variant: number) {
       // A single shearing pass spans several plants. Take most of the
       // 8 cm ripple out of the original model as well as the new growth.
       // Preserve irregularities lower down, where the blades stop.
-      const cut = bevel ? 1.55 : 1.60;
-      const top = cut + 0.29 * (y - cut) + height * (bevel ? 0.45 : 0.20);
-      const level = flank ? y + 0.36 * height - edge * (0.52 - 0.14 * branch)
+      const cut = bevel ? 1.55 : 1.6;
+      const top = cut + 0.29 * (y - cut) + height * (bevel ? 0.45 : 0.2);
+      const level = flank
+        ? y + 0.36 * height - edge * (0.52 - 0.14 * branch)
         : THREE.MathUtils.lerp(y, top, edge) - (bevel ? 0.082 * edge : 0);
       const spread = flank ? 0.017 + 0.097 * branch : bevel ? 0.045 + 0.28 * height : 0.048 * reach;
       // Branches lean out from the stem rather than straight up. Leave
@@ -100,7 +106,14 @@ export function clippedHedge(source: THREE.BufferGeometry, variant: number) {
   return bush;
 }
 
-type ShadePatch = (matrix: THREE.Matrix4, center: THREE.Vector3, length: number, width: number, strength: number, steps: number) => void;
+type ShadePatch = (
+  matrix: THREE.Matrix4,
+  center: THREE.Vector3,
+  length: number,
+  width: number,
+  strength: number,
+  steps: number
+) => void;
 
 /** The six-metre jumps run across the course. Shear the shadow of the
  * upright brush onto the ground and seat the four ends of its white rails. */
@@ -109,8 +122,9 @@ export function jumpShade(matrix: THREE.Matrix4, sun: THREE.Vector3, bamboo: boo
   const half = bamboo ? 0.64 : 0.96;
   const center = new THREE.Vector3();
   patch(matrix, center, 2.7 + half, 8.8, 0.76, 5);
-  const height = (bamboo ? 1.8 : 1.9) * e[5] / Math.max(0.15, sun.y);
-  const x = -sun.x * height, z = -sun.z * height;
+  const height = ((bamboo ? 1.8 : 1.9) * e[5]) / Math.max(0.15, sun.y);
+  const x = -sun.x * height,
+    z = -sun.z * height;
   // Keep the projected face winding upwards, even when the sun moves
   // to the other side of the obstacle on the opposite bend.
   const side = x * e[0] + z * e[2] < 0 ? -1 : 1;
@@ -151,17 +165,21 @@ export function hedgeShade(matrix: THREE.Matrix4, sun: THREE.Vector3, patch: Sha
 export function roundBrushFence(geometry: THREE.BufferGeometry) {
   const pos = geometry.getAttribute("position");
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const x = pos.getX(i),
+      y = pos.getY(i),
+      z = pos.getZ(i);
     if (y <= 0) continue;
     const edge = THREE.MathUtils.smoothstep(Math.abs(z), 2.54, 3.08);
-    const flank = THREE.MathUtils.smoothstep(Math.abs(x), 0.30, 0.78);
+    const flank = THREE.MathUtils.smoothstep(Math.abs(x), 0.3, 0.78);
     const up = THREE.MathUtils.smoothstep(y, 0.16, 1.83);
     const shoot = 0.051 * Math.sin(3.7 * z - 1.3 * x) + 0.029 * Math.cos(7.6 * z + 3.5 * x);
     const spread = 0.044 + 0.36 * shoot - edge * 0.19;
-    pos.setXYZ(i,
+    pos.setXYZ(
+      i,
       THREE.MathUtils.clamp(x * (1 + spread * up), -0.86, 0.86),
-      y + up * (shoot - 0.26 * flank - 0.20 * edge),
-      z * (1 - 0.052 * edge * up * flank));
+      y + up * (shoot - 0.26 * flank - 0.2 * edge),
+      z * (1 - 0.052 * edge * up * flank)
+    );
   }
 }
 
@@ -169,7 +187,8 @@ export function roundBrushFence(geometry: THREE.BufferGeometry) {
  * on the end caps to avoid interpolating through zero at their centres. */
 export function setHedgeNormals(geometry: THREE.BufferGeometry, jump: boolean) {
   geometry.computeVertexNormals();
-  const pos = geometry.getAttribute("position"), normals = geometry.getAttribute("normal");
+  const pos = geometry.getAttribute("position"),
+    normals = geometry.getAttribute("normal");
   const n = new THREE.Vector3();
   for (let i = 0; i < normals.count; i++) {
     n.fromBufferAttribute(normals, i);
@@ -184,7 +203,8 @@ export function setHedgeNormals(geometry: THREE.BufferGeometry, jump: boolean) {
       // A weighted mesh normal there leaves a dark line every six metres.
       // Continue the same cross section on either side of the joint, even
       // when adjoining modules face in opposite directions.
-      const x = pos.getX(i), z = pos.getZ(i);
+      const x = pos.getX(i),
+        z = pos.getZ(i);
       if (Math.abs(x) > 2.99) {
         const up = THREE.MathUtils.smoothstep(pos.getY(i), 1.24, 1.63);
         n.set(Math.sign(x) * 0.012, up, Math.sign(z) * (1 - up * 0.92));

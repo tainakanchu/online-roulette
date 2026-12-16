@@ -6,7 +6,9 @@ import { SOLE_CENTER, SOLE_DEPTH } from "../hoofSupport";
 
 it("tracks the lower jaw and both upper forelegs before a camera cut updates the world matrices", () => {
   const shade = new CoatShade();
-  const body = new THREE.Group(), neck = new THREE.Group(), head = new THREE.Group();
+  const body = new THREE.Group(),
+    neck = new THREE.Group(),
+    head = new THREE.Group();
   body.add(neck);
   neck.add(head);
   body.position.set(32, 5, -47);
@@ -14,9 +16,10 @@ it("tracks the lower jaw and both upper forelegs before a camera cut updates the
   neck.position.set(0.78, 1.58, 0);
   head.position.x = 0.98;
   const [cheek, chin, left, right] = shade.uForehand.value;
-  const near = new THREE.Vector3(0.64, 1.28, -0.26), far = new THREE.Vector3(0.49, 1.18, 0.22);
+  const near = new THREE.Vector3(0.64, 1.28, -0.26),
+    far = new THREE.Vector3(0.49, 1.18, 0.22);
   for (const t of [0, 1, 0.45, 0]) {
-    neck.rotation.set(0.02, 0.10 * t, 0.92 - 0.53 * t);
+    neck.rotation.set(0.02, 0.1 * t, 0.92 - 0.53 * t);
     head.rotation.set(-0.04 * t, 0.06, -1.63 + 0.28 * t);
     near.x = 0.6 + t * 0.085;
     far.z = 0.24 - t * 0.044;
@@ -49,7 +52,8 @@ it("keeps the shade volumes on the folded cannon and tilted shoe in body space",
 it("tracks the actual horse-local limbs after a cut and keeps each horse independent", () => {
   const rider = new JockeyArticulation(new THREE.Group(), 77);
   const other = new JockeyArticulation(new THREE.Group(), 82);
-  const shade = new CoatShade(), second = new CoatShade();
+  const shade = new CoatShade(),
+    second = new CoatShade();
   expect(shade.uMounted.value).toBe(false);
   shade.bind(rider.sides);
   second.bind(other.sides);
@@ -61,7 +65,8 @@ it("tracks the actual horse-local limbs after a cut and keeps each horse indepen
     expect(joints).toHaveLength(12);
     for (const [i, { hip, knee, ankle, shoulder, elbow, grip }] of rider.sides.entries()) {
       expect(joints.slice(6 * i, 6 * (i + 1))).toEqual(
-        [hip, knee, ankle, shoulder, elbow, grip].map(bone => bone.position));
+        [hip, knee, ankle, shoulder, elbow, grip].map(bone => bone.position)
+      );
     }
     return joints.map(point => point.clone());
   };

@@ -133,4 +133,3 @@ export const createWaterMaterial = (uniforms: CourseUniforms, options: WaterOpti
       uShore: { value: new THREE.Color(options.shore) },
     },
   });
-

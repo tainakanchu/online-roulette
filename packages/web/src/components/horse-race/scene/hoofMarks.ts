@@ -19,7 +19,9 @@ export const SHOE_GLSL = /* glsl */ `
   }
 `;
 
-export const HOOF_MARKS_GLSL = SHOE_GLSL + /* glsl */ `
+export const HOOF_MARKS_GLSL =
+  SHOE_GLSL +
+  /* glsl */ `
   vec3 hoofMarks(vec2 course, float density, float grit) {
     vec2 uv = course / vec2(0.79, 0.52);
     vec2 cell = floor(uv);

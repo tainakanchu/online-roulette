@@ -35,7 +35,7 @@ it("蹄の切り返しでは露光中の速度と前の画面に戻す変位を�
   expect(draw(0.1, 0.08)).toBeCloseTo(0.09);
   expect(draw(0.12, 0.01)).toBeCloseTo(0.02);
   expect(draw(-0.23, 0.01, false)).toBe(0);
-  expect(draw(-0.20, 0.01)).toBeCloseTo(0.03);
+  expect(draw(-0.2, 0.01)).toBeCloseTo(0.03);
   motion.texture.dispose();
 });
 

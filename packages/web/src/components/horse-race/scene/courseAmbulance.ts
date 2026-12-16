@@ -3,27 +3,33 @@ import type { ModelNode, ModelPart } from "./models";
 import { mapAmbulanceGlass, VAN } from "./extrasTextures";
 
 const axles = [-2.08, 2.12];
-const halfTrack = 1.09, hub = 0.443;
-const white = 0xe3e6e5, rubber = 0x1a1d21, steel = 0x90999d, seal = 0x22272a;
+const halfTrack = 1.09,
+  hub = 0.443;
+const white = 0xe3e6e5,
+  rubber = 0x1a1d21,
+  steel = 0x90999d,
+  seal = 0x22272a;
 
-export const ambulanceContacts = axles.flatMap(x =>
-  [-halfTrack, halfTrack].map(z => new THREE.Vector3(x, 0, z))
-);
+export const ambulanceContacts = axles.flatMap(x => [-halfTrack, halfTrack].map(z => new THREE.Vector3(x, 0, z)));
 
 // The van's original node scale is 0.78. Sample both the crown of the
 // service road and its incline in world space, preserving that scale.
 export function seatAmbulance(matrix: THREE.Matrix4, height: (x: number, z: number) => number) {
   const scale = new THREE.Vector3().setFromMatrixColumn(matrix, 0).length();
-  const samples = axles.map(x => [-halfTrack, halfTrack].map(z => {
-    const p = new THREE.Vector3(x, 0, z).applyMatrix4(matrix);
-    return height(p.x, p.z);
-  }));
+  const samples = axles.map(x =>
+    [-halfTrack, halfTrack].map(z => {
+      const p = new THREE.Vector3(x, 0, z).applyMatrix4(matrix);
+      return height(p.x, p.z);
+    })
+  );
   const [[a, b], [c, d]] = samples;
   const slope = (c + d - a - b) / (2 * (axles[1] - axles[0]));
   const cross = (b + d - a - c) / (4 * halfTrack);
   const up = new THREE.Vector3(0, 1, 0);
   const normal = new THREE.Vector3(-slope, scale, -cross).normalize();
-  matrix.multiply(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(up, normal)));
+  matrix.multiply(
+    new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(up, normal))
+  );
   matrix.elements[13] = (a + b) / 2 - axles[0] * slope - 0.009;
 }
 
@@ -46,7 +52,8 @@ class Panels {
 
   box(x: number, y: number, z: number, length: number, height: number, width: number, color: number) {
     const shape = new THREE.BoxGeometry(length, height, width);
-    const p = shape.attributes.position, start = this.positions.length / 3;
+    const p = shape.attributes.position,
+      start = this.positions.length / 3;
     for (let i = 0; i < p.count; i++) this.point(x + p.getX(i), y + p.getY(i), z + p.getZ(i), color);
     for (const i of shape.index!.array) this.indices.push(start + i);
     shape.dispose();
@@ -59,7 +66,7 @@ class Panels {
     geometry.computeVertexNormals();
     if (materialName === "Glass") mapAmbulanceGlass(geometry);
     else if (materialName.startsWith("Livery")) {
-      const uv = new THREE.BufferAttribute(new Float32Array(this.positions.length / 3 * 2), 2);
+      const uv = new THREE.BufferAttribute(new Float32Array((this.positions.length / 3) * 2), 2);
       const p = geometry.attributes.position;
       for (let i = 0; i < p.count; i++) {
         const u = (p.getX(i) - VAN.tail) / (VAN.nose - VAN.tail);
@@ -82,32 +89,42 @@ function wheel(tires: Panels, rims: Panels, x: number, side: number) {
     for (const [r, z, color] of profile) {
       const start = part.positions.length / 3;
       for (let j = 0; j < count; j++) {
-        const a = 2 * Math.PI * j / count;
+        const a = (2 * Math.PI * j) / count;
         const y = hub + r * Math.sin(a);
         part.point(x + r * Math.cos(a), Math.max(0, y), side * z, color);
         // The arch shades the wheel gradually from the hub to the tread.
         const occlusion = 1 - 0.85 * THREE.MathUtils.smoothstep(y, 0.45, 0.88);
         for (let i = part.colors.length - 3; i < part.colors.length; i++) part.colors[i] *= occlusion;
       }
-      if (prev >= 0) for (let j = 0; j < count; j++) {
-        const k = (j + 1) % count;
-        part.quad(prev + j, prev + k, start + k, start + j, side);
-      }
+      if (prev >= 0)
+        for (let j = 0; j < count; j++) {
+          const k = (j + 1) % count;
+          part.quad(prev + j, prev + k, start + k, start + j, side);
+        }
       prev = start;
     }
   }
   lathe(tires, 28, [
-    [0.24, 0.915, rubber], [0.46, 0.967, rubber],
-    [0.46, 1.185, 0x24262a], [0.425, 1.224, 0x38393b], [0.347, 1.24, 0x22252a], [0.25, 1.218, rubber],
+    [0.24, 0.915, rubber],
+    [0.46, 0.967, rubber],
+    [0.46, 1.185, 0x24262a],
+    [0.425, 1.224, 0x38393b],
+    [0.347, 1.24, 0x22252a],
+    [0.25, 1.218, rubber],
   ]);
   lathe(rims, 24, [
-    [0.282, 1.209, 0x8c959b], [0.255, 1.24, 0xe0e1df],
-    [0.203, 1.222, 0x707982], [0.146, 1.241, 0xb1babd],
-    [0.086, 1.253, 0x30383c], [0.068, 1.267, 0xb9c0c5],
+    [0.282, 1.209, 0x8c959b],
+    [0.255, 1.24, 0xe0e1df],
+    [0.203, 1.222, 0x707982],
+    [0.146, 1.241, 0xb1babd],
+    [0.086, 1.253, 0x30383c],
+    [0.068, 1.267, 0xb9c0c5],
   ]);
-  const cap = rims.point(x, hub, side * 1.27, steel), start = cap - 24;
+  const cap = rims.point(x, hub, side * 1.27, steel),
+    start = cap - 24;
   for (let j = 0; j < 24; j++) {
-    const i = start + j, k = start + (j + 1) % 24;
+    const i = start + j,
+      k = start + ((j + 1) % 24);
     if (side > 0) rims.indices.push(i, k, cap);
     else rims.indices.push(k, i, cap);
   }
@@ -115,7 +132,9 @@ function wheel(tires: Panels, rims: Panels, x: number, side: number) {
   // represented by the dark backing, with no extra material per wheel.
   for (let i = 0; i < 12; i++) {
     const vent = (radius: number, z: number, w: number, h: number, color: number) => {
-      const a = i * Math.PI / 6, c = Math.cos(a), s = Math.sin(a);
+      const a = (i * Math.PI) / 6,
+        c = Math.cos(a),
+        s = Math.sin(a);
       const edge = (u: number, v: number) =>
         rims.point(x + (radius + u) * c - v * s, hub + (radius + u) * s + v * c, side * z, color);
       const p = edge(w, 0);
@@ -135,10 +154,15 @@ function wheel(tires: Panels, rims: Panels, x: number, side: number) {
 // Body stations, bottom to roof: height, tailgate, nose, half-width.
 // The two end panels wrap over the pillars and into the gutters.
 const body = [
-  [hub, -3.29, 3.28, 1.28], [1.06, -3.29, 3.28, 1.28],
-  [1.57, -3.30, 3.34, 1.30], [1.85, -3.30, 3.29, 1.30],
-  [2.10, -3.29, 3.20, 1.29], [2.97, -3.22, 2.68, 1.225],
-  [3.12, -3.18, 2.53, 1.16], [3.20, -3.11, 2.39, 1.06], [3.24, -3.03, 2.27, 0.90],
+  [hub, -3.29, 3.28, 1.28],
+  [1.06, -3.29, 3.28, 1.28],
+  [1.57, -3.3, 3.34, 1.3],
+  [1.85, -3.3, 3.29, 1.3],
+  [2.1, -3.29, 3.2, 1.29],
+  [2.97, -3.22, 2.68, 1.225],
+  [3.12, -3.18, 2.53, 1.16],
+  [3.2, -3.11, 2.39, 1.06],
+  [3.24, -3.03, 2.27, 0.9],
 ];
 
 function vanSides(paint: Panels, glass: Panels, side: number) {
@@ -148,19 +172,21 @@ function vanSides(paint: Panels, glass: Panels, side: number) {
   const arch = 0.527;
   let lower: number[] = [];
   for (let i = 0; i <= 9; i++) {
-    const a = Math.PI * i / 16;
+    const a = (Math.PI * i) / 16;
     const y = i === 9 ? 1.06 : hub + arch * Math.sin(a);
     const dx = i >= 8 ? 0 : arch * Math.cos(a);
-    const row = [-3.12, axles[0] - dx, axles[0] + dx, axles[1] - dx, axles[1] + dx, 3.11]
-      .map(x => skin.point(x, y, 1.28 * side));
+    const row = [-3.12, axles[0] - dx, axles[0] + dx, axles[1] - dx, axles[1] + dx, 3.11].map(x =>
+      skin.point(x, y, 1.28 * side)
+    );
     if (i) for (const j of [0, 2, 4]) skin.quad(lower[j], lower[j + 1], row[j + 1], row[j], side);
     lower = row;
   }
   for (const x of axles) {
     let previous = 0;
     for (let j = 0; j <= 16; j++) {
-      const a = Math.PI * j / 16;
-      const at = (r: number, z: number, c: number) => paint.point(x + r * Math.cos(a), hub + r * Math.sin(a), side * z, c);
+      const a = (Math.PI * j) / 16;
+      const at = (r: number, z: number, c: number) =>
+        paint.point(x + r * Math.cos(a), hub + r * Math.sin(a), side * z, c);
       const base = at(arch + 0.039, 1.278, 0xd4d9dc);
       at(arch, 1.312, 0x9aa2a5);
       at(arch - 0.015, 1.262, rubber);
@@ -176,9 +202,9 @@ function vanSides(paint: Panels, glass: Panels, side: number) {
     if (last >= 0) skin.quad(last, last + 1, base + 1, base, side);
     last = base;
   }
-  const pane = (x: number, y: number) => glass.point(x, y, side * (1.306 - 0.065 * (y - 2.10) / 0.87));
+  const pane = (x: number, y: number) => glass.point(x, y, side * (1.306 - (0.065 * (y - 2.1)) / 0.87));
   glass.quad(pane(1.13, 2.12), pane(2.97, 2.12), pane(2.53, 2.97), pane(1.13, 2.97), side);
-  glass.quad(pane(-2.70, 2.335), pane(-0.20, 2.335), pane(-0.20, 2.965), pane(-2.70, 2.965), side);
+  glass.quad(pane(-2.7, 2.335), pane(-0.2, 2.335), pane(-0.2, 2.965), pane(-2.7, 2.965), side);
   paint.box(1.42, 1.91, side * 1.32, 0.345, 0.058, 0.062, seal);
   paint.box(0.68, 1.91, side * 1.32, 0.29, 0.058, 0.062, seal);
   paint.box(2.84, 2.11, side * 1.414, 0.12, 0.078, 0.31, seal);
@@ -192,10 +218,19 @@ function ends(paint: Panels, glass: Panels, metal: Panels) {
   // Continue the side stripes around both curved corners in the same
   // surface. A floating decal intersects the nose at oblique angles.
   const rows = body.map(row => [...row, row[0] === 1.57 ? 0xc81e24 : white]);
-  for (const [y, color] of [[1.51, white], [1.527, 0xc81e24], [1.82, 0xc81e24], [1.837, white],
-    [1.912, white], [1.925, 0xc81e24], [1.976, 0xc81e24], [1.989, white]]) {
+  for (const [y, color] of [
+    [1.51, white],
+    [1.527, 0xc81e24],
+    [1.82, 0xc81e24],
+    [1.837, white],
+    [1.912, white],
+    [1.925, 0xc81e24],
+    [1.976, 0xc81e24],
+    [1.989, white],
+  ]) {
     const i = body.findIndex(row => row[0] > y);
-    const a = body[i - 1], b = body[i];
+    const a = body[i - 1],
+      b = body[i];
     const at = (j: number) => THREE.MathUtils.lerp(a[j], b[j], (y - a[0]) / (b[0] - a[0]));
     rows.push([y, at(1), at(2), at(3), color]);
   }
@@ -240,18 +275,27 @@ function ends(paint: Panels, glass: Panels, metal: Panels) {
   // Recessed windscreens, with the seals set proud of the rolled panels.
   const pane = (end: number, y: number, top: number, x: number, upperX: number) => {
     for (const p of [paint, glass]) {
-      const inset = p === glass ? 0.045 : 0, z = 1.094 - inset;
-      const edge = (t: number, side: number) => p.point(THREE.MathUtils.lerp(x, upperX, t) + end * inset * 0.28,
-        THREE.MathUtils.lerp(y, top, t), z * side, rubber);
+      const inset = p === glass ? 0.045 : 0,
+        z = 1.094 - inset;
+      const edge = (t: number, side: number) =>
+        p.point(
+          THREE.MathUtils.lerp(x, upperX, t) + end * inset * 0.28,
+          THREE.MathUtils.lerp(y, top, t),
+          z * side,
+          rubber
+        );
       p.quad(edge(inset, -1), edge(1 - inset, -1), edge(1 - inset, 1), edge(inset, 1), end);
     }
   };
   pane(1, 2.07, 2.97, 3.249, 2.702);
-  pane(-1, 2.10, 2.97, -3.315, -3.25);
+  pane(-1, 2.1, 2.97, -3.315, -3.25);
 }
 
 export function courseAmbulance(): ModelNode {
-  const paint = new Panels(), glass = new Panels(), rims = new Panels(), tires = new Panels();
+  const paint = new Panels(),
+    glass = new Panels(),
+    rims = new Panels(),
+    tires = new Panels();
   const sides = [-1, 1].map(side => {
     for (const x of axles) wheel(tires, rims, x, side);
     return vanSides(paint, glass, side);

@@ -55,7 +55,8 @@ describe("stretchWind", () => {
 it("無風では空気と植生が静止し、横風を反転すると同じ位置の馬が逆から風を受ける", () => {
   const uniforms = createCourseUniforms(new THREE.Vector3(0, 1, 0));
   const wind = new CourseWind(uniforms);
-  const position = new THREE.Vector3(120, 2, 15), sample = new THREE.Vector3();
+  const position = new THREE.Vector3(120, 2, 15),
+    sample = new THREE.Vector3();
   wind.set({ directionDeg: 90, speedMps: 0 });
   expect(wind.sample(position, 4, sample).length()).toBe(0);
   expect(uniforms.uWindStrength.value).toBe(0);
@@ -73,10 +74,15 @@ it("無風では空気と植生が静止し、横風を反転すると同じ位�
 it("平均6 m/sの風に凪と突風が混じり、風下16 mには同じ揺らぎが2秒遅れて届く", () => {
   const wind = new CourseWind(createCourseUniforms(new THREE.Vector3(0, 1, 0)));
   wind.set({ directionDeg: 0, speedMps: 6 });
-  const near = new THREE.Vector3(0, 0, 5), far = new THREE.Vector3(16, 0, 5);
-  const current = new THREE.Vector3(), downstream = new THREE.Vector3(), previous = new THREE.Vector3();
-  const speeds: number[] = [], angles: number[] = [];
-  let maxStep = 0, maxLagError = 0;
+  const near = new THREE.Vector3(0, 0, 5),
+    far = new THREE.Vector3(16, 0, 5);
+  const current = new THREE.Vector3(),
+    downstream = new THREE.Vector3(),
+    previous = new THREE.Vector3();
+  const speeds: number[] = [],
+    angles: number[] = [];
+  let maxStep = 0,
+    maxLagError = 0;
   for (let frame = 0; frame < 30 * 60; frame++) {
     const time = frame / 60;
     wind.sample(near, time, current);

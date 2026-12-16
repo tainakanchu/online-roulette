@@ -20,12 +20,13 @@ it("preserves instance indices and independently culls each view and shadow pass
   // The three sections are not in spatial order. The first section is
   // invisible to the broadcast camera, but must retain its original slots.
   for (let i = 0; i < batch.count; i++) {
-    batch.setMatrixAt(i, new THREE.Matrix4().makeTranslation([20, 0, -20][Math.floor(i/8)], 0, 0));
+    batch.setMatrixAt(i, new THREE.Matrix4().makeTranslation([20, 0, -20][Math.floor(i / 8)], 0, 0));
   }
   batch.position.x = 100;
   batch.updateMatrixWorld();
   cullStaticBatch(batch, 0.25);
-  const broadcast = camera(100), light = camera(80);
+  const broadcast = camera(100),
+    light = camera(80);
   const render = [renderer, scene, broadcast, geometry, material, group] as const;
   const shadow = [renderer, scene, broadcast, light, geometry, material, group] as const;
   batch.onBeforeRender(...render);

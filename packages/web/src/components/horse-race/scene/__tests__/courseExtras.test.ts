@@ -34,7 +34,8 @@ const vehicles = maintenanceParking.map(({ node, x, z }) => ({
 }));
 
 it("芝1200mでは外ラチと生垣の間にゲート車が収まり、発馬機の後ろに映り込まない", () => {
-  const start = FINISH_S - 1200, path = racePathFor("turf", 1200);
+  const start = FINISH_S - 1200,
+    path = racePathFor("turf", 1200);
   const site = gateTractorParking(start, path);
   const radius = 3.5; // 牽引部を含む車両の外接円
   const z = tracksideOffset(path, site.x, site.z, radius);
@@ -43,15 +44,20 @@ it("芝1200mでは外ラチと生垣の間にゲート車が収まり、発馬�
   const vehicle = path.pointAt(site.x, z);
   const camera = planBroadcast(path, 1200).cuts[0].position;
   const gate = path.pointAt(start);
-  const dx = gate.x - camera.x, dz = gate.z - camera.z;
-  const vx = vehicle.x - camera.x, vz = vehicle.z - camera.z;
+  const dx = gate.x - camera.x,
+    dz = gate.z - camera.z;
+  const vx = vehicle.x - camera.x,
+    vz = vehicle.z - camera.z;
   const angle = Math.atan2(Math.abs(dx * vz - dz * vx), dx * vx + dz * vz);
   const apparentRadius = Math.asin(radius / Math.hypot(vx, vz));
-  expect(angle - apparentRadius).toBeGreaterThan(Math.atan(Math.tan(4 * Math.PI / 180) * 16 / 9));
+  expect(angle - apparentRadius).toBeGreaterThan(Math.atan((Math.tan((4 * Math.PI) / 180) * 16) / 9));
 });
 
 it("ダートの引込線と他の芝の発走ではゲート車の待機位置を維持する", () => {
-  for (const [surface, distance] of [["dirt", 1200], ["turf", 2200]] as const) {
+  for (const [surface, distance] of [
+    ["dirt", 1200],
+    ["turf", 2200],
+  ] as const) {
     const start = FINISH_S - distance;
     const site = gateTractorParking(start, racePathFor(surface, distance));
     expect(site).toMatchObject({ x: start - 9, z: -17.5, angle: -Math.PI / 2 });
@@ -88,9 +94,11 @@ it.each(["dirt", "turf"] as const)("%sの中継と入線後の追走で待機車
       for (let s = cut.from - 18; s < end; s += 3) {
         for (const lane of [-9, 0, 10]) {
           const horse = path.pointAt(s, lane);
-          const dx = horse.x - camera.x, dz = horse.z - camera.z;
+          const dx = horse.x - camera.x,
+            dz = horse.z - camera.z;
           for (const vehicle of parked) {
-            const x = vehicle.x - camera.x, z = vehicle.z - camera.z;
+            const x = vehicle.x - camera.x,
+              z = vehicle.z - camera.z;
             // The third-turn sightline passes over the horsebox at 23 m.
             // Account for the roof while keeping the full horizontal
             // clearance test for the tractor and the water truck.

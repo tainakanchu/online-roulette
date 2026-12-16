@@ -35,7 +35,7 @@ export class HomeStraight {
   // planted toe must still move back at track speed during the adjustment.
   rate(base: number) {
     const u = this.progress(base);
-    return 1 + this.gain * 6 * u * (1 - u) / driveStrides;
+    return 1 + (this.gain * 6 * u * (1 - u)) / driveStrides;
   }
 
   // Right lead on Nakayama's bends. Reverse the fore pair first, then

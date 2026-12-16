@@ -7,12 +7,18 @@ import { CLEAR_SKY, createCourseUniforms, OVERCAST_SKY } from "../surfaceCommon"
 import { VISION_VIDEO_WIDTH, VISION_WIDTH } from "../visionDimensions";
 
 vi.mock("three/examples/jsm/postprocessing/Pass.js", () => ({
-  FullScreenQuad: class { dispose() {} },
+  FullScreenQuad: class {
+    dispose() {}
+  },
 }));
 
 // 描画対象の三角形だけを調べる。板と映像の重なる領域は遠景でちらつきの原因になる。
 function leftEdge(mesh: THREE.Mesh) {
-  const { index, attributes, drawRange: { start, count } } = mesh.geometry;
+  const {
+    index,
+    attributes,
+    drawRange: { start, count },
+  } = mesh.geometry;
   if (!index) throw new Error("Missing screen indices");
   let x = Infinity;
   for (let i = start; i < Math.min(start + count, index.count); i++) {
@@ -23,7 +29,8 @@ function leftEdge(mesh: THREE.Mesh) {
 
 it("raises the LED output in daylight without redrawing the photo or standings", () => {
   const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-    setTransform() {}, fillRect() {},
+    setTransform() {},
+    fillRect() {},
   } as unknown as CanvasRenderingContext2D);
   const daylight = createCourseUniforms(new THREE.Vector3(-0.53, 0.704, -0.47));
   const board = new TurfVision(daylight);
@@ -101,7 +108,12 @@ it("keeps the panel out of the picture during live, photo and result, including 
     const rails = shader.uniforms.uRailZ.value as THREE.Vector4;
     expect(video.material.uniforms.uRailZ.value).toBe(rails);
     const dirt = NAKAYAMA_DIRT.pointAt(FINISH_S).z;
-    expect(rails.toArray()).toEqual([-TURF_HALF_WIDTH, TURF_HALF_WIDTH, dirt - DIRT_HALF_WIDTH, dirt + DIRT_HALF_WIDTH]);
+    expect(rails.toArray()).toEqual([
+      -TURF_HALF_WIDTH,
+      TURF_HALF_WIDTH,
+      dirt - DIRT_HALF_WIDTH,
+      dirt + DIRT_HALF_WIDTH,
+    ]);
     const panelMap = (panel.material as THREE.MeshBasicMaterial).map!;
     expect(panelMap.width).toBe(2373);
     expect(panelMap.height).toBe(960);

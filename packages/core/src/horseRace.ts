@@ -77,11 +77,7 @@ export interface GitHubActivity {
 // ----- 近走成績 -----
 
 /** 履歴（新しい順）から指定馬の近走着順を取り出す */
-export const recentFinishes = (
-  name: string,
-  history: RaceRecord[],
-  limit = 5
-): Finish[] => {
+export const recentFinishes = (name: string, history: RaceRecord[], limit = 5): Finish[] => {
   const finishes: Finish[] = [];
   for (const record of history) {
     const idx = record.order.indexOf(name);
@@ -101,10 +97,7 @@ export const formScore = (finishes: Finish[]): number | null => {
   let weightSum = 0;
   finishes.forEach((finish, i) => {
     const weight = RECENCY_WEIGHTS[i] ?? RECENCY_WEIGHTS[RECENCY_WEIGHTS.length - 1];
-    const score =
-      finish.fieldSize <= 1
-        ? 1
-        : 1 - (finish.position - 1) / (finish.fieldSize - 1);
+    const score = finish.fieldSize <= 1 ? 1 : 1 - (finish.position - 1) / (finish.fieldSize - 1);
     sum += score * weight;
     weightSum += weight;
   });
@@ -115,10 +108,7 @@ export const formScore = (finishes: Finish[]): number | null => {
 
 /** 調教ポイント（PR は重め、コミットは軽め） */
 export const activityPoints = (activity: GitHubActivity): number =>
-  activity.commits +
-  activity.pullRequests * 4 +
-  activity.reviews * 2 +
-  activity.issues;
+  activity.commits + activity.pullRequests * 4 + activity.reviews * 2 + activity.issues;
 
 const ACTIVITY_SATURATION_POINTS = 80;
 
@@ -141,11 +131,7 @@ interface GitHubEventLike {
 }
 
 /** GitHub の public events から直近 days 日分の活動量を集計する */
-export const summarizeGitHubEvents = (
-  events: GitHubEventLike[],
-  now: number,
-  days = 14
-): GitHubActivity => {
+export const summarizeGitHubEvents = (events: GitHubEventLike[], now: number, days = 14): GitHubActivity => {
   const since = now - days * 24 * 60 * 60 * 1000;
   const activity: GitHubActivity = {
     commits: 0,
@@ -159,10 +145,7 @@ export const summarizeGitHubEvents = (
     const payload = event.payload ?? {};
     switch (event.type) {
       case "PushEvent":
-        activity.commits += Math.max(
-          1,
-          payload.distinct_size ?? payload.size ?? payload.commits?.length ?? 1
-        );
+        activity.commits += Math.max(1, payload.distinct_size ?? payload.size ?? payload.commits?.length ?? 1);
         break;
       case "PullRequestEvent":
         if (payload.action === "opened") activity.pullRequests += 1;
@@ -186,10 +169,7 @@ export const summarizeGitHubEvents = (
  * 近走成績と調教データから能力値（40..100）を出す。
  * どちらも無ければ平均値の 70。
  */
-export const computeRating = (
-  form: number | null,
-  activity: number | null
-): number => {
+export const computeRating = (form: number | null, activity: number | null): number => {
   let combined: number;
   if (form !== null && activity !== null) {
     combined = form * 0.6 + activity * 0.4;
@@ -208,8 +188,7 @@ export const computeRating = (
  * 「少し効かせる」ために ±3% 程度の差にとどめる。
  */
 export const STRENGTH_SPREAD = 0.03;
-export const strengthFromRating = (rating: number): number =>
-  1 + (STRENGTH_SPREAD * (rating - 70)) / 30;
+export const strengthFromRating = (rating: number): number => 1 + (STRENGTH_SPREAD * (rating - 70)) / 30;
 
 // ----- 脚質 -----
 
@@ -225,8 +204,7 @@ const hashString = (value: string): number => {
 const STYLES: RunningStyle[] = ["front", "stalker", "closer", "deep"];
 
 /** 馬名から脚質を決める（同じ名前ならいつも同じ脚質） */
-export const runningStyleFor = (name: string): RunningStyle =>
-  STYLES[hashString(name) % STYLES.length];
+export const runningStyleFor = (name: string): RunningStyle => STYLES[hashString(name) % STYLES.length];
 
 /** 馬名から決まる見た目用の値（毛色など） */
 export const nameHash = hashString;
@@ -313,8 +291,7 @@ const runRace = (
     const phase = Math.min(1, (leader + STYLE_LOOKAHEAD) / target);
     let sum = 0;
     for (let i = 0; i < n; i += 1) {
-      weights[i] =
-        strengths[i] * (1 + (styleMultiplier(styles[i] ?? "stalker", phase) - 1) * styleScale);
+      weights[i] = strengths[i] * (1 + (styleMultiplier(styles[i] ?? "stalker", phase) - 1) * styleScale);
       sum += weights[i];
     }
     const mean = sum / n;
@@ -340,15 +317,12 @@ const runRace = (
     if (record && (finished === n || t > firstFinish * 1.6 + 10)) break;
   }
 
-  const order = pos
-    .map((_, i) => i)
-    .sort((a, b) => finishTimes[a] - finishTimes[b] || pos[b] - pos[a] || a - b);
+  const order = pos.map((_, i) => i).sort((a, b) => finishTimes[a] - finishTimes[b] || pos[b] - pos[a] || a - b);
   const winner = finishTimes[order[0]] === Infinity ? -1 : order[0];
   return { target, dt, samples, finishTimes, winner, order };
 };
 
-export const simulateHorseRace = (input: RaceSimulationInput): RaceSimulation =>
-  runRace(input, true);
+export const simulateHorseRace = (input: RaceSimulationInput): RaceSimulation => runRace(input, true);
 
 /**
  * 時刻 t（単位時間）における馬の位置。
@@ -375,14 +349,11 @@ export const positionAt = (race: RaceSimulation, horse: number, t: number): numb
   const m2 = (p3 - p1) / 2;
   const u2 = u * u;
   const u3 = u2 * u;
-  return (
-    (2 * u3 - 3 * u2 + 1) * p1 + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * p2 + (u3 - u2) * m2
-  );
+  return (2 * u3 - 3 * u2 + 1) * p1 + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * p2 + (u3 - u2) * m2;
 };
 
 /** 勝ち馬がゴールした時刻 */
-export const winnerTime = (race: RaceSimulation): number =>
-  race.winner >= 0 ? race.finishTimes[race.winner] : 0;
+export const winnerTime = (race: RaceSimulation): number => (race.winner >= 0 ? race.finishTimes[race.winner] : 0);
 
 /** 見た目のスピードのうち、一定ペースが占める割合（残りが抽選による揺らぎ） */
 const BASE_PACE_SHARE = 0.75;
@@ -454,7 +425,7 @@ export const estimateWinProbabilities = (
     if (winner >= 0) wins[winner] += 1;
   }
   const total = wins.reduce((a, b) => a + b, 0);
-  return wins.map((w) => w / total);
+  return wins.map(w => w / total);
 };
 
 /** 控除率 20% の単勝オッズ（最低 1.1 倍） */
@@ -468,9 +439,7 @@ const MARKS = ["◎", "○", "▲", "△", "△"];
 
 /** 勝率の高い順に予想印を付ける */
 export const marksFromProbabilities = (probabilities: number[]): string[] => {
-  const ranked = probabilities
-    .map((p, i) => ({ p, i }))
-    .sort((a, b) => b.p - a.p || a.i - b.i);
+  const ranked = probabilities.map((p, i) => ({ p, i })).sort((a, b) => b.p - a.p || a.i - b.i);
   const marks = new Array<string>(probabilities.length).fill("");
   ranked.forEach(({ i }, rank) => {
     if (rank < MARKS.length && rank < probabilities.length - 1) {
@@ -482,9 +451,7 @@ export const marksFromProbabilities = (probabilities: number[]): string[] => {
 
 /** 人気順（1 = 1 番人気） */
 export const popularityRanks = (probabilities: number[]): number[] => {
-  const ranked = probabilities
-    .map((p, i) => ({ p, i }))
-    .sort((a, b) => b.p - a.p || a.i - b.i);
+  const ranked = probabilities.map((p, i) => ({ p, i })).sort((a, b) => b.p - a.p || a.i - b.i);
   const ranks = new Array<number>(probabilities.length).fill(0);
   ranked.forEach(({ i }, rank) => {
     ranks[i] = rank + 1;

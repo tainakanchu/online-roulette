@@ -199,39 +199,21 @@ export const createRustyMetalMaterial = (options: RustyMetalOptions): THREE.Mesh
 
   material.customProgramCacheKey = () => "RustyMetalMaterial";
 
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
 
     shader.vertexShader =
-      RUST_VERTEX_DECLARATIONS +
-      "\n" +
-      shader.vertexShader.replace(
-        "#include <begin_vertex>",
-        RUST_VERTEX_CALCULATION
-      );
+      RUST_VERTEX_DECLARATIONS + "\n" + shader.vertexShader.replace("#include <begin_vertex>", RUST_VERTEX_CALCULATION);
 
     shader.fragmentShader =
       RUST_FRAGMENT_DECLARATIONS +
       "\n" +
       shader.fragmentShader
-        .replace(
-          "#include <color_fragment>",
-          "#include <color_fragment>\n" + RUST_FRAGMENT_COLOR
-        )
-        .replace(
-          "#include <roughnessmap_fragment>",
-          "#include <roughnessmap_fragment>\n" + RUST_FRAGMENT_ROUGHNESS
-        )
-        .replace(
-          "#include <metalnessmap_fragment>",
-          "#include <metalnessmap_fragment>\n" + RUST_FRAGMENT_METALNESS
-        )
-        .replace(
-          "#include <normal_fragment_maps>",
-          "#include <normal_fragment_maps>\n" + RUST_FRAGMENT_NORMAL
-        );
+        .replace("#include <color_fragment>", "#include <color_fragment>\n" + RUST_FRAGMENT_COLOR)
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n" + RUST_FRAGMENT_ROUGHNESS)
+        .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n" + RUST_FRAGMENT_METALNESS)
+        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + RUST_FRAGMENT_NORMAL);
   };
 
   return material;
 };
-

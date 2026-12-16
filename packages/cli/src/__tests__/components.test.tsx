@@ -6,7 +6,7 @@ import { GroupList } from "../components/GroupDivision.js";
 import { RaceCard } from "../components/HorseRace.js";
 import { buildRaceField } from "../lib/race.js";
 
-const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+const tick = () => new Promise(resolve => setTimeout(resolve, 20));
 
 describe("GroupList", () => {
   it("shows every group with its members", () => {
@@ -59,9 +59,7 @@ describe("ConfirmSpin", () => {
 describe("OptionsInput", () => {
   it("collects items until Enter on an empty line", async () => {
     const onSubmit = vi.fn();
-    const { stdin, lastFrame } = render(
-      <OptionsInput initialItems={["Alice"]} onSubmit={onSubmit} minItems={3} />
-    );
+    const { stdin, lastFrame } = render(<OptionsInput initialItems={["Alice"]} onSubmit={onSubmit} minItems={3} />);
     await tick();
     expect(lastFrame()).toContain("At least 3 options required");
     for (const key of ["B", "o", "b", "\r"]) {

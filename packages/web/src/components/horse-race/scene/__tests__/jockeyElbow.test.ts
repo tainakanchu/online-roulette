@@ -5,8 +5,10 @@ import { shapeElbow } from "../jockeyElbow";
 import { gatherSleeve, SLEEVE_SIDES } from "../jockeySilks";
 
 it("上腕で一列だけ尖った布をならし、袖の縦糸はその折れ目をまたいでつなぐ", () => {
-  const sleeve = sweptForm(Array.from({ length: 17 }, (_, i) =>
-    [0, -0.035 * i, 0.2, 0.05, 0.05]), SLEEVE_SIDES);
+  const sleeve = sweptForm(
+    Array.from({ length: 17 }, (_, i) => [0, -0.035 * i, 0.2, 0.05, 0.05]),
+    SLEEVE_SIDES
+  );
   const { uv, position } = sleeve.attributes;
   for (let i = 0; i < uv.count; i++) uv.setY(i, 0.004 + 0.386 * uv.getY(i));
   gatherSleeve(sleeve, 1, 27);
@@ -25,8 +27,10 @@ it("上腕で一列だけ尖った布をならし、袖の縦糸はその折れ�
 });
 
 it.each([-1, 1] as const)("flexes sleeve %i independently and preserves the armhole and wrist", side => {
-  const sleeve = sweptForm(Array.from({ length: 17 }, (_, i) =>
-    [0.001 * i * i, -0.035 * i, side * 0.2, 0.05, 0.05]), SLEEVE_SIDES);
+  const sleeve = sweptForm(
+    Array.from({ length: 17 }, (_, i) => [0.001 * i * i, -0.035 * i, side * 0.2, 0.05, 0.05]),
+    SLEEVE_SIDES
+  );
   const { position, normal, uv } = sleeve.attributes;
   for (let i = 0; i < uv.count; i++) uv.setY(i, 0.004 + 0.386 * uv.getY(i));
   gatherSleeve(sleeve, side, 27);
@@ -37,8 +41,12 @@ it.each([-1, 1] as const)("flexes sleeve %i independently and preserves the armh
   const dip = sleeve.getAttribute("silkPleat");
   expect(poses[1 - index]).toBe(position);
   expect(normals[1 - index]).toBe(normal);
-  const p = new THREE.Vector3(), change = new THREE.Vector3();
-  let travel = 0, contrast = 0, valley = 0, crest = 0;
+  const p = new THREE.Vector3(),
+    change = new THREE.Vector3();
+  let travel = 0,
+    contrast = 0,
+    valley = 0,
+    crest = 0;
   for (let i = 0; i < position.count; i++) {
     p.fromBufferAttribute(position, i);
     change.fromBufferAttribute(poses[index], i).sub(p);
@@ -63,23 +71,29 @@ it.each([-1, 1] as const)("flexes sleeve %i independently and preserves the armh
   // cuff would move the crook just as far and pinch the side panels.
   const hinge = 29 * SLEEVE_SIDES;
   const held = (column: number) => new THREE.Vector3().fromBufferAttribute(poses[index], hinge + column);
-  const travelAt = (column: number) => held(column).sub(new THREE.Vector3().fromBufferAttribute(position, hinge + column));
+  const travelAt = (column: number) =>
+    held(column).sub(new THREE.Vector3().fromBufferAttribute(position, hinge + column));
   expect(travelAt(SLEEVE_SIDES / 2).x).toBeLessThan(-0.005);
   expect(travelAt(0).length()).toBeLessThan(0.002);
-  expect(held(SLEEVE_SIDES / 4).distanceTo(held(3 * SLEEVE_SIDES / 4))).toBeGreaterThan(0.11);
+  expect(held(SLEEVE_SIDES / 4).distanceTo(held((3 * SLEEVE_SIDES) / 4))).toBeGreaterThan(0.11);
   sleeve.dispose();
 });
 
 it.each([-1, 1] as const)("前腕の外側は手を引くと袖口の手前でたるみ、内側は手首に沿う (%i)", side => {
-  const sleeve = sweptForm(Array.from({ length: 17 }, (_, i) =>
-    [0.035 * i, 0, side * 0.21, 0.041, 0.037]), SLEEVE_SIDES);
+  const sleeve = sweptForm(
+    Array.from({ length: 17 }, (_, i) => [0.035 * i, 0, side * 0.21, 0.041, 0.037]),
+    SLEEVE_SIDES
+  );
   const { position, uv } = sleeve.attributes;
   for (let i = 0; i < uv.count; i++) uv.setY(i, 0.004 + 0.386 * uv.getY(i));
   gatherSleeve(sleeve, side, 27);
   shapeElbow(sleeve, side);
   const held = sleeve.morphAttributes.position![side < 0 ? 0 : 1];
   const dip = sleeve.getAttribute("silkPleat");
-  let raised = 0, tucked = 0, inside = 0, relief = 0;
+  let raised = 0,
+    tucked = 0,
+    inside = 0,
+    relief = 0;
   for (let i = 0; i < position.count; i++) {
     if (uv.getY(i) < 0.044 || uv.getY(i) > 0.098) continue;
     const dz = side * (held.getZ(i) - position.getZ(i));

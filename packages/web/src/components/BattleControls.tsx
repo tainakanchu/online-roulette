@@ -43,12 +43,7 @@ export const BattleControls: FC<BattleControlsProps> = ({
         />
       </div>
       <div className="battle-actions">
-        <button
-          type="button"
-          onClick={onStart}
-          disabled={!canStart || locked}
-          className="battle-start-button"
-        >
+        <button type="button" onClick={onStart} disabled={!canStart || locked} className="battle-start-button">
           ⚔️ {t("battle.start")}
         </button>
         <button
@@ -60,9 +55,7 @@ export const BattleControls: FC<BattleControlsProps> = ({
           {t("battle.reset")}
         </button>
       </div>
-      <div className="battle-progress">
-        {t("battle.progress", { current: processedCount, total: drawCount })}
-      </div>
+      <div className="battle-progress">{t("battle.progress", { current: processedCount, total: drawCount })}</div>
     </div>
   );
 };

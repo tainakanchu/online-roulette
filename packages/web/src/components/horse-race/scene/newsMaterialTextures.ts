@@ -137,12 +137,7 @@ const createPeriodicNoise3D = (
  * Why not: カラー空間（SRGBColorSpace）を適用するとシェーダー側で暗黙のガンマ補正が掛かり
  * 粗さや高さ、マスクなどの数値データが歪んでしまうため、既定の NoColorSpace（生データ）として設定する。
  */
-const createData3D = (
-  data: Uint8Array,
-  width: number,
-  height: number,
-  depth: number
-): THREE.Data3DTexture => {
+const createData3D = (data: Uint8Array, width: number, height: number, depth: number): THREE.Data3DTexture => {
   const texture = new THREE.Data3DTexture(data, width, height, depth);
   texture.format = THREE.RGBAFormat;
   texture.type = THREE.UnsignedByteType;
@@ -196,19 +191,19 @@ export const createStudioFloorDetail = (): THREE.Data3DTexture => {
 
     // --- G: 細かな粒（テラゾー骨材の粒・きらめき。大半は 0.5 付近、粒が 0.8〜1.0） ---
     const agg = aggregateNoise[i];
-    let g = 0.50 + (agg - 0.5) * 0.05;
+    let g = 0.5 + (agg - 0.5) * 0.05;
     const isAggregate = agg > 0.81;
     if (isAggregate) {
       const t = (agg - 0.81) / 0.19;
-      g = 0.80 + 0.20 * t;
+      g = 0.8 + 0.2 * t;
     }
 
     // --- B: 粗さの揺らぎ（研磨むら・拭き跡のような低周波。平均 0.3） ---
-    let b = 0.30 + (roughnessNoise[i] - 0.5) * 0.22;
+    let b = 0.3 + (roughnessNoise[i] - 0.5) * 0.22;
     b = clamp(b, 0.0, 1.0);
 
     // --- A: 高さ（ほぼ平ら。粒の縁と石目のごくわずかな段差。平均 0.5） ---
-    let a = 0.50 + veinSharp * 0.02 + (isAggregate ? 0.03 : -0.005);
+    let a = 0.5 + veinSharp * 0.02 + (isAggregate ? 0.03 : -0.005);
     a = clamp(a, 0.0, 1.0);
 
     const idx = i * 4;
@@ -260,19 +255,19 @@ export const createDeskStoneDetail = (): THREE.Data3DTexture => {
     const flow = flowNoise[i];
     const lutIdx = Math.floor(clamp(flow, 0.0, 0.999) * 256);
     const vein = sinLut[lutIdx];
-    let r = 0.50 + (vein - 0.5) * 0.12;
+    let r = 0.5 + (vein - 0.5) * 0.12;
     r = clamp(r, 0.0, 1.0);
 
     // --- G: 細かな粒子（ごく淡い） ---
-    let g = 0.50 + (grainNoise[i] - 0.5) * 0.08;
+    let g = 0.5 + (grainNoise[i] - 0.5) * 0.08;
     g = clamp(g, 0.0, 1.0);
 
     // --- B: 粗さの揺らぎ（平均 0.2） ---
-    let b = 0.20 + (roughNoise[i] - 0.5) * 0.10;
+    let b = 0.2 + (roughNoise[i] - 0.5) * 0.1;
     b = clamp(b, 0.0, 1.0);
 
     // --- A: 高さ（ほぼ平ら） ---
-    let a = 0.50 + (grainNoise[i] - 0.5) * 0.02;
+    let a = 0.5 + (grainNoise[i] - 0.5) * 0.02;
     a = clamp(a, 0.0, 1.0);
 
     const idx = i * 4;
@@ -383,7 +378,7 @@ export const createHinokiGrain = (): THREE.Data3DTexture => {
 
       // 年輪中心のオフセット（板目を模した位置）
       const centerX = 0.65 + wobbleX;
-      const centerZ = 0.50 + wobbleZ;
+      const centerZ = 0.5 + wobbleZ;
 
       for (let x = 0; x < SIZE; x += 1) {
         let dxKnot = (x - knotX) % SIZE;
@@ -414,7 +409,7 @@ export const createHinokiGrain = (): THREE.Data3DTexture => {
 
         // G: 導管・繊維の細い筋（平均約 0.50）
         const fiber = fiberNoise[yOffset + x];
-        let g = 0.50 + (fiber - 0.5) * 0.18;
+        let g = 0.5 + (fiber - 0.5) * 0.18;
         g = clamp(g, 0.0, 1.0);
 
         // B: 節や色むら（ごくまれに小さな節。大半は 0）
@@ -426,7 +421,7 @@ export const createHinokiGrain = (): THREE.Data3DTexture => {
         }
 
         // A: 高さ（木目に沿ったわずかな凹凸。平均約 0.50）
-        let a = 0.50 + (winterGrain - 0.25) * 0.08;
+        let a = 0.5 + (winterGrain - 0.25) * 0.08;
         a = clamp(a, 0.0, 1.0);
 
         const idx = (yOffset + x) * 4;
@@ -493,23 +488,22 @@ export const createWoolTwillDetail = (): THREE.Data3DTexture => {
 
         // 経糸と緯糸の微細な交差感
         const yarnGrid =
-          (cosTable[x] * cosTable[y] + cosTable[y] * cosTable[z] + cosTable[z] * cosTable[x]) *
-          (1.0 / 3.0);
+          (cosTable[x] * cosTable[y] + cosTable[y] * cosTable[z] + cosTable[z] * cosTable[x]) * (1.0 / 3.0);
 
         // R: 織り目（綾線の明暗。平均約 0.50）
-        let r = 0.50 + twill * 0.28 + yarnGrid * 0.08;
+        let r = 0.5 + twill * 0.28 + yarnGrid * 0.08;
         r = clamp(r, 0.0, 1.0);
 
         // G: 繊維の毛羽（高周波ノイズ。平均約 0.50）
-        let g = 0.50 + (fuzzNoise[yOffset + x] - 0.5) * 0.35;
+        let g = 0.5 + (fuzzNoise[yOffset + x] - 0.5) * 0.35;
         g = clamp(g, 0.0, 1.0);
 
         // B: 糸の色むら（低周波。平均約 0.50）
-        let b = 0.50 + (yarnNoise[yOffset + x] - 0.5) * 0.25;
+        let b = 0.5 + (yarnNoise[yOffset + x] - 0.5) * 0.25;
         b = clamp(b, 0.0, 1.0);
 
         // A: 高さ（綾線の凹凸。平均約 0.50）
-        let a = 0.50 + twill * 0.26;
+        let a = 0.5 + twill * 0.26;
         a = clamp(a, 0.0, 1.0);
 
         const idx = (yOffset + x) * 4;
@@ -557,8 +551,8 @@ export const createHairStrandDetail = (): THREE.Data3DTexture => {
   for (let i = 0; i < CELLS_XZ * CELLS_XZ; i += 1) {
     strandOffsetX[i] = (rng() - 0.5) * 3.5;
     strandOffsetZ[i] = (rng() - 0.5) * 3.5;
-    strandBright[i] = 0.35 + rng() * 0.30;
-    strandShift[i] = 0.25 + rng() * 0.50;
+    strandBright[i] = 0.35 + rng() * 0.3;
+    strandShift[i] = 0.25 + rng() * 0.5;
   }
 
   // XZ 平面の毛束プロファイルを 64x64 で事前展開
@@ -753,7 +747,7 @@ export const createSkinDetail = (): THREE.Data3DTexture => {
                 const d = Math.sqrt(d2);
                 const t = 1.0 - d / poreRadius;
                 const poreDepth = smooth(t);
-                const val = 0.50 - 0.20 * poreDepth;
+                const val = 0.5 - 0.2 * poreDepth;
                 const vIdx = yOff + vx;
                 const isDeeper = val < poreField[vIdx];
                 if (isDeeper) {
@@ -770,15 +764,15 @@ export const createSkinDetail = (): THREE.Data3DTexture => {
   const data = new Uint8Array(TOTAL * 4);
 
   for (let i = 0; i < TOTAL; i += 1) {
-    let r = 0.50 + (bloodNoise[i] - 0.5) * 0.12;
+    let r = 0.5 + (bloodNoise[i] - 0.5) * 0.12;
     r = clamp(r, 0.0, 1.0);
 
     const g = poreField[i];
     // 毛穴で少し凹む（A: 高さ）
-    const poreDepression = (0.50 - g) * 0.9;
-    const a = 0.50 - poreDepression;
+    const poreDepression = (0.5 - g) * 0.9;
+    const a = 0.5 - poreDepression;
 
-    let b = 0.50 + (roughNoise[i] - 0.5) * 0.16;
+    let b = 0.5 + (roughNoise[i] - 0.5) * 0.16;
     b = clamp(b, 0.0, 1.0);
 
     const idx = i * 4;

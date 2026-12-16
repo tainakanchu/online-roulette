@@ -8,8 +8,17 @@ it("reuses the winning post print until the race, title or course changes", () =
   const fillText = vi.fn();
   const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     createLinearGradient: () => ({ addColorStop() {} }),
-    save() {}, restore() {}, translate() {}, fillRect() {}, beginPath() {}, moveTo() {},
-    lineTo() {}, bezierCurveTo() {}, quadraticCurveTo() {}, fill() {}, fillText,
+    save() {},
+    restore() {},
+    translate() {},
+    fillRect() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    bezierCurveTo() {},
+    quadraticCurveTo() {},
+    fill() {},
+    fillText,
   } as unknown as CanvasRenderingContext2D);
   try {
     const banner = createFinishBanner();
@@ -34,8 +43,17 @@ it("switches the G1 surround without hiding the mirror or repainting on each odd
   const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     canvas: { width: 512, height: 1104 },
     createLinearGradient: () => ({ addColorStop() {} }),
-    save() {}, restore() {}, translate() {}, fillRect() {}, beginPath() {}, moveTo() {},
-    lineTo() {}, ellipse() {}, arc() {}, stroke() {}, fillText,
+    save() {},
+    restore() {},
+    translate() {},
+    fillRect() {},
+    beginPath() {},
+    moveTo() {},
+    lineTo() {},
+    ellipse() {},
+    arc() {},
+    stroke() {},
+    fillText,
   } as unknown as CanvasRenderingContext2D);
   try {
     const post = createEventPost();
@@ -43,9 +61,10 @@ it("switches the G1 surround without hiding the mirror or repainting on each odd
     post.update(info);
     expect(post.mesh.visible).toBe(true);
     post.mesh.updateMatrixWorld();
-    const hits = (x: number, y: number) => new THREE.Raycaster(
-      new THREE.Vector3(x, y, 8), new THREE.Vector3(0, 0, -1)
-    ).intersectObject(post.mesh).map(hit => hit.point.z);
+    const hits = (x: number, y: number) =>
+      new THREE.Raycaster(new THREE.Vector3(x, y, 8), new THREE.Vector3(0, 0, -1))
+        .intersectObject(post.mesh)
+        .map(hit => hit.point.z);
     for (const y of [0.7, 2, 4.16]) {
       for (const x of [-0.103, 0, 0.103]) {
         const depths = hits(x, y);
@@ -60,7 +79,7 @@ it("switches the G1 surround without hiding the mirror or repainting on each odd
     expect(hits(1.06, 5.3)).toEqual([]);
     const panel = hits(0.94, 2)[0];
     for (let i = 0; i <= 8; i++) {
-      const theta = Math.PI * i / 8;
+      const theta = (Math.PI * i) / 8;
       const trim = hits(0.77 * Math.cos(theta), 3.53 + 0.77 * Math.sin(theta));
       expect(trim[0]).toBeGreaterThan(panel + 0.04);
     }

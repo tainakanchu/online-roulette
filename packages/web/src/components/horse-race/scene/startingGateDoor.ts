@@ -16,12 +16,22 @@ export function gateLeafFinish(detail: THREE.Data3DTexture) {
     centroidColors(shader);
     shader.uniforms.uLeaf = { value: detail };
     const coord = "centroid varying vec4 vLeaf;\n";
-    shader.vertexShader = coord + shader.vertexShader.replace("#include <begin_vertex>", `
+    shader.vertexShader =
+      coord +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
       #include <begin_vertex>
       vLeaf = vec4(position, instanceMatrix[3].z);
-    `);
-    shader.fragmentShader = coord + "uniform sampler3D uLeaf;\n" + shader.fragmentShader
-      .replace("#include <color_fragment>", `
+    `
+      );
+    shader.fragmentShader =
+      coord +
+      "uniform sampler3D uLeaf;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
         #include <color_fragment>
         vec4 wear = texture(uLeaf, vec3(vLeaf.z, vLeaf.y * 0.78, vLeaf.x + vLeaf.w * 0.37));
         float latch = 1.0 - smoothstep(0.036, 0.144, length(vec2(abs(vLeaf.z) - 0.67, vLeaf.y - 1.415)));
@@ -32,11 +42,15 @@ export function gateLeafFinish(detail: THREE.Data3DTexture) {
         float recess = plate * (0.36 * edge + 0.34 * latch);
         float scuff = smoothstep(0.54, 0.82, wear.r);
         diffuseColor.rgb *= (1.0 - recess - 0.18 * scuff) * (1.0 - vec3(0.18, 0.25, 0.34) * grime);
-      `)
-      .replace("#include <roughnessmap_fragment>", `
+      `
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `
         #include <roughnessmap_fragment>
         roughnessFactor += 0.26 * grime - 0.13 * scuff;
-      `);
+      `
+        );
   };
   return material;
 }
@@ -45,7 +59,10 @@ export function gateLeafFinish(detail: THREE.Data3DTexture) {
 // Bake the colours and occlusion into a single mesh for each instanced leaf.
 export function gateLeaf(side: number) {
   const pieces: THREE.BufferGeometry[] = [];
-  const trim = "#a4aba7", frame = "#667070", dark = "#303636", seal = "#242929";
+  const trim = "#a4aba7",
+    frame = "#667070",
+    dark = "#303636",
+    seal = "#242929";
 
   const part = (geometry: THREE.BufferGeometry, color: string, x: number, y: number, z: number) => {
     const g = geometry.index ? geometry.toNonIndexed() : geometry;
@@ -56,8 +73,9 @@ export function gateLeaf(side: number) {
     const p = g.getAttribute("position");
     const colors = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
-      const shade = (0.53 + 0.47 * THREE.MathUtils.smoothstep(p.getX(i), 0.05, 0.143))
-        * (0.79 + 0.21 * THREE.MathUtils.smoothstep(p.getY(i), 0.55, 1.72));
+      const shade =
+        (0.53 + 0.47 * THREE.MathUtils.smoothstep(p.getX(i), 0.05, 0.143)) *
+        (0.79 + 0.21 * THREE.MathUtils.smoothstep(p.getY(i), 0.55, 1.72));
       colors.set([base.r * shade, base.g * shade, base.b * shade], 3 * i);
     }
     g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
@@ -75,13 +93,18 @@ export function gateLeaf(side: number) {
   for (const z of [0.085, 0.788]) box(0.089, 1.532, z, 0.105, 2.02, 0.065, trim, 0.018);
   // The leading corner describes an arc slightly wider than the closed
   // leaf. Leave clearance even for a narrow stall and its opposing seal.
-  box(0.101, 1.522, 0.817, 0.064, 2.10, 0.033, seal, 0.016);
+  box(0.101, 1.522, 0.817, 0.064, 2.1, 0.033, seal, 0.016);
   for (const y of GATE_PIN.heights) {
     box(0.111, y, 0.107, 0.09, 0.127, 0.11, frame, 0.013);
     part(new THREE.CylinderGeometry(0.036, 0.036, 0.216, 12), trim, GATE_PIN.forward, y, GATE_PIN.lateral);
     for (const end of [-1, 1]) {
-      part(new THREE.CylinderGeometry(0.039, 0.039, 0.024, 12), dark,
-        GATE_PIN.forward, y + end * 0.091, GATE_PIN.lateral);
+      part(
+        new THREE.CylinderGeometry(0.039, 0.039, 0.024, 12),
+        dark,
+        GATE_PIN.forward,
+        y + end * 0.091,
+        GATE_PIN.lateral
+      );
     }
   }
   for (const y of [0.563, 1.245, 1.582, 2.396, 2.515]) {
@@ -89,15 +112,22 @@ export function gateLeaf(side: number) {
   }
   // JSS50 lower mesh (https://j-s-s.jp/history.html). Clip the diagonals
   // at the surround and alternate depth so the wire casts real shadows.
-  const steps = 10, height = 0.63, width = 0.65;
+  const steps = 10,
+    height = 0.63,
+    width = 0.65;
   for (const slope of [-1, 1]) {
     for (let j = 1 - steps; j < steps; j++) {
       const run = 1 - Math.abs(j) / steps;
       const length = Math.hypot(height, width) * run;
       const wire = new THREE.BoxGeometry(0.009, 0.012, length);
       wire.rotateX(-side * slope * Math.atan2(height, width));
-      part(wire, slope > 0 ? "#343b39" : "#454c4b", 0.085 + slope * 0.0045,
-        0.905 + j * height / (2 * steps), 0.436 - slope * j * width / (2 * steps));
+      part(
+        wire,
+        slope > 0 ? "#343b39" : "#454c4b",
+        0.085 + slope * 0.0045,
+        0.905 + (j * height) / (2 * steps),
+        0.436 - (slope * j * width) / (2 * steps)
+      );
     }
   }
   for (const y of [0.593, 1.214]) box(0.088, y, 0.434, 0.073, 0.035, 0.66, dark);

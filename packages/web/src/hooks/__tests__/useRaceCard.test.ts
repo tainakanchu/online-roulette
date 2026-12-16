@@ -5,16 +5,11 @@ import { createRoot } from "react-dom/client";
 import { useRaceCard } from "../useRaceCard";
 import { prepareOdds } from "../raceOddsWorker";
 import { raceTarget } from "@tainakanchu/roulette-core";
-import {
-  getOwnValue,
-  loadActivityCache,
-  loadGitHubLogins,
-  saveActivityCache,
-} from "../../utils/horseRaceStorage";
+import { getOwnValue, loadActivityCache, loadGitHubLogins, saveActivityCache } from "../../utils/horseRaceStorage";
 import { fetchGitHubActivity } from "../../utils/githubActivity";
 
 vi.mock("../raceOddsWorker", () => ({ prepareOdds: vi.fn() }));
-vi.mock("../../utils/githubActivity", async (importOriginal) => ({
+vi.mock("../../utils/githubActivity", async importOriginal => ({
   ...(await importOriginal<typeof import("../../utils/githubActivity")>()),
   fetchGitHubActivity: vi.fn(),
 }));
@@ -29,7 +24,7 @@ afterAll(() => {
 
 const names = ["constructor", "toString", "__proto__", "hasOwnProperty"];
 
-it.each(["ready", "outdated", "pending"] as const)("uses only matching predictions at confirmation (%s)", (state) => {
+it.each(["ready", "outdated", "pending"] as const)("uses only matching predictions at confirmation (%s)", state => {
   window.localStorage.clear();
   const root = createRoot(document.createElement("div"));
   let card: ReturnType<typeof useRaceCard>;
@@ -55,14 +50,14 @@ it.each(["ready", "outdated", "pending"] as const)("uses only matching predictio
     act(() => card!.recordRace(record));
     expect(stop).toHaveBeenCalledTimes(1);
     expect(card!.history).toEqual([record]);
-    expect(card!.entries.map((e) => e.strength)).toEqual(strengths);
-    expect(card!.entries.map((e) => e.style)).toEqual(styles);
-    const actual = card!.entries.map((e) => e.probability);
+    expect(card!.entries.map(e => e.strength)).toEqual(strengths);
+    expect(card!.entries.map(e => e.style)).toEqual(styles);
+    const actual = card!.entries.map(e => e.probability);
     if (state === "ready") expect(actual).toEqual(values);
     else expect(actual).not.toEqual(values);
     if (state === "pending") {
       act(() => resolve(values));
-      expect(card!.entries.map((e) => e.probability)).toEqual(actual);
+      expect(card!.entries.map(e => e.probability)).toEqual(actual);
     }
   } finally {
     act(() => root.unmount());
@@ -77,26 +72,27 @@ it("handles prototype key horse names through rendering, fetching and login stor
   let card: ReturnType<typeof useRaceCard>;
   function Harness() {
     card = useRaceCard(names);
-    return createElement("div", null, card.entries.map((entry) => entry.login).join(","));
+    return createElement("div", null, card.entries.map(entry => entry.login).join(","));
   }
   try {
     act(() => root.render(createElement(Harness)));
-    expect(card!.entries.map((entry) => entry.login)).toEqual(names.map(() => ""));
+    expect(card!.entries.map(entry => entry.login)).toEqual(names.map(() => ""));
     await act(async () => card!.fetchActivities());
     expect(fetchGitHubActivity).not.toHaveBeenCalled();
     for (const name of names) {
       act(() => card!.setLogin(name, "octocat"));
     }
-    expect(card!.entries.map((entry) => entry.login)).toEqual(names.map(() => "octocat"));
-    expect(Object.entries(loadGitHubLogins())).toEqual(names.map((name) => [name, "octocat"]));
-    expect(JSON.parse(window.localStorage.getItem("roulette-horse-race-github-logins")!))
-      .toEqual(Object.fromEntries(names.map((name) => [name, "octocat"])));
+    expect(card!.entries.map(entry => entry.login)).toEqual(names.map(() => "octocat"));
+    expect(Object.entries(loadGitHubLogins())).toEqual(names.map(name => [name, "octocat"]));
+    expect(JSON.parse(window.localStorage.getItem("roulette-horse-race-github-logins")!)).toEqual(
+      Object.fromEntries(names.map(name => [name, "octocat"]))
+    );
     const activity = { commits: 1, pullRequests: 2, reviews: 3, issues: 4 };
     vi.mocked(fetchGitHubActivity).mockResolvedValue(activity);
     act(() => card!.setLogin("constructor", "constructor"));
     await act(async () => card!.fetchActivities());
     expect(fetchGitHubActivity).toHaveBeenCalledTimes(2);
-    expect(card!.entries.map((entry) => entry.activity)).toEqual(names.map(() => activity));
+    expect(card!.entries.map(entry => entry.activity)).toEqual(names.map(() => activity));
     await act(async () => card!.fetchActivities());
     expect(fetchGitHubActivity).toHaveBeenCalledTimes(2);
     act(() => card!.setLogin("__proto__", ""));
@@ -108,7 +104,7 @@ it("handles prototype key horse names through rendering, fetching and login stor
   }
 });
 
-it.each(names)("reads only own activity cache entries for %s", (login) => {
+it.each(names)("reads only own activity cache entries for %s", login => {
   window.localStorage.clear();
   expect(getOwnValue(loadActivityCache(), login)).toBeUndefined();
   const cached = {
@@ -254,15 +250,22 @@ it("falls back to the stored grade when the URL grade is invalid", () => {
 it.each([
   { raceName: "Shared", grade: "G2", raceGrade: "G2" },
   { raceName: "", grade: "none", raceGrade: "" },
-])("retains URL settings after leaving and returning to horse mode: %j", (settings) => {
+])("retains URL settings after leaving and returning to horse mode: %j", settings => {
   window.localStorage.clear();
   for (const [key, value] of Object.entries({
-    distance: "1600", surface: "turf", going: "firm", name: "Old", grade: "G1",
+    distance: "1600",
+    surface: "turf",
+    going: "firm",
+    name: "Old",
+    grade: "G1",
   })) {
     window.localStorage.setItem(`roulette-horse-race-${key}`, value);
   }
-  window.history.replaceState(null, "",
-    `/?mode=horseRace&distance=2400&surface=dirt&going=soft&raceName=${settings.raceName}&grade=${settings.grade}`);
+  window.history.replaceState(
+    null,
+    "",
+    `/?mode=horseRace&distance=2400&surface=dirt&going=soft&raceName=${settings.raceName}&grade=${settings.grade}`
+  );
   const container = document.createElement("div");
   const root = createRoot(container);
   let card: ReturnType<typeof useRaceCard>;
@@ -271,8 +274,11 @@ it.each([
     return null;
   }
   const expected = {
-    distance: 2400, surface: "dirt", going: "soft",
-    raceName: settings.raceName, raceGrade: settings.raceGrade,
+    distance: 2400,
+    surface: "dirt",
+    going: "soft",
+    raceName: settings.raceName,
+    raceGrade: settings.raceGrade,
   };
   try {
     act(() => root.render(createElement(Harness)));

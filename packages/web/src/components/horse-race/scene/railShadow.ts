@@ -9,7 +9,11 @@ const METRES = 4;
 const RESOLUTION = 8;
 const SIZE = METRES * RESOLUTION;
 const STRIDE = SIZE + 2;
-interface Tile { x: number; z: number; mask: Uint8Array }
+interface Tile {
+  x: number;
+  z: number;
+  mask: Uint8Array;
+}
 
 export class RailShadow {
   private readonly tiles = new Map<number, Tile>();
@@ -31,7 +35,7 @@ export class RailShadow {
     const len2 = Math.max(dx * dx + dz * dz, 1e-6);
     // The projected cylinder widens as the sun falls across it.
     const cross = sx * dz - sz * dx;
-    const r = radius * RESOLUTION * Math.sqrt(1 + cross * cross / len2);
+    const r = radius * RESOLUTION * Math.sqrt(1 + (cross * cross) / len2);
     const fromX = Math.floor(x + Math.min(0, dx) - r - 0.5);
     const fromZ = Math.floor(z + Math.min(0, dz) - r - 0.5);
     const toX = Math.floor(x + Math.max(0, dx) + r + 0.5);
@@ -40,13 +44,17 @@ export class RailShadow {
       for (let col = Math.floor((fromX - 1) / SIZE); col * SIZE <= toX + 1; col++) {
         const key = row * 65536 + col;
         let tile = this.tiles.get(key);
-        const ox = col * SIZE - 1, oz = row * SIZE - 1;
-        const lastX = Math.min(toX, ox + STRIDE - 1), lastZ = Math.min(toZ, oz + STRIDE - 1);
+        const ox = col * SIZE - 1,
+          oz = row * SIZE - 1;
+        const lastX = Math.min(toX, ox + STRIDE - 1),
+          lastZ = Math.min(toZ, oz + STRIDE - 1);
         for (let j = Math.max(fromZ, oz); j <= lastZ; j++) {
           for (let i = Math.max(fromX, ox); i <= lastX; i++) {
-            const u = i + 0.5 - x, v = j + 0.5 - z;
+            const u = i + 0.5 - x,
+              v = j + 0.5 - z;
             const along = Math.max(0, Math.min(1, (u * dx + v * dz) / len2));
-            const du = u - along * dx, dv = v - along * dz;
+            const du = u - along * dx,
+              dv = v - along * dz;
             const overlap = r + 0.5 - Math.sqrt(du * du + dv * dv);
             if (overlap <= 0) continue;
             if (!tile) {
@@ -57,7 +65,8 @@ export class RailShadow {
             // A subpixel diagonal brace cannot shade an entire texel.
             // The low collars, soil and tufts at a fixing occlude more
             // light than the tube itself. Fade that contact out radially.
-            const coverage = socket ? 0.91 * THREE.MathUtils.smoothstep(overlap, 0.5, r + 0.1)
+            const coverage = socket
+              ? 0.91 * THREE.MathUtils.smoothstep(overlap, 0.5, r + 0.1)
               : Math.min(1, 2 * r, overlap);
             tile.mask[index] = Math.max(tile.mask[index], Math.round(255 * coverage));
           }
@@ -69,7 +78,8 @@ export class RailShadow {
   add(inner: boolean, matrices: THREE.Matrix4[], stays: THREE.Matrix4[], ground?: (x: number, z: number) => number) {
     // Local profiles match tools/blender/rails.py. Use the actual clipped
     // transforms: there are no modules across an open start or merge.
-    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    const a = new THREE.Vector3(),
+      b = new THREE.Vector3();
     const height = inner ? 1.037 : 1.045;
     for (const m of matrices) {
       this.tube(a.set(0, height, 0).applyMatrix4(m), b.set(3, height, 0).applyMatrix4(m), inner ? 0.06 : 0.055);
@@ -113,13 +123,18 @@ export class RailShadow {
     const cols = Math.ceil(Math.sqrt(tiles.length + 1));
     const width = STRIDE * cols;
     const pixels = new Uint8Array(width * width);
-    const xs = tiles.map(t => t.x), zs = tiles.map(t => t.z);
-    const left = Math.min(...xs), bottom = Math.min(...zs);
-    const w = Math.max(...xs) - left + 1, h = Math.max(...zs) - bottom + 1;
-    const turfCells = new Uint8Array(2 * w * h), dirtCells = new Uint8Array(turfCells.length);
+    const xs = tiles.map(t => t.x),
+      zs = tiles.map(t => t.z);
+    const left = Math.min(...xs),
+      bottom = Math.min(...zs);
+    const w = Math.max(...xs) - left + 1,
+      h = Math.max(...zs) - bottom + 1;
+    const turfCells = new Uint8Array(2 * w * h),
+      dirtCells = new Uint8Array(turfCells.length);
     tiles.forEach((t, i) => {
       // (0,0) is clear, including any gaps in the surveyed fence.
-      const col = (i + 1) % cols, row = Math.floor((i + 1) / cols);
+      const col = (i + 1) % cols,
+        row = Math.floor((i + 1) / cols);
       const k = 2 * ((t.z - bottom) * w + t.x - left);
       if (i < firstDirt) {
         turfCells[k] = col;
@@ -155,7 +170,7 @@ export class RailShadow {
         }
         index.dispose();
         atlas.dispose();
-      }
+      },
     };
   }
 }

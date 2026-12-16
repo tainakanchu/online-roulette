@@ -33,8 +33,14 @@ export function numeralRun(value: string, height: number, width: number) {
 }
 
 export function drawNumerals(
-  ctx: CanvasRenderingContext2D, value: string, x: number, y: number, height: number, width: number,
-  color: string, align: "center" | "right" = "center",
+  ctx: CanvasRenderingContext2D,
+  value: string,
+  x: number,
+  y: number,
+  height: number,
+  width: number,
+  color: string,
+  align: "center" | "right" = "center"
 ) {
   const run = numeralRun(value, height, width);
   if (!run || typeof Path2D === "undefined") return false;

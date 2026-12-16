@@ -13,12 +13,7 @@ const GOING_SPEED: Record<TrackSurface, Record<TrackGoing, number>> = {
  * 距離が延びるほど平均速度が落ちる直線で近似する
  * @param jitter -1..1 のゆらぎ（レースごとに ±0.6% ほど時計を変える）
  */
-export const winningTimeSeconds = (
-  meters: number,
-  surface: TrackSurface,
-  going: TrackGoing,
-  jitter = 0
-): number => {
+export const winningTimeSeconds = (meters: number, surface: TrackSurface, going: TrackGoing, jitter = 0): number => {
   const turfSpeed = 17.9 - 0.5 * (meters / 1000);
   const surfaceSpeed = surface === "dirt" ? turfSpeed * 0.965 : turfSpeed;
   const speed = surfaceSpeed * GOING_SPEED[surface][going] * (1 + 0.006 * jitter);

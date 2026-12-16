@@ -36,29 +36,33 @@ describe("勝ち方の種類", () => {
 describe("ニュースの構成", () => {
   it("オープニング・結果・VTR・着順と時計・カンペの映り込み・ひとこと・エンディングの順に並ぶ", () => {
     const segments = buildRaceNews(input());
-    expect(segments.map((s) => s.id)).toEqual(["opening", "headline", "vtr", "result", "cue", "comment", "closing"]);
-    expect(segments.find((s) => s.id === "vtr")?.shot).toBe("vtr");
+    expect(segments.map(s => s.id)).toEqual(["opening", "headline", "vtr", "result", "cue", "comment", "closing"]);
+    expect(segments.find(s => s.id === "vtr")?.shot).toBe("vtr");
   });
 
   it("見出しのテロップと原稿に、勝ち馬とレース名が入る", () => {
-    const headline = buildRaceNews(input()).find((s) => s.id === "headline");
+    const headline = buildRaceNews(input()).find(s => s.id === "headline");
     expect(headline?.telop?.params).toMatchObject({ race: "ルーレット記念", winner: "アオ" });
     expect(headline?.script?.key).toBe("race.news.headline.favorite");
   });
 
   it("VTR の原稿は勝ち馬の脚質で変わる", () => {
-    expect(buildRaceNews(input()).find((s) => s.id === "vtr")?.script?.key).toBe("race.news.vtr.closer");
-    expect(buildRaceNews(input({ order: [0, 1, 2] })).find((s) => s.id === "vtr")?.script?.key).toBe("race.news.vtr.front");
+    expect(buildRaceNews(input()).find(s => s.id === "vtr")?.script?.key).toBe("race.news.vtr.closer");
+    expect(buildRaceNews(input({ order: [0, 1, 2] })).find(s => s.id === "vtr")?.script?.key).toBe(
+      "race.news.vtr.front"
+    );
   });
 
   it("2 頭立てでは 3 着を読まない", () => {
-    const result = buildRaceNews(input({ field: input().field.slice(0, 2), order: [1, 0] })).find((s) => s.id === "result");
+    const result = buildRaceNews(input({ field: input().field.slice(0, 2), order: [1, 0] })).find(
+      s => s.id === "result"
+    );
     expect(result?.script).toEqual({ key: "race.news.result.second", params: { second: "アカ", time: "1:33.5" } });
   });
 
   it("AD のカンペが映るのは番組の残りが 10 秒になったところ", () => {
     const segments = buildRaceNews(input());
-    const cue = segments.findIndex((s) => s.id === "cue");
+    const cue = segments.findIndex(s => s.id === "cue");
     const remaining = rundownSeconds(segments.slice(cue));
     expect(cueCardAt(remaining).lines[0].key).toBe("race.news.cue.ten");
   });

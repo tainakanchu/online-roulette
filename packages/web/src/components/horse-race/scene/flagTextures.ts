@@ -175,7 +175,7 @@ const createFlagMapTexture = (): THREE.CanvasTexture => {
     for (let x = 0; x < MAP_WIDTH; x += 1) {
       const idx = rowOffset + x * 4;
       const xWeave = (x % 4 < 2 ? 1 : -1) * 3;
-      const grain = (xWeave + yWeave) + Math.round((random() - 0.5) * 6);
+      const grain = xWeave + yWeave + Math.round((random() - 0.5) * 6);
 
       // RGB 各成分に織り目の微小明暗を加算（クリップ）
       pixels[idx] = Math.min(255, Math.max(0, pixels[idx] + grain));
@@ -254,8 +254,8 @@ const createFlagDetailTexture = (): THREE.DataTexture => {
       let gVal = isEdge ? 0.8 : 0.5;
 
       // ステッチの縫い目（ミシン糸が布を締め付けてできる窪み）
-      const isStitchX = (x === stitchSleeveX || x === stitchRightX) && (y % 4 < 2);
-      const isStitchY = (y === stitchBottomY || y === stitchTopY) && (x % 4 < 2);
+      const isStitchX = (x === stitchSleeveX || x === stitchRightX) && y % 4 < 2;
+      const isStitchY = (y === stitchBottomY || y === stitchTopY) && x % 4 < 2;
       if (isStitchX || isStitchY) {
         gVal = 0.42;
       }

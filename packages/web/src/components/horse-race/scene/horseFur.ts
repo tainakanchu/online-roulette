@@ -6,9 +6,11 @@ import * as THREE from "three";
 function buildLocks(size: number, random: () => number) {
   const ridge = new Float32Array(size * size);
   for (let i = 0; i < 2900; i++) {
-    const x = Math.floor(random() * size), y = random() * size;
+    const x = Math.floor(random() * size),
+      y = random() * size;
     const length = 9 + Math.floor(18 * random());
-    const breadth = 1.05 + 1.26 * random(), bend = 2.7 * (random() - 0.5);
+    const breadth = 1.05 + 1.26 * random(),
+      bend = 2.7 * (random() - 0.5);
     const rise = 0.52 + 0.48 * random();
     for (let j = 0; j < length; j++) {
       const t = j / length;
@@ -17,7 +19,7 @@ function buildLocks(size: number, random: () => number) {
       const height = rise * 4 * t * (1 - t);
       for (let v = Math.ceil(centre - radius); v < centre + radius; v++) {
         const d = (v - centre) / radius;
-        const k = ((v + size) % size) * size + (x + j) % size;
+        const k = ((v + size) % size) * size + ((x + j) % size);
         ridge[k] += height * (1 - d * d);
       }
     }
@@ -32,18 +34,21 @@ function shortHair() {
   const size = 256;
   const tile = new Float32Array(size * size * 2);
   let seed = 302423;
-  const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   for (let i = 0; i < 16000; i++) {
-    const x = Math.floor(rand() * size), y = rand() * size;
+    const x = Math.floor(rand() * size),
+      y = rand() * size;
     const length = 7 + Math.floor(15 * rand());
-    const curl = (rand() - 0.5) * 1.7, drift = (rand() - 0.5) * 2.5;
+    const curl = (rand() - 0.5) * 1.7,
+      drift = (rand() - 0.5) * 2.5;
     const pigment = rand() - 0.56;
     for (let j = 0; j <= length; j++) {
       const t = j / length;
       const v = y + drift * t + 4 * curl * t * (1 - t);
-      const row = Math.floor(v), fract = v - row;
+      const row = Math.floor(v),
+        fract = v - row;
       const thick = t * (1 - t);
-      const at = 2 * (((row + size) % size) * size + (x + j) % size);
+      const at = 2 * (((row + size) % size) * size + ((x + j) % size));
       const below = (at + size * 2) % tile.length;
       const shade = pigment + t * 0.12;
       tile[at] += (1 - fract) * thick;
@@ -57,10 +62,10 @@ function shortHair() {
   const data = new Uint8ClampedArray(size * size * 4);
   for (let i = 0; i < locks.length; i++) {
     const slope = locks[(i + size) % locks.length] - locks[(i + locks.length - size) % locks.length];
-    data[4*i] = 128 + (tile[2*i] - 0.56) * 140;
-    data[4*i+1] = 128 + tile[2*i+1] * 530;
-    data[4*i+2] = 128 + slope * 84;
-    data[4*i+3] = 128 + (locks[i] - mean) * 102;
+    data[4 * i] = 128 + (tile[2 * i] - 0.56) * 140;
+    data[4 * i + 1] = 128 + tile[2 * i + 1] * 530;
+    data[4 * i + 2] = 128 + slope * 84;
+    data[4 * i + 3] = 128 + (locks[i] - mean) * 102;
   }
   const texture = new THREE.DataTexture(new Uint8Array(data.buffer), size, size, THREE.RGBAFormat);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;

@@ -9,12 +9,7 @@ interface RouletteSpinnerProps {
   onComplete: (result: string) => void;
 }
 
-
-export const RouletteSpinner = ({
-  options,
-  quickMode,
-  onComplete,
-}: RouletteSpinnerProps) => {
+export const RouletteSpinner = ({ options, quickMode, onComplete }: RouletteSpinnerProps) => {
   const [highlightIndex, setHighlightIndex] = useState(0);
   const [isComplete, setIsComplete] = useState(false);
   const completeCalled = useRef(false);
@@ -76,9 +71,7 @@ export const RouletteSpinner = ({
 
           return (
             <Box key={i}>
-              <Text color={isHighlighted ? "white" : "gray"}>
-                {isHighlighted ? " ▶ " : "   "}
-              </Text>
+              <Text color={isHighlighted ? "white" : "gray"}>{isHighlighted ? " ▶ " : "   "}</Text>
               <Text
                 bold={isHighlighted}
                 color={isHighlighted ? ansiColor : "gray"}

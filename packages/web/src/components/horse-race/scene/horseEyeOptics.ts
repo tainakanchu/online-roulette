@@ -331,8 +331,12 @@ const fragment = /* glsl */ `
   #include <opaque_fragment>
 `;
 
-export function eyeMaterial({ uGroom, uLid, uFlare, uJaw }: Pick<CoatUniforms, "uGroom" | "uLid" | "uFlare" | "uJaw">,
-  { body, dapple }: { body: string; dapple: boolean }, track: THREE.Vector4, ring: THREE.Vector4) {
+export function eyeMaterial(
+  { uGroom, uLid, uFlare, uJaw }: Pick<CoatUniforms, "uGroom" | "uLid" | "uFlare" | "uJaw">,
+  { body, dapple }: { body: string; dapple: boolean },
+  track: THREE.Vector4,
+  ring: THREE.Vector4
+) {
   const material = new THREE.MeshStandardMaterial({ color: "#16100e", roughness: 0.16 });
   // Keep the iris brown even on a grey. Copper coats bias it towards
   // chestnut, with a stable value shared by both eyes of each runner.
@@ -341,21 +345,33 @@ export function eyeMaterial({ uGroom, uLid, uFlare, uJaw }: Pick<CoatUniforms, "
   const { x, y, z } = uGroom.value;
   const pigment = new THREE.Color(0.023, 0.011, 0.0059)
     .lerp(new THREE.Color(0.071, 0.028, 0.0078), warm)
-    .multiply(new THREE.Color(0.66 + 0.79*y, 0.72 + 0.48*y + 0.22*z, 0.79 + 0.49*x));
+    .multiply(new THREE.Color(0.66 + 0.79 * y, 0.72 + 0.48 * y + 0.22 * z, 0.79 + 0.49 * x));
   // Upper travel and rake, lower lid lift, vertical pupil scale.
-  const restingEye = new THREE.Vector4(0.012 + 0.098*x, 0.63*(z-0.5), 0.012 + 0.076*y, 0.88 + 0.24*z);
+  const restingEye = new THREE.Vector4(0.012 + 0.098 * x, 0.63 * (z - 0.5), 0.012 + 0.076 * y, 0.88 + 0.24 * z);
   material.customProgramCacheKey = () => "horse-eye";
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, noise3DUniform(), {
-      uTrack: { value: track }, uRing: { value: ring },
-      uGroom, uLid, uFlare, uJaw, uSilver: { value: dapple ? 1 : 0 },
+      uTrack: { value: track },
+      uRing: { value: ring },
+      uGroom,
+      uLid,
+      uFlare,
+      uJaw,
+      uSilver: { value: dapple ? 1 : 0 },
       uLidCoat: { value: coat.clone().multiplyScalar(dapple ? 0.42 : 0.72) },
       uIrisPigment: { value: pigment },
       uRestingEye: { value: restingEye },
     });
-    shader.vertexShader = "attribute vec3 lipPull, chinDrop; uniform float uJaw;\n" + orbit +
+    shader.vertexShader =
+      "attribute vec3 lipPull, chinDrop; uniform float uJaw;\n" +
+      orbit +
       shader.vertexShader.replace("#include <begin_vertex>", vertex);
-    shader.fragmentShader = NOISE3D_GLSL + COURSE_REFLECTION + paddockReflection + orbit + iris +
+    shader.fragmentShader =
+      NOISE3D_GLSL +
+      COURSE_REFLECTION +
+      paddockReflection +
+      orbit +
+      iris +
       shader.fragmentShader.replace("#include <opaque_fragment>", fragment);
   };
   return material;

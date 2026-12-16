@@ -38,11 +38,4 @@ export {
   marksFromProbabilities,
   popularityRanks,
 } from "./horseRace";
-export type {
-  DistanceCategory,
-  RunningStyle,
-  RaceRecord,
-  Finish,
-  GitHubActivity,
-  RaceSimulation,
-} from "./horseRace";
+export type { DistanceCategory, RunningStyle, RaceRecord, Finish, GitHubActivity, RaceSimulation } from "./horseRace";

@@ -60,7 +60,7 @@ export const sOnUpperStraight = (shape: StadiumShape, x: number) => {
 export const paddockPassages = (shape: StadiumShape, entranceX: number) => {
   const { straightHalf: h, radius: r } = shape;
   const turn = 4;
-  const entryArc = turn * Math.PI / 2;
+  const entryArc = (turn * Math.PI) / 2;
   const mergeX = entranceX + turn;
   // 半径 r の周回路と半径 turn の退場路は外接する。退場路の円の中心は通路の中心線から −Z 側へ turn。
   const angle = Math.asin(turn / (r + turn));
@@ -136,7 +136,9 @@ export const aheadDistance = (from: number, to: number, lap: number) => (((to - 
 /** それぞれの馬の、すぐ前を歩く馬までの距離（1 頭だけなら Infinity） */
 const gapsAhead = (positions: number[], lap: number) => {
   if (positions.length < 2) return positions.map(() => Infinity);
-  const order = positions.map((_, i) => i).sort((a, b) => aheadDistance(0, positions[a], lap) - aheadDistance(0, positions[b], lap));
+  const order = positions
+    .map((_, i) => i)
+    .sort((a, b) => aheadDistance(0, positions[a], lap) - aheadDistance(0, positions[b], lap));
   const gaps = new Array<number>(positions.length);
   order.forEach((index, k) => {
     const next = order[(k + 1) % order.length];
@@ -171,7 +173,7 @@ export const stepRing = (positions: number[], speeds: number[], dt: number, opti
  * 入口から周回路に入ってよいか。入る所のすぐ後ろから来る馬が behind 以上、すぐ前を行く馬が front 以上離れていれば入る
  */
 export const canMerge = (positions: number[], entry: number, lap: number, behind: number, front: number) =>
-  positions.every((s) => aheadDistance(s, entry, lap) >= behind && aheadDistance(entry, s, lap) >= front);
+  positions.every(s => aheadDistance(s, entry, lap) >= behind && aheadDistance(entry, s, lap) >= front);
 
 /** joining は周回列に場所を確保し、入口の円弧を歩いている状態。 */
 export interface PaddockMotion {
@@ -186,8 +188,11 @@ export interface PaddockMotion {
 
 /** 位置を一度だけ進める。退場の希望は入場途中でも受け付け、出口で初めて分岐する。 */
 export function stepPaddock(
-  walkers: PaddockMotion[], passages: ReturnType<typeof paddockPassages>,
-  waitLane: number, dt: number, ring: RingOptions,
+  walkers: PaddockMotion[],
+  passages: ReturnType<typeof paddockPassages>,
+  waitLane: number,
+  dt: number,
+  ring: RingOptions
 ) {
   const { entryS, exitS } = passages;
   const { lap, minGap, walkSpeed } = ring;

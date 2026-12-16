@@ -16,14 +16,17 @@ const HALF_BEARING = (TOE - HEEL) / 2;
 const ROLL_TRAVEL = (TOE - HEEL) / 3;
 
 export class GroundContact {
-  private readonly strength = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY), 1)
-    .setUsage(THREE.DynamicDrawUsage);
+  private readonly strength = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY), 1).setUsage(
+    THREE.DynamicDrawUsage
+  );
   // The turf also uses strength as pressure. Vary the shading profile
   // without changing which feet leave prints or which stems bend.
-  private readonly shade = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4)
-    .setUsage(THREE.DynamicDrawUsage);
-  private readonly bearing = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4)
-    .setUsage(THREE.DynamicDrawUsage);
+  private readonly shade = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4).setUsage(
+    THREE.DynamicDrawUsage
+  );
+  private readonly bearing = new THREE.InstancedBufferAttribute(new Float32Array(CAPACITY * 4), 4).setUsage(
+    THREE.DynamicDrawUsage
+  );
   private overcast = 0;
   private readonly hoof = new THREE.Vector3();
   private readonly axis = new THREE.Vector3();
@@ -35,7 +38,10 @@ export class GroundContact {
   readonly mesh = new THREE.InstancedMesh(
     new THREE.PlaneGeometry().rotateX(-Math.PI / 2),
     new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetUnits: -2,
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetUnits: -2,
       vertexShader: `
         attribute float strength;
         attribute vec4 shade;
@@ -74,7 +80,7 @@ export class GroundContact {
           gl_FragColor = vec4(0.004, 0.006, 0.009, opacity.x * blocked);
         }`,
     }),
-    CAPACITY,
+    CAPACITY
   );
 
   constructor() {
@@ -97,15 +103,39 @@ export class GroundContact {
 
   /** Both axes must follow the ground when the limb angles across a slope. */
   ellipse(
-    x: number, y: number, z: number, c: number, s: number, length: number, width: number,
-    opacity: number, grade = 0, crossGrade = 0, gain = 1, spread = 0, taper = 0, crossTaper = 0,
+    x: number,
+    y: number,
+    z: number,
+    c: number,
+    s: number,
+    length: number,
+    width: number,
+    opacity: number,
+    grade = 0,
+    crossGrade = 0,
+    gain = 1,
+    spread = 0,
+    taper = 0,
+    crossTaper = 0
   ) {
     if (this.mesh.count >= CAPACITY) return -1;
     this.matrix.set(
-      c * length, 0, s * width, x,
-      grade * length, 1, crossGrade * width, y,
-      -s * length, 0, c * width, z,
-      0, 0, 0, 1,
+      c * length,
+      0,
+      s * width,
+      x,
+      grade * length,
+      1,
+      crossGrade * width,
+      y,
+      -s * length,
+      0,
+      c * width,
+      z,
+      0,
+      0,
+      0,
+      1
     );
     const index = this.mesh.count++;
     this.mesh.setMatrixAt(index, this.matrix);
@@ -125,10 +155,20 @@ export class GroundContact {
   // As a blocker rises, the same patch of sky is hidden over a larger
   // area at lower intensity. The dimensions here are full diameters.
   private bodyShade(
-    origin: THREE.Vector3, c: number, s: number, grade: number, y: number, x: number, z: number,
-    height: number, length: number, width: number, strength: number, paddock: boolean,
+    origin: THREE.Vector3,
+    c: number,
+    s: number,
+    grade: number,
+    y: number,
+    x: number,
+    z: number,
+    height: number,
+    length: number,
+    width: number,
+    strength: number,
+    paddock: boolean
   ) {
-    const scale = THREE.MathUtils.clamp(1 + 0.55 * (height - x * grade - 1.6), 0.80, 1.55);
+    const scale = THREE.MathUtils.clamp(1 + 0.55 * (height - x * grade - 1.6), 0.8, 1.55);
     // A clouded sky lights the track from all directions. Under the
     // rib cage this leaves a wide penumbra rather than two dark spots.
     const p = this.receiver.set(origin.x + c * x + s * z, y + grade * x, origin.z - s * x + c * z);
@@ -138,35 +178,90 @@ export class GroundContact {
     const roof = paddock ? 0 : THREE.MathUtils.smoothstep(standShadeMargin(p), -1.1, 1.1);
     const sky = this.overcast + (1 - this.overcast) * roof;
     const skew = roof * (0.66 - 0.23 * this.overcast);
-    this.ellipse(p.x, p.y, p.z,
-      c, s, length * scale, width * scale * (paddock ? 1 : 1.24),
-      Math.min(0.48, strength / (scale * scale)), grade, 0,
-      paddock ? 1 : 0.77 + 0.23 * sky + 0.19 * roof, paddock ? 0 : 0.94,
-      -s * skew, c * skew);
+    this.ellipse(
+      p.x,
+      p.y,
+      p.z,
+      c,
+      s,
+      length * scale,
+      width * scale * (paddock ? 1 : 1.24),
+      Math.min(0.48, strength / (scale * scale)),
+      grade,
+      0,
+      paddock ? 1 : 0.77 + 0.23 * sky + 0.19 * roof,
+      paddock ? 0 : 0.94,
+      -s * skew,
+      c * skew
+    );
   }
 
-  update(horses: readonly ContactSource[], path: CoursePath, along: readonly number[], lateral: readonly number[], paddock: boolean) {
+  update(
+    horses: readonly ContactSource[],
+    path: CoursePath,
+    along: readonly number[],
+    lateral: readonly number[],
+    paddock: boolean
+  ) {
     this.begin();
     for (let i = 0; i < horses.length; i++) {
       const horse = horses[i];
       if (!horse.root.visible) continue;
       const { position, rotation } = horse.root;
-      const x = along[i], z = lateral[i];
+      const x = along[i],
+        z = lateral[i];
       // Match the local tangent of the slope instead of clipping through hills.
       const grade = paddock ? 0 : gradeAt(path, x, z, this.sample);
-      const c = Math.cos(rotation.y), s = Math.sin(rotation.y);
+      const c = Math.cos(rotation.y),
+        s = Math.sin(rotation.y);
       const y = position.y + (paddock ? 0.003 : 0.008);
       horse.getUpperBodyPose(this.pose);
       const { chest, croup, poll, muzzle } = this.pose;
       const shade = paddock ? 0.68 : 1;
       // Overlap the two main masses underneath the rib cage. Their heights
       // change independently during recovery and at the break from the gate.
-      this.bodyShade(position, c, s, grade, y, 0.71 * croup.x + 0.29 * chest.x, croup.z,
-        croup.y, 3.12, 1.83, 0.33 * shade, paddock);
-      this.bodyShade(position, c, s, grade, y, 0.23 * croup.x + 0.77 * chest.x, chest.z,
-        chest.y, 3.02, 1.76, 0.36 * shade, paddock);
-      this.bodyShade(position, c, s, grade, y, 0.34 * chest.x + 0.39 * poll.x + 0.27 * muzzle.x,
-        0.5 * (chest.z + muzzle.z), 0.5 * (poll.y + muzzle.y), 2.28, 1.35, 0.16 * shade, paddock);
+      this.bodyShade(
+        position,
+        c,
+        s,
+        grade,
+        y,
+        0.71 * croup.x + 0.29 * chest.x,
+        croup.z,
+        croup.y,
+        3.12,
+        1.83,
+        0.33 * shade,
+        paddock
+      );
+      this.bodyShade(
+        position,
+        c,
+        s,
+        grade,
+        y,
+        0.23 * croup.x + 0.77 * chest.x,
+        chest.z,
+        chest.y,
+        3.02,
+        1.76,
+        0.36 * shade,
+        paddock
+      );
+      this.bodyShade(
+        position,
+        c,
+        s,
+        grade,
+        y,
+        0.34 * chest.x + 0.39 * poll.x + 0.27 * muzzle.x,
+        0.5 * (chest.z + muzzle.z),
+        0.5 * (poll.y + muzzle.y),
+        2.28,
+        1.35,
+        0.16 * shade,
+        paddock
+      );
       for (let j = 0; j < 4; j++) {
         this.axis.set(1, 0, 0);
         const p = horse.getHoofPosition(j, this.hoof, this.joint, this.axis);
@@ -174,56 +269,92 @@ export class GroundContact {
         // can already be several cm high while the toe still bears weight.
         const tilt = grade * this.axis.x - this.axis.y;
         const lift = Math.max(0, p.y - grade * p.x - HALF_BEARING * Math.abs(tilt));
-        const roll = Math.sign(tilt) * THREE.MathUtils.smoothstep(Math.abs(tilt), 0.03, 0.26)
-          * (1 - THREE.MathUtils.smoothstep(lift, 0.012, 0.10));
+        const roll =
+          Math.sign(tilt) *
+          THREE.MathUtils.smoothstep(Math.abs(tilt), 0.03, 0.26) *
+          (1 - THREE.MathUtils.smoothstep(lift, 0.012, 0.1));
         const center = p.x + ROLL_TRAVEL * roll * this.axis.x;
         const across = p.z + ROLL_TRAVEL * roll * this.axis.z;
         // The end of the cannon nearer the ground blocks more sky. Keep
         // that part of the shade close to the foot as the hock moves away.
-        const dx = this.joint.x - center, dz = this.joint.z - across;
+        const dx = this.joint.x - center,
+          dz = this.joint.z - across;
         const span = Math.sqrt(dx * dx + dz * dz);
-        const alongX = span > 0 ? dx / span : 1, alongZ = span > 0 ? dz / span : 0;
+        const alongX = span > 0 ? dx / span : 1,
+          alongZ = span > 0 ? dz / span : 0;
         const jointLift = Math.max(0, this.joint.y - grade * this.joint.x);
-        const weight = 0.5 + 0.25 * (lift - jointLift) / (0.2 + lift + jointLift);
-        const mid = center + weight * dx, side = across + weight * dz;
+        const weight = 0.5 + (0.25 * (lift - jointLift)) / (0.2 + lift + jointLift);
+        const mid = center + weight * dx,
+          side = across + weight * dz;
         const height = THREE.MathUtils.lerp(lift, jointLift, weight);
-        const occluded = (1 - THREE.MathUtils.smoothstep(height, 0.08, 0.79)) * shade / (1 + span);
+        const occluded = ((1 - THREE.MathUtils.smoothstep(height, 0.08, 0.79)) * shade) / (1 + span);
         // Keep a soft pool near the fetlock while it bears weight. It
         // dissipates well before a folded leg reaches the top of its swing.
         const low = 1 - THREE.MathUtils.smoothstep(lift, 0.025, 0.43);
         // Lose the direction as the leg becomes vertical, before its
         // projected axis can reverse from one frame to the next.
-        const taper = (jointLift - lift) / (0.13 + jointLift + lift)
-          * THREE.MathUtils.smoothstep(span, 0.015, 0.32);
-        const patch = this.receiver.set(position.x + c * mid + s * side, y + grade * mid, position.z - s * mid + c * side);
+        const taper = ((jointLift - lift) / (0.13 + jointLift + lift)) * THREE.MathUtils.smoothstep(span, 0.015, 0.32);
+        const patch = this.receiver.set(
+          position.x + c * mid + s * side,
+          y + grade * mid,
+          position.z - s * mid + c * side
+        );
         const roof = paddock ? 0 : THREE.MathUtils.smoothstep(standShadeMargin(patch), -0.58, 0.58);
         const sky = this.overcast + (1 - this.overcast) * roof;
-        this.ellipse(patch.x, patch.y, patch.z,
-          c * alongX + s * alongZ, s * alongX - c * alongZ,
-          0.4 + 1.38 * span + height, 0.4 + height, 0.26 * occluded, grade * alongX, -grade * alongZ,
-          paddock ? 1 : 0.38 + low * (1.12 + 0.49 * sky), paddock ? 0 : 0.73,
-          paddock ? 0 : taper);
+        this.ellipse(
+          patch.x,
+          patch.y,
+          patch.z,
+          c * alongX + s * alongZ,
+          s * alongX - c * alongZ,
+          0.4 + 1.38 * span + height,
+          0.4 + height,
+          0.26 * occluded,
+          grade * alongX,
+          -grade * alongZ,
+          paddock ? 1 : 0.38 + low * (1.12 + 0.49 * sky),
+          paddock ? 0 : 0.73,
+          paddock ? 0 : taper
+        );
         const reach = paddock ? 0.38 : 0.58;
         if (lift >= reach) continue;
-        const length = 0.435 - 0.10 * Math.abs(roll) + lift * 1.85;
+        const length = 0.435 - 0.1 * Math.abs(roll) + lift * 1.85;
         const width = 0.35 + lift * 1.65;
         // As the penumbra spreads, the shoe blocks a shrinking solid
         // angle. Beyond one shoe radius the falloff is roughly inverse
         // square, so a high hoof cannot leave a detached dark disc.
         const gap = lift / HALF_BEARING;
-        const occlusion = (paddock ? 0.72 : 0.94) * (1 - lift / reach) ** 2 / (1 + gap + gap * gap);
+        const occlusion = ((paddock ? 0.72 : 0.94) * (1 - lift / reach) ** 2) / (1 + gap + gap * gap);
         // As the foot lifts, the hard contact dissolves into the much
         // wider penumbra. Decouple the light profile from grass pressure.
         const bearing = paddock ? 0 : 1 - THREE.MathUtils.smoothstep(lift, 0.002, 0.058);
         const wrap = paddock ? 1 : 1 + 0.55 * low * (1 - bearing);
-        const index = this.ellipse(position.x + c * center + s * across, y + grade * center, position.z - s * center + c * across,
-          c, s, length, width, occlusion, grade, 0, wrap, paddock ? 0 : 0.66 * low);
+        const index = this.ellipse(
+          position.x + c * center + s * across,
+          y + grade * center,
+          position.z - s * center + c * across,
+          c,
+          s,
+          length,
+          width,
+          occlusion,
+          grade,
+          0,
+          wrap,
+          paddock ? 0 : 0.66 * low
+        );
         if (index >= 0 && bearing > 0) {
           // The broad patch follows the sole centre partway into the
           // roll. Put its narrow core on the actual heel or toe, including
           // the lateral displacement when the horse turns across a grade.
           const offset = 2 * (HALF_BEARING - ROLL_TRAVEL) * roll;
-          this.bearing.setXYZW(index, bearing, offset * this.axis.x / length, offset * this.axis.z / width, Math.abs(roll));
+          this.bearing.setXYZW(
+            index,
+            bearing,
+            (offset * this.axis.x) / length,
+            (offset * this.axis.z) / width,
+            Math.abs(roll)
+          );
         }
       }
     }

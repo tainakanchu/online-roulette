@@ -1,6 +1,15 @@
 import { expect, it } from "vitest";
 import * as THREE from "three";
-import { COURSE_SECTIONS, DIRT_CHUTE, FINISH_S, NAKAYAMA_DIRT, NAKAYAMA_INNER, NAKAYAMA_OUTER, dirtEntryAt, raceSurfaceAt } from "../../../../utils/trackPath";
+import {
+  COURSE_SECTIONS,
+  DIRT_CHUTE,
+  FINISH_S,
+  NAKAYAMA_DIRT,
+  NAKAYAMA_INNER,
+  NAKAYAMA_OUTER,
+  dirtEntryAt,
+  raceSurfaceAt,
+} from "../../../../utils/trackPath";
 import { createTrackRibbon, markSandVerge, vergeDrop, vergeSlope } from "../trackRibbon";
 
 it("confines sand deposits to the dirt shoulders, leaving the shared infield and turf start green", () => {
@@ -42,11 +51,13 @@ it("blends both crossing turf loops into the dirt chute shoulder only while it i
 it("keeps the visible surface at hoof height through the 1200 m dirt start and restores both turf loops", () => {
   const turf = new THREE.MeshBasicMaterial();
   const dirt = new THREE.MeshBasicMaterial();
-  const ribbons = COURSE_SECTIONS.flatMap(section => [false, true].map(verge => {
-    const ribbon = createTrackRibbon(section, verge, () => -10);
-    const material = verge || section.surface === "turf" ? turf : dirt;
-    return { ...ribbon, mesh: new THREE.Mesh(ribbon.geometry, material) };
-  }));
+  const ribbons = COURSE_SECTIONS.flatMap(section =>
+    [false, true].map(verge => {
+      const ribbon = createTrackRibbon(section, verge, () => -10);
+      const material = verge || section.surface === "turf" ? turf : dirt;
+      return { ...ribbon, mesh: new THREE.Mesh(ribbon.geometry, material) };
+    })
+  );
   const meshes = ribbons.map(r => r.mesh);
   const ray = new THREE.Raycaster();
   const top = (x: number, z: number) => {
@@ -60,11 +71,30 @@ it("keeps the visible surface at hoof height through the 1200 m dirt start and r
   for (const r of ribbons) r.setDirtStart(true);
   for (const lateral of [-10.7, -4, 0, 4, 10.7]) {
     const entry = dirtEntryAt(lateral) - start;
-    for (const distance of [0, 7, 24, 39, 68, entry - 0.01, entry + 0.01, 77.9, 78.1, 90, 114, 135, 148, 180, 198, 201]) {
+    for (const distance of [
+      0,
+      7,
+      24,
+      39,
+      68,
+      entry - 0.01,
+      entry + 0.01,
+      77.9,
+      78.1,
+      90,
+      114,
+      135,
+      148,
+      180,
+      198,
+      201,
+    ]) {
       const s = start + distance;
       const p = DIRT_CHUTE.pointAt(s, lateral);
       const hit = top(p.x, p.z);
-      expect((hit.object as THREE.Mesh).material).toBe(raceSurfaceAt("dirt", DIRT_CHUTE, s, lateral) === "turf" ? turf : dirt);
+      expect((hit.object as THREE.Mesh).material).toBe(
+        raceSurfaceAt("dirt", DIRT_CHUTE, s, lateral) === "turf" ? turf : dirt
+      );
       expect(Math.abs(hit.point.y - p.y)).toBeLessThan(0.002);
     }
   }
@@ -95,7 +125,8 @@ it("aligns the verge with the posts without changing the racing surface UVs", ()
   for (const section of COURSE_SECTIONS) {
     const verge = createTrackRibbon(section, true, () => 0).geometry;
     const track = createTrackRibbon(section, false, () => 0).geometry;
-    const uv = verge.getAttribute("uv"), ground = track.getAttribute("uv");
+    const uv = verge.getAttribute("uv"),
+      ground = track.getAttribute("uv");
     const { widthSegments: steps } = verge.parameters;
     expect(uv.getY(0)).toBe(-3);
     expect(uv.getY(steps + 1)).toBe(0);
@@ -113,7 +144,7 @@ it("aligns the verge with the posts without changing the racing surface UVs", ()
         for (const column of [0, 2, steps - 2, steps]) {
           const i = row * (steps + 1) + column;
           const metres = (position.getX(i) - start.x) * start.dirX + (position.getZ(i) - start.z) * start.dirZ;
-          expect(uv.getX(i)).toBeCloseTo(postCount * metres / (section.end - section.start), 3);
+          expect(uv.getX(i)).toBeCloseTo((postCount * metres) / (section.end - section.start), 3);
         }
       }
     } else {
@@ -158,7 +189,7 @@ it("joins both turf edges without covering the racing line, even at the dirt cro
     const index = verge.geometry.getIndex()!;
     for (let i = 0; i < index.count; i += 3) {
       const side = index.getX(i) < 2 * n;
-      if ((index.getX(i + 1) < 2 * n) !== side || (index.getX(i + 2) < 2 * n) !== side) {
+      if (index.getX(i + 1) < 2 * n !== side || index.getX(i + 2) < 2 * n !== side) {
         throw new Error("Shoulder triangle spans the track");
       }
     }

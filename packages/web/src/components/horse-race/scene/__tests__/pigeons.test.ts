@@ -6,7 +6,8 @@ import { Pigeons } from "../pigeons";
 
 vi.mock("../models", () => ({}));
 vi.mock("../environment", async () => ({
-  FINISH_X: (await vi.importActual<typeof import("../../../../utils/trackPath")>("../../../../utils/trackPath")).FINISH_S,
+  FINISH_X: (await vi.importActual<typeof import("../../../../utils/trackPath")>("../../../../utils/trackPath"))
+    .FINISH_S,
 }));
 
 it.each(["turf", "dirt"] as const)("%sの全距離で、3群とも馬群が最初に通る前に飛び立つ", surface => {

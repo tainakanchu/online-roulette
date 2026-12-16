@@ -57,10 +57,7 @@ export interface CueCardOptions {
  * DOM 上に Canvas を配置する方式はメモリリークや不要な DOM ツリー汚染を招くため、
  * インメモリのオフスクリーン要素として完結させる。
  */
-const makeCanvas = (
-  width: number,
-  height: number
-): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } => {
+const makeCanvas = (width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } => {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -114,12 +111,7 @@ const createSeededRandom = (seed: number): (() => number) => {
 /**
  * スケッチブックの台紙（淡いクリーム色、紙の繊維、端の陰影）を描画する。
  */
-const drawPaperBase = (
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  random: () => number
-): void => {
+const drawPaperBase = (ctx: CanvasRenderingContext2D, width: number, height: number, random: () => number): void => {
   // 画用紙の地色（ごく淡いアイボリー / クリーム色）
   const baseGrad = ctx.createLinearGradient(0, 0, width, height);
   baseGrad.addColorStop(0, "#f9f7f0");
@@ -155,9 +147,7 @@ const drawPaperBase = (
     const isDark = random() > 0.4;
     const alpha = 0.02 + random() * 0.035;
 
-    ctx.strokeStyle = isDark
-      ? `rgba(90, 75, 55, ${alpha})`
-      : `rgba(255, 255, 255, ${alpha * 1.5})`;
+    ctx.strokeStyle = isDark ? `rgba(90, 75, 55, ${alpha})` : `rgba(255, 255, 255, ${alpha * 1.5})`;
     ctx.lineWidth = 0.7 + random() * 0.8;
     ctx.beginPath();
     ctx.moveTo(fx, fy);
@@ -195,11 +185,7 @@ const drawPaperBase = (
  * 穴の内部には穴の落ち影（ダークグレー）と背景の抜け感を表現し、
  * 穴のフチにはパンチ抜きの凹みハイライト・シャドウを施す。
  */
-const drawRingHoles = (
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  random: () => number
-): void => {
+const drawRingHoles = (ctx: CanvasRenderingContext2D, width: number, random: () => number): void => {
   const holeCount = 28;
   const startX = 42;
   const endX = width - 42;
@@ -219,12 +205,7 @@ const drawRingHoles = (
     ctx.fill();
 
     // 穴の内側上部の深い影
-    const innerShadow = ctx.createLinearGradient(
-      hx,
-      hy - holeRadiusY,
-      hx,
-      hy + holeRadiusY
-    );
+    const innerShadow = ctx.createLinearGradient(hx, hy - holeRadiusY, hx, hy + holeRadiusY);
     innerShadow.addColorStop(0, "rgba(10, 10, 10, 0.85)");
     innerShadow.addColorStop(0.5, "rgba(35, 35, 35, 0.4)");
     innerShadow.addColorStop(1, "rgba(60, 60, 60, 0.1)");
@@ -237,28 +218,12 @@ const drawRingHoles = (
     ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
     ctx.lineWidth = 1;
     ctx.beginPath();
-    ctx.ellipse(
-      hx,
-      hy + 1,
-      holeRadiusX + 0.5,
-      holeRadiusY + 0.5,
-      0,
-      Math.PI * 0.2,
-      Math.PI * 0.8
-    );
+    ctx.ellipse(hx, hy + 1, holeRadiusX + 0.5, holeRadiusY + 0.5, 0, Math.PI * 0.2, Math.PI * 0.8);
     ctx.stroke();
 
     ctx.strokeStyle = "rgba(70, 60, 50, 0.2)";
     ctx.beginPath();
-    ctx.ellipse(
-      hx,
-      hy - 0.5,
-      holeRadiusX + 0.5,
-      holeRadiusY + 0.5,
-      0,
-      Math.PI * 1.2,
-      Math.PI * 1.8
-    );
+    ctx.ellipse(hx, hy - 0.5, holeRadiusX + 0.5, holeRadiusY + 0.5, 0, Math.PI * 1.2, Math.PI * 1.8);
     ctx.stroke();
   }
 };
@@ -311,9 +276,7 @@ const drawMarkerLine = (
   // 赤: 指定の鮮明な赤 #d01818
   const baseColor = isAccent ? "#d01818" : "#111111";
   const edgeColor = isAccent ? "#c41515" : "#141414";
-  const bleedColor = isAccent
-    ? "rgba(208, 24, 24, 0.12)"
-    : "rgba(20, 20, 20, 0.10)";
+  const bleedColor = isAccent ? "rgba(208, 24, 24, 0.12)" : "rgba(20, 20, 20, 0.10)";
 
   ctx.lineJoin = "round";
   ctx.lineCap = "round";
@@ -381,10 +344,7 @@ const drawAdAnnotations = (
       // 本文の下に引いた勢いのある手書き下線
       ctx.save();
       const lineY = firstLineInfo.y + (isSingleLine ? 140 : 80) + (random() - 0.5) * 8;
-      const lineWidthHalf = Math.min(
-        width * 0.38,
-        firstLineInfo.textWidth * 0.52
-      );
+      const lineWidthHalf = Math.min(width * 0.38, firstLineInfo.textWidth * 0.52);
       const startX = width / 2 - lineWidthHalf + (random() - 0.5) * 15;
       const endX = width / 2 + lineWidthHalf + (random() - 0.5) * 15;
 
@@ -403,9 +363,7 @@ const drawAdAnnotations = (
       ctx.stroke();
 
       // 二度引きのわずかなにじみ
-      ctx.strokeStyle = hasAccent
-        ? "rgba(208, 24, 24, 0.3)"
-        : "rgba(20, 20, 20, 0.25)";
+      ctx.strokeStyle = hasAccent ? "rgba(208, 24, 24, 0.3)" : "rgba(20, 20, 20, 0.25)";
       ctx.lineWidth = 14;
       ctx.beginPath();
       ctx.moveTo(startX, lineY);
@@ -417,9 +375,7 @@ const drawAdAnnotations = (
       // 余白の隅（右下または左下）に素早く描き足された矢印（→）
       ctx.save();
       const isRightSide = random() > 0.3;
-      const arrowBaseX = isRightSide
-        ? width - 130 + (random() - 0.5) * 20
-        : 90 + (random() - 0.5) * 20;
+      const arrowBaseX = isRightSide ? width - 130 + (random() - 0.5) * 20 : 90 + (random() - 0.5) * 20;
       const arrowBaseY = height - 90 + (random() - 0.5) * 20;
 
       ctx.strokeStyle = markerColor;
@@ -476,10 +432,7 @@ const drawAdAnnotations = (
  * Web フォントのロードを待つと画面遷移時のチラつきやネットワーク遅延による抜けが生じるため、
  * 完全インメモリの手続き型 Canvas 2D 描画を採用した。
  */
-export const createCueCardTexture = (
-  lines: string[],
-  options?: CueCardOptions
-): THREE.CanvasTexture => {
+export const createCueCardTexture = (lines: string[], options?: CueCardOptions): THREE.CanvasTexture => {
   const width = 1024;
   const height = 768;
   const { canvas, ctx } = makeCanvas(width, height);
@@ -553,15 +506,7 @@ export const createCueCardTexture = (
 
     // 行ごとにフォントサイズと位置に微細な手書きの揺らぎを付与
     const lineFontSize = targetFontSize * (0.97 + random() * 0.06);
-    const { textWidth } = drawMarkerLine(
-      ctx,
-      lineText,
-      width / 2,
-      centerY,
-      lineFontSize,
-      isAccent,
-      random
-    );
+    const { textWidth } = drawMarkerLine(ctx, lineText, width / 2, centerY, lineFontSize, isAccent, random);
 
     if (i === 0) {
       firstLineInfo = { textWidth, y: centerY };
@@ -570,15 +515,7 @@ export const createCueCardTexture = (
 
   // 4. 余白の AD 書き足し装飾（下線や矢印）
   const hasAccent = (options?.accent ?? []).length > 0;
-  drawAdAnnotations(
-    ctx,
-    width,
-    height,
-    firstLineInfo,
-    isSingleLine,
-    hasAccent,
-    random
-  );
+  drawAdAnnotations(ctx, width, height, firstLineInfo, isSingleLine, hasAccent, random);
 
   // 5. Three.js CanvasTexture 化
   const texture = new THREE.CanvasTexture(canvas);

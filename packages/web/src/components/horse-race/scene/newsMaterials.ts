@@ -34,7 +34,7 @@ export interface DetailOptions {
 export const addDetail = <T extends THREE.MeshStandardMaterial>(material: T, options: DetailOptions): T => {
   const swizzle = options.swizzle ?? "xyz";
   const bump = options.bump ?? 0;
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     shader.uniforms.uDetail = { value: options.texture };
     if (options.uniforms) Object.assign(shader.uniforms, options.uniforms);
     shader.vertexShader = shader.vertexShader
@@ -47,11 +47,15 @@ export const addDetail = <T extends THREE.MeshStandardMaterial>(material: T, opt
         "#include <begin_vertex>",
         `#include <begin_vertex>
         vec3 detailSource = transformed;
-        ${options.space === "world" ? `
+        ${
+          options.space === "world"
+            ? `
         #ifdef USE_INSTANCING
           detailSource = (instanceMatrix * vec4(detailSource, 1.0)).xyz;
         #endif
-        detailSource = (modelMatrix * vec4(detailSource, 1.0)).xyz;` : ""}
+        detailSource = (modelMatrix * vec4(detailSource, 1.0)).xyz;`
+            : ""
+        }
         vDetailPos = detailSource.${swizzle} * ${(1 / options.period).toFixed(6)};`
       );
     shader.fragmentShader = shader.fragmentShader
@@ -187,11 +191,11 @@ export class PlanarReflection {
     const previousTarget = renderer.getRenderTarget();
     const previousShadow = renderer.shadowMap.autoUpdate;
     renderer.shadowMap.autoUpdate = false;
-    hidden.forEach((object) => (object.visible = false));
+    hidden.forEach(object => (object.visible = false));
     renderer.setRenderTarget(this.target);
     renderer.clear();
     renderer.render(scene, mirror);
-    hidden.forEach((object) => (object.visible = true));
+    hidden.forEach(object => (object.visible = true));
     renderer.setRenderTarget(previousTarget);
     renderer.shadowMap.autoUpdate = previousShadow;
   }

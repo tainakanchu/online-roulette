@@ -8,10 +8,12 @@ import type { PhotoMark, VisionInfo, VisionState } from "./turfVision";
 // https://ys223.blogspot.com/2019/04/blog-post_21.html
 export const VIDEO_WIDTH = PHOTO_WIDTH;
 export const BOARD_HEIGHT = PHOTO_HEIGHT;
-export const BOARD_WIDTH = Math.round(BOARD_HEIGHT * VISION_WIDTH / VISION_HEIGHT);
+export const BOARD_WIDTH = Math.round((BOARD_HEIGHT * VISION_WIDTH) / VISION_HEIGHT);
 const CARD = 800;
 const RANKS = ["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ"];
-const WHITE = "#ecf1fa", YELLOW = "#ffda1f", BLACK = "#04060a";
+const WHITE = "#ecf1fa",
+  YELLOW = "#ffda1f",
+  BLACK = "#04060a";
 const FONT = 'Arial, "Hiragino Sans", "Noto Sans JP", "Noto Sans TC", sans-serif';
 
 export function visionRows(info: VisionInfo, state: VisionState) {
@@ -41,7 +43,7 @@ export function photoTags(marks: PhotoMark[]) {
 
 /** 画面比率が変わっても入線写真の縦横比を保つ。 */
 export function finishFrameScale(width: number, height: number) {
-  const ratio = (width / height) / (VIDEO_WIDTH / BOARD_HEIGHT);
+  const ratio = width / height / (VIDEO_WIDTH / BOARD_HEIGHT);
   return { x: Math.min(1, 1 / ratio), y: Math.min(1, ratio) };
 }
 
@@ -57,8 +59,16 @@ export function drawVisionBoard(ctx: CanvasRenderingContext2D, info: VisionInfo 
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
   };
-  const text = (value: string, x: number, y: number, size: number, width: number, color = WHITE,
-    align: CanvasTextAlign = "center", spacing = 0) => {
+  const text = (
+    value: string,
+    x: number,
+    y: number,
+    size: number,
+    width: number,
+    color = WHITE,
+    align: CanvasTextAlign = "center",
+    spacing = 0
+  ) => {
     ctx.fillStyle = color;
     // 横線が密な「確定」「馬場」や馬名でも、発光後に字の内側がつぶれない太さ。
     ctx.font = `500 ${size}px ${FONT}`;
@@ -66,8 +76,15 @@ export function drawVisionBoard(ctx: CanvasRenderingContext2D, info: VisionInfo 
     ctx.textAlign = align;
     ctx.fillText(value, x, y, width);
   };
-  const digits = (value: string, x: number, y: number, height: number, width: number,
-    color = YELLOW, align: "center" | "right" = "center") => {
+  const digits = (
+    value: string,
+    x: number,
+    y: number,
+    height: number,
+    width: number,
+    color = YELLOW,
+    align: "center" | "right" = "center"
+  ) => {
     if (!drawNumerals(ctx, value, x, y, height, width, color, align)) {
       text(value, x, y + 2, height / 0.72, width, color, align, 2);
     }
@@ -96,7 +113,7 @@ export function drawVisionBoard(ctx: CanvasRenderingContext2D, info: VisionInfo 
     const width = CARD / columns;
     info.entries.forEach((entry, index) => {
       const x = Math.floor(index / count) * width + 12;
-      const y = 84 + (index % count + 0.5) * step;
+      const y = 84 + ((index % count) + 0.5) * step;
       rect(x, y - step * 0.43, step, step * 0.86, entry.color);
       text(String(entry.number), x + step / 2, y + 2, step * 0.8, step * 0.95, numberInk(entry.color));
       text(entry.name, x + step + 12, y + 2, step * 0.77, width - step - 40, WHITE, "left");

@@ -3,8 +3,10 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { ModelNode, ModelPart } from "./models";
 
-const rearAxle = -2.36, frontAxle = 2.65;
-const halfTrack = 0.959, hub = 0.444;
+const rearAxle = -2.36,
+  frontAxle = 2.65;
+const halfTrack = 0.959,
+  hub = 0.444;
 export const transportContacts = [rearAxle, frontAxle].flatMap(x =>
   [-halfTrack, halfTrack].map(z => new THREE.Vector3(x, 0, z))
 );
@@ -12,12 +14,23 @@ export const transportContacts = [rearAxle, frontAxle].flatMap(x =>
 // Roll the shoulder around the rim and flatten the tread under load.
 function truckTire(side: number) {
   const profile = [
-    [0, -0.116], [0.397, -0.126], [0.445, -0.113], [0.46, -0.092],
-    [0.46, 0.092], [0.445, 0.113], [0.418, 0.129], [0.362, 0.144],
-    [0.311, 0.131], [0.286, 0.135], [0.264, 0.111],
+    [0, -0.116],
+    [0.397, -0.126],
+    [0.445, -0.113],
+    [0.46, -0.092],
+    [0.46, 0.092],
+    [0.445, 0.113],
+    [0.418, 0.129],
+    [0.362, 0.144],
+    [0.311, 0.131],
+    [0.286, 0.135],
+    [0.264, 0.111],
   ];
-  const tire = new THREE.LatheGeometry(profile.map(([r, z]) => new THREE.Vector2(r, z)), 32);
-  tire.rotateX(side * Math.PI / 2);
+  const tire = new THREE.LatheGeometry(
+    profile.map(([r, z]) => new THREE.Vector2(r, z)),
+    32
+  );
+  tire.rotateX((side * Math.PI) / 2);
   const position = tire.getAttribute("position");
   for (let i = 0; i < position.count; i++) {
     const y = position.getY(i) + hub;
@@ -35,7 +48,8 @@ export function seatHorseTransport(matrix: THREE.Matrix4, height: (x: number, z:
     const point = new THREE.Vector3(distance, 0, 0).applyMatrix4(matrix);
     return height(point.x, point.z);
   };
-  const rear = at(rearAxle), front = at(frontAxle);
+  const rear = at(rearAxle),
+    front = at(frontAxle);
   const grade = (front - rear) / (frontAxle - rearAxle);
   matrix.multiply(new THREE.Matrix4().makeRotationZ(Math.atan(grade)));
   matrix.elements[13] = rear - rearAxle * grade - 0.005;
@@ -46,8 +60,13 @@ export function seatHorseTransport(matrix: THREE.Matrix4, height: (x: number, z:
 export function horseTransport(): ModelNode {
   const batches = new Map<string, THREE.BufferGeometry[]>();
   const parts: ModelPart[] = [];
-  const paint = "#dde2dc", stripe = "#255a40", seal = "#191f24", shadow = "#10151a";
-  const satin = "#919898", bright = "#d0d6d2", iron = "#444d51";
+  const paint = "#dde2dc",
+    stripe = "#255a40",
+    seal = "#191f24",
+    shadow = "#10151a";
+  const satin = "#919898",
+    bright = "#d0d6d2",
+    iron = "#444d51";
   const up = new THREE.Vector3(0, 1, 0);
   const add = (shape: THREE.BufferGeometry, color: string, x: number, y: number, z: number, name = "Coachwork") => {
     const geometry = shape.index ? shape.toNonIndexed() : shape;
@@ -60,17 +79,28 @@ export function horseTransport(): ModelNode {
     for (let i = 0; i < positions.count; i++) {
       // Road grime and the shade beneath the overhanging sill.
       const y = positions.getY(i);
-      const shade = name === "Tire"
-        ? (0.42 + 0.58 * THREE.MathUtils.smoothstep(y, 0, 0.18)) * (1 - 0.78 * THREE.MathUtils.smoothstep(y, 0.55, 0.9))
-        : 0.58 + 0.42 * THREE.MathUtils.smoothstep(y, 0, 1.38);
+      const shade =
+        name === "Tire"
+          ? (0.42 + 0.58 * THREE.MathUtils.smoothstep(y, 0, 0.18)) *
+            (1 - 0.78 * THREE.MathUtils.smoothstep(y, 0.55, 0.9))
+          : 0.58 + 0.42 * THREE.MathUtils.smoothstep(y, 0, 1.38);
       colours.setXYZ(i, base.r * shade, base.g * shade, base.b * shade);
     }
     geometry.setAttribute("color", colours);
     if (!batches.has(name)) batches.set(name, []);
     batches.get(name)!.push(geometry);
   };
-  function box(x: number, y: number, z: number, d: number, h: number, w: number,
-    color: string, radius = 0, name?: string) {
+  function box(
+    x: number,
+    y: number,
+    z: number,
+    d: number,
+    h: number,
+    w: number,
+    color: string,
+    radius = 0,
+    name?: string
+  ) {
     const g = radius ? new RoundedBoxGeometry(d, h, w, 1, radius) : new THREE.BoxGeometry(d, h, w);
     add(g, color, x, y, z, name);
   }
@@ -92,17 +122,23 @@ export function horseTransport(): ModelNode {
 
   // Chassis, running gear and the loading ramp at the tail.
   box(-0.04, 0.61, 0, 7.44, 0.35, 1.67, shadow);
-  box(-1.10, 2.15, 0, 5.54, 2.46, 2.33, paint, 0.115);
+  box(-1.1, 2.15, 0, 5.54, 2.46, 2.33, paint, 0.115);
   box(-3.89, 1.88, 0, 0.08, 2.01, 2.16, stripe);
   box(-3.89, 0.49, 0, 0.18, 0.17, 2.23, satin);
   box(-3.989, 0.493, 0, 0.026, 0.143, 0.349, "#254837");
   for (let i = 0; i < 7; i++) box(-3.94, 1.01 + i * 0.29, 0, 0.026, 0.032, 2.07, iron);
   for (const x of [rearAxle, frontAxle]) {
-    box(x, 0.43, 0, 0.20, 0.18, 2, seal);
+    box(x, 0.43, 0, 0.2, 0.18, 2, seal);
     for (const side of [-1, 1]) {
       const wheel = (offset: number, radius: number, depth: number, color: string, name?: string) =>
-        add(new THREE.CylinderGeometry(radius, radius, depth, 24).rotateX(Math.PI / 2),
-          color, x, hub, side * offset, name);
+        add(
+          new THREE.CylinderGeometry(radius, radius, depth, 24).rotateX(Math.PI / 2),
+          color,
+          x,
+          hub,
+          side * offset,
+          name
+        );
       box(x - 0.51, 0.45, side * 0.96, 0.04, 0.52, 0.34, seal);
       // Recessed wheel dish, rolled rim, vent holes and hub bolts.
       add(truckTire(side), "#333539", x, hub, side * halfTrack, "Tire");
@@ -112,12 +148,23 @@ export function horseTransport(): ModelNode {
       wheel(1.159, 0.075, 0.026, iron, "Brightwork");
       add(new THREE.TorusGeometry(0.25, 0.018, 5, 24), bright, x, 0.444, side * 1.11, "Brightwork");
       for (let i = 0; i < 8; i++) {
-        const angle = i * Math.PI / 4;
-        const u = Math.sin(angle), v = Math.cos(angle);
-        add(new THREE.CylinderGeometry(0.034, 0.034, 0.009, 8).rotateX(Math.PI / 2),
-          seal, x + u * 0.183, 0.444 + v * 0.183, side * 1.121);
-        add(new THREE.CylinderGeometry(0.014, 0.014, 0.013, 6).rotateX(Math.PI / 2),
-          iron, x + u * 0.096, 0.444 + v * 0.096, side * 1.155);
+        const angle = (i * Math.PI) / 4;
+        const u = Math.sin(angle),
+          v = Math.cos(angle);
+        add(
+          new THREE.CylinderGeometry(0.034, 0.034, 0.009, 8).rotateX(Math.PI / 2),
+          seal,
+          x + u * 0.183,
+          0.444 + v * 0.183,
+          side * 1.121
+        );
+        add(
+          new THREE.CylinderGeometry(0.014, 0.014, 0.013, 6).rotateX(Math.PI / 2),
+          iron,
+          x + u * 0.096,
+          0.444 + v * 0.096,
+          side * 1.155
+        );
       }
       add(new THREE.TorusGeometry(0.488, 0.045, 6, 20, Math.PI), iron, x, 0.444, side * 1.116);
     }
@@ -128,11 +175,15 @@ export function horseTransport(): ModelNode {
     const skin = new THREE.PlaneGeometry(5.39, 2.27);
     if (side < 0) skin.rotateY(Math.PI);
     // More than one depth-buffer step at the 200 m television lens.
-    skin.translate(-1.10, 2.15, 1.178 * side);
-    parts.push({ geometry: skin, materialName: side < 0 ? "LiveryFrontU0" : "LiveryFrontU1", color: new THREE.Color() });
-    box(-1.10, 0.94, side * 1.12, 5.43, 0.11, 0.12, iron);
-    box(-1.10, 3.29, side * 1.15, 5.42, 0.043, 0.05, satin);
-    for (const x of [-3.79, 1.58]) box(x, 2.14, side * 1.15, 0.041, 2.30, 0.055, satin);
+    skin.translate(-1.1, 2.15, 1.178 * side);
+    parts.push({
+      geometry: skin,
+      materialName: side < 0 ? "LiveryFrontU0" : "LiveryFrontU1",
+      color: new THREE.Color(),
+    });
+    box(-1.1, 0.94, side * 1.12, 5.43, 0.11, 0.12, iron);
+    box(-1.1, 3.29, side * 1.15, 5.42, 0.043, 0.05, satin);
+    for (const x of [-3.79, 1.58]) box(x, 2.14, side * 1.15, 0.041, 2.3, 0.055, satin);
     for (const x of [-3.12, -1.86, -0.6, 0.66]) {
       box(x, 2.86, side * 1.169, 0.93, 0.41, 0.066, seal, 0.03);
       box(x, 2.86, side * 1.201, 0.85, 0.34, 0.014, "#31454c", 0, "Brightwork");
@@ -159,10 +210,9 @@ export function horseTransport(): ModelNode {
   box(1.85, 1.96, 0, 0.26, 1.22, 2.15, paint, 0.065);
   box(1.99, 2.03, 0, 0.04, 1.09, 2.03, iron);
   box(2.61, 2.589, 0, 1.79, 0.15, 2.18, paint, 0.073);
-  box(2.68, 2.504, 0, 1.58, 0.063, 2.10, seal, 0.027);
+  box(2.68, 2.504, 0, 1.58, 0.063, 2.1, seal, 0.027);
   // Curved roof fairing rising to the height of the horsebox.
-  add(new RoundedBoxGeometry(1.25, 0.24, 1.91, 2, 0.118).rotateZ(-0.39),
-    paint, 2.28, 2.91, 0);
+  add(new RoundedBoxGeometry(1.25, 0.24, 1.91, 2, 0.118).rotateZ(-0.39), paint, 2.28, 2.91, 0);
   const spoiler = new THREE.Shape();
   spoiler.moveTo(1.775, 2.61);
   spoiler.lineTo(1.775, 3.152);
@@ -171,7 +221,7 @@ export function horseTransport(): ModelNode {
   spoiler.closePath();
   add(new THREE.ExtrudeGeometry(spoiler, { depth: 1.76, bevelEnabled: false }), "#adb8b7", 0, 0, -0.88);
   box(2.78, 1.539, 0, 1.63, 0.044, 2.079, "#313941");
-  box(3.33, 1.589, 0, 0.64, 0.172, 2.10, seal, 0.058);
+  box(3.33, 1.589, 0, 0.64, 0.172, 2.1, seal, 0.058);
   box(3.2, 1.703, 0.61, 0.39, 0.128, 0.61, "#222b30", 0.054);
   box(3.42, 2.391, 0, 0.082, 0.11, 0.35, seal, 0.033);
   pane([3.696, 1.535, -1.028, 3.416, 2.513, -1.028, 3.416, 2.513, 1.028, 3.696, 1.535, 1.028]);
@@ -186,7 +236,7 @@ export function horseTransport(): ModelNode {
     box(2.39, 1.831, side * 0.619, 0.057, 0.356, 0.441, "#30383f", 0.024);
     box(2.28, 2.134, side * 0.619, 0.204, 0.285, 0.457, seal, 0.077);
     box(2.14, 1.433, side * 1.107, 0.26, 0.062, 0.028, seal);
-    box(1.958, 1.22, side * 1.109, 0.014, 0.60, 0.014, iron);
+    box(1.958, 1.22, side * 1.109, 0.014, 0.6, 0.014, iron);
     box(1.941, 0.69, side * 0.924, 0.39, 0.42, 0.32, seal);
     for (const y of [0.41, 0.65]) box(1.95, y, side * 0.997, 0.41, 0.051, 0.32, satin);
     strut([3.486, 1.59, z], [3.57, 1.88, 1.328 * side], 0.023, seal);
@@ -196,7 +246,7 @@ export function horseTransport(): ModelNode {
   }
   strut([3.34, 1.47, 0.62], [2.939, 1.785, 0.62], 0.038, iron);
   add(new THREE.TorusGeometry(0.211, 0.021, 6, 20).rotateX(Math.PI / 2).rotateZ(0.62), seal, 2.94, 1.785, 0.62);
-  for (const z of [-0.67, 0.20]) {
+  for (const z of [-0.67, 0.2]) {
     strut([3.752, 1.521, z], [3.678, 1.706, z + 0.316], 0.013, shadow);
     strut([3.661, 1.76, z - 0.19], [3.678, 1.694, z + 0.527], 0.016, seal);
   }
@@ -217,8 +267,22 @@ export function horseTransport(): ModelNode {
     box(3.748, 0.866, side * 0.881, 0.083, 0.376, 0.391, iron, 0.038);
     box(3.789, 0.871, side * 0.881, 0.035, 0.268, 0.339, bright, 0.016, "Brightwork");
     for (const dz of [-0.076, 0.076]) {
-      add(new THREE.CylinderGeometry(0.062, 0.062, 0.012, 12).rotateZ(Math.PI / 2), satin, 3.811, 0.872, side * (0.882 + dz), "Brightwork");
-      add(new THREE.CylinderGeometry(0.045, 0.045, 0.009, 12).rotateZ(Math.PI / 2), "#fffbe6", 3.819, 0.872, side * (0.882 + dz), "Brightwork");
+      add(
+        new THREE.CylinderGeometry(0.062, 0.062, 0.012, 12).rotateZ(Math.PI / 2),
+        satin,
+        3.811,
+        0.872,
+        side * (0.882 + dz),
+        "Brightwork"
+      );
+      add(
+        new THREE.CylinderGeometry(0.045, 0.045, 0.009, 12).rotateZ(Math.PI / 2),
+        "#fffbe6",
+        3.819,
+        0.872,
+        side * (0.882 + dz),
+        "Brightwork"
+      );
     }
     box(3.798, 1.017, side * 0.89, 0.037, 0.061, 0.296, "#c57e30");
   }

@@ -118,7 +118,8 @@ export const BANDAGE = /* glsl */ `
   }
 `;
 
-const rx = 0.061, ry = 0.047;
+const rx = 0.061,
+  ry = 0.047;
 
 /** Keep the hood under the cheekpiece and browband. The eye opening is cut
  * from the same ellipse as the rolled lip of the guard below. */
@@ -157,32 +158,42 @@ export const HOOD = /* glsl */ `
 // Cross-section from the outside mounting flange, over the round lip,
 // back down the inside of the cup. The forward half is just a rolled seam.
 const rim = [
-  [1.25, 0.000, 0, 0x100f0f], [1.20, 0.004, 0, 0x272423],
-  [1.16, 0.006, 0.10, 0x181719], [1.09, 0.008, 0.86, 0x262428],
-  [1.07, 0.009, 0.99, 0x433e39], [1.01, 0.009, 1.00, 0x34312e],
-  [0.97, 0.006, 0.98, 0x171618], [0.98, 0.004, 0.12, 0x100f10],
+  [1.25, 0.0, 0, 0x100f0f],
+  [1.2, 0.004, 0, 0x272423],
+  [1.16, 0.006, 0.1, 0x181719],
+  [1.09, 0.008, 0.86, 0x262428],
+  [1.07, 0.009, 0.99, 0x433e39],
+  [1.01, 0.009, 1.0, 0x34312e],
+  [0.97, 0.006, 0.98, 0x171618],
+  [0.98, 0.004, 0.12, 0x100f10],
   [0.98, -0.002, 0, 0x100f10],
 ] as const;
 
 export function blinkerCups(face: ReturnType<typeof headSurface>) {
   const steps = 64;
-  const vertices: number[] = [], colors: number[] = [], indices: number[] = [];
-  const c = Math.cos(EYE.angle), s = Math.sin(EYE.angle);
+  const vertices: number[] = [],
+    colors: number[] = [],
+    indices: number[] = [];
+  const c = Math.cos(EYE.angle),
+    s = Math.sin(EYE.angle);
   for (const side of [-1, 1]) {
     for (const [row, [radius, offset, lift, tone]] of rim.entries()) {
       const color = new THREE.Color(tone);
       const start = vertices.length / 3;
       for (let i = 0; i < steps; i++) {
-        const a = 2 * Math.PI * i / steps;
-        const u = Math.cos(a), v = Math.sin(a);
+        const a = (2 * Math.PI * i) / steps;
+        const u = Math.cos(a),
+          v = Math.sin(a);
         const x = EYE.x + radius * (rx * u * c - ry * v * s);
         const y = EYE.y + radius * (rx * u * s + ry * v * c);
         const depth = THREE.MathUtils.smoothstep(-u + 0.15 * v, -0.28, 0.95) * 0.037;
         vertices.push(x, y, side * (face.flank(x, y) + offset + lift * depth));
         colors.push(color.r, color.g, color.b);
         if (row === 0) continue;
-        const j = start + i, k = start + (i + 1) % steps;
-        const left = side > 0 ? j : k, right = side > 0 ? k : j;
+        const j = start + i,
+          k = start + ((i + 1) % steps);
+        const left = side > 0 ? j : k,
+          right = side > 0 ? k : j;
         indices.push(left - steps, right - steps, left, left, right - steps, right);
       }
     }

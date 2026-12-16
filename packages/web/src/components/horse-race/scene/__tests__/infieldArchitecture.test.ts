@@ -44,16 +44,15 @@ it("一階の各入口で舗装が園路から階段につながり、段差が�
   const parts = bounds(walls);
   expect(pavilionEntrances).toHaveLength(5);
   for (const door of pavilionEntrances) {
-    for (let z = 117; z < edge-2.6; z += 0.5) {
-      const col = Math.floor((door-mapArea.x)*mapArea.scale);
-      const row = Math.floor((z-mapArea.z)*mapArea.scale);
-      expect(ground[2*(row*mapArea.width+col)]).toBeGreaterThan(162);
+    for (let z = 117; z < edge - 2.6; z += 0.5) {
+      const col = Math.floor((door - mapArea.x) * mapArea.scale);
+      const row = Math.floor((z - mapArea.z) * mapArea.scale);
+      expect(ground[2 * (row * mapArea.width + col)]).toBeGreaterThan(162);
     }
     for (let i = 0; i < 4; i++) {
-      const z = edge-1.5-(2.5-i)*0.39;
-      const below = parts.filter(p => p.min.x < door && p.max.x > door &&
-        p.min.z < z && p.max.z > z && p.min.y < 0.66);
-      expect(Math.max(...below.map(p => p.max.y))).toBeCloseTo(0.165*(i+1), 4);
+      const z = edge - 1.5 - (2.5 - i) * 0.39;
+      const below = parts.filter(p => p.min.x < door && p.max.x > door && p.min.z < z && p.max.z > z && p.min.y < 0.66);
+      expect(Math.max(...below.map(p => p.max.y))).toBeCloseTo(0.165 * (i + 1), 4);
     }
   }
 });
@@ -61,8 +60,10 @@ it("一階の各入口で舗装が園路から階段につながり、段差が�
 it("左右の階段の段鼻が屋上の高さまで続き、下の観客通路に張り出さない", () => {
   const parts = bounds(walls);
   for (const side of [-1, 1]) {
-    const noses = parts.filter(box => Math.abs(box.max.z - box.min.z - 2.4) < 0.01 && box.max.z < edge - 2.58
-      && side * (box.min.x - pavilion.x) > 0);
+    const noses = parts.filter(
+      box =>
+        Math.abs(box.max.z - box.min.z - 2.4) < 0.01 && box.max.z < edge - 2.58 && side * (box.min.x - pavilion.x) > 0
+    );
     expect(noses).toHaveLength(18);
     for (let i = 1; i < noses.length; i++) {
       expect(noses[i].max.y - noses[i - 1].max.y).toBeCloseTo(4.23 / 18, 4);
@@ -72,7 +73,7 @@ it("左右の階段の段鼻が屋上の高さまで続き、下の観客通路�
     const opening = pavilion.x + side * 44.95;
     const passage = new THREE.Box3(
       new THREE.Vector3(opening - 1.3, 4.24, edge - 4.68),
-      new THREE.Vector3(opening + 1.3, 6.24, edge - 1.7),
+      new THREE.Vector3(opening + 1.3, 6.24, edge - 1.7)
     );
     expect(parts.some(part => part.intersectsBox(passage))).toBe(false);
     const onLanding = new THREE.Vector3(opening, 4.22, edge - 3.57);
@@ -109,8 +110,8 @@ it("窓に映す観客も二つの奥行きに分かれ、入り口への通路�
     }
     expect(covered).toBeGreaterThan(0);
     for (const door of pavilionEntrances) {
-      const col = Math.floor((0.5+(door-pavilion.x)/pavilion.width)*width);
-      for (let row = 0; row < height; row++) expect(data[2*(row*width+col)+band]).toBe(0);
+      const col = Math.floor((0.5 + (door - pavilion.x) / pavilion.width) * width);
+      for (let row = 0; row < height; row++) expect(data[2 * (row * width + col) + band]).toBe(0);
     }
   }
 });

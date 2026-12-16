@@ -40,8 +40,7 @@ import { drawAvatarBadge } from "./githubAvatar";
  * - 生成処理はブラウザ（Apple M2 Max 等）で合計 200ms 以下で高速に完了するよう設計。
  */
 
-const SYSTEM_FONT_FAMILY =
-  '"Hiragino Sans", "Noto Sans JP", system-ui, -apple-system, sans-serif';
+const SYSTEM_FONT_FAMILY = '"Hiragino Sans", "Noto Sans JP", system-ui, -apple-system, sans-serif';
 
 /**
  * 決定的擬似乱数生成器（mulberry32）。固定シード値により常に同一のテクスチャを再現する。
@@ -59,8 +58,7 @@ const createSeededRandom = (initialSeed: number): (() => number) => {
   };
 };
 
-const clamp = (val: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, val));
+const clamp = (val: number, min: number, max: number): number => Math.max(min, Math.min(max, val));
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 
@@ -78,10 +76,7 @@ const createPeriodicNoise3D = (
   gridZ: number,
   rng: () => number
 ): Float32Array => {
-  const lattice = Float32Array.from(
-    { length: gridX * gridY * gridZ },
-    () => rng()
-  );
+  const lattice = Float32Array.from({ length: gridX * gridY * gridZ }, () => rng());
   const total = size * size * size;
   const output = new Float32Array(total);
 
@@ -132,20 +127,12 @@ const createPeriodicNoise3D = (
         const xi0 = xi0Arr[x];
         const xi1 = xi1Arr[x];
 
-        const x00 =
-          lattice[row00 + xi0] +
-          (lattice[row00 + xi1] - lattice[row00 + xi0]) * fx;
-        const x10 =
-          lattice[row10 + xi0] +
-          (lattice[row10 + xi1] - lattice[row10 + xi0]) * fx;
+        const x00 = lattice[row00 + xi0] + (lattice[row00 + xi1] - lattice[row00 + xi0]) * fx;
+        const x10 = lattice[row10 + xi0] + (lattice[row10 + xi1] - lattice[row10 + xi0]) * fx;
         const y0 = x00 + (x10 - x00) * fy;
 
-        const x01 =
-          lattice[row01 + xi0] +
-          (lattice[row01 + xi1] - lattice[row01 + xi0]) * fx;
-        const x11 =
-          lattice[row11 + xi0] +
-          (lattice[row11 + xi1] - lattice[row11 + xi0]) * fx;
+        const x01 = lattice[row01 + xi0] + (lattice[row01 + xi1] - lattice[row01 + xi0]) * fx;
+        const x11 = lattice[row11 + xi0] + (lattice[row11 + xi1] - lattice[row11 + xi0]) * fx;
         const y1 = x01 + (x11 - x01) * fy;
 
         output[yOffset + x] = y0 + (y1 - y0) * fz;
@@ -159,10 +146,7 @@ const createPeriodicNoise3D = (
 /**
  * 2D Canvas 要素とそのコンテキストを生成する。
  */
-const makeCanvas = (
-  width: number,
-  height: number
-): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } => {
+const makeCanvas = (width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } => {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -232,11 +216,11 @@ export const createPaddockTrackDetail = (): THREE.Data3DTexture => {
     const isDarkChip = chipRand < 0.12;
     const isBrightChip = chipRand > 0.88;
 
-    let chipBase = 0.50 + (chipRand - 0.5) * 0.12;
+    let chipBase = 0.5 + (chipRand - 0.5) * 0.12;
     if (isDarkChip) {
       chipBase = 0.15 + (chipRand / 0.12) * 0.05;
     } else if (isBrightChip) {
-      chipBase = 0.80 + ((chipRand - 0.88) / 0.12) * 0.06;
+      chipBase = 0.8 + ((chipRand - 0.88) / 0.12) * 0.06;
     }
 
     // --- R: 色むら（チップの混ざり + 低周波の踏まれたむら） ---
@@ -246,12 +230,12 @@ export const createPaddockTrackDetail = (): THREE.Data3DTexture => {
 
     // --- G: 蹄の跡や擦れ（低周波の擦れ・歩行ライン。平均 0.5） ---
     const sc = (scuffNoise[i] - 0.5) * 0.28;
-    const hoofImpression = (trampledNoise[i] > 0.65 ? 0.08 : 0.0);
-    let g = 0.50 + sc + hoofImpression;
+    const hoofImpression = trampledNoise[i] > 0.65 ? 0.08 : 0.0;
+    let g = 0.5 + sc + hoofImpression;
     g = clamp(g, 0.0, 1.0);
 
     // --- B: 粗さの揺らぎ（平均 0.7、ゴム舗装のマット感） ---
-    let b = 0.70 + (roughnessNoise[i] - 0.5) * 0.18;
+    let b = 0.7 + (roughnessNoise[i] - 0.5) * 0.18;
     // 黒チップや擦れた部分はわずかに粗さが異なる
     if (isDarkChip) {
       b -= 0.04;
@@ -260,7 +244,7 @@ export const createPaddockTrackDetail = (): THREE.Data3DTexture => {
 
     // --- A: 高さ（チップ粒の凹凸。平均 0.5） ---
     // チップ粒ごとにわずかな段差。暗いチップは沈み、明るいチップは浮き出る傾向
-    let a = 0.50 + (chipRand - 0.5) * 0.20;
+    let a = 0.5 + (chipRand - 0.5) * 0.2;
     if (isDarkChip) {
       a -= 0.08;
     } else if (isBrightChip) {
@@ -400,7 +384,7 @@ export const createPaddockBoardBackground = (): THREE.CanvasTexture => {
   const columns = [
     { text: "馬番", xRatio: 0.04, align: "left" as CanvasTextAlign },
     { text: "馬名", xRatio: 0.14, align: "left" as CanvasTextAlign },
-    { text: "馬体重", xRatio: 0.60, align: "center" as CanvasTextAlign },
+    { text: "馬体重", xRatio: 0.6, align: "center" as CanvasTextAlign },
     { text: "増減", xRatio: 0.76, align: "center" as CanvasTextAlign },
     { text: "単勝", xRatio: 0.88, align: "center" as CanvasTextAlign },
   ];
@@ -443,9 +427,7 @@ export type PaddockSignKind = "jockeyRoom" | "saddlingGate";
  * - 色空間: sRGB (THREE.SRGBColorSpace)。
  * - 意匠: 格式ある JRA 競馬場サインを踏襲した濃緑地、白文字、細い金の二重縁取り。
  */
-export const createPaddockSignTexture = (
-  kind: PaddockSignKind
-): THREE.CanvasTexture => {
+export const createPaddockSignTexture = (kind: PaddockSignKind): THREE.CanvasTexture => {
   const isJockeyRoom = kind === "jockeyRoom";
   const WIDTH = 1600;
   const HEIGHT = isJockeyRoom ? 192 : 240;
@@ -500,7 +482,7 @@ export const createPaddockSignTexture = (
 
     ctx.font = `600 52px ${SYSTEM_FONT_FAMILY}`;
     ctx.fillStyle = "rgba(240, 248, 240, 0.92)";
-    ctx.fillText("JOCKEYS' ROOM", WIDTH * 0.70, centerY);
+    ctx.fillText("JOCKEYS' ROOM", WIDTH * 0.7, centerY);
 
     // 中央の縦仕切りピン
     ctx.fillStyle = "rgba(212, 175, 55, 0.6)";
@@ -537,7 +519,11 @@ export function createZekkenTexture(number: number, name: string, design: Saddle
 }
 
 export function printZekken(
-  texture: THREE.CanvasTexture, number: number, name: string, design: Saddlecloth, avatar?: CanvasImageSource,
+  texture: THREE.CanvasTexture,
+  number: number,
+  name: string,
+  design: Saddlecloth,
+  avatar?: CanvasImageSource
 ) {
   const ctx = (texture.image as HTMLCanvasElement).getContext("2d");
   if (!ctx) return;
@@ -550,8 +536,14 @@ export function printZekken(
   texture.needsUpdate = true;
 }
 
-function printPanel(ctx: CanvasRenderingContext2D, side: number, number: number, name: string,
-  design: Saddlecloth, avatar?: CanvasImageSource) {
+function printPanel(
+  ctx: CanvasRenderingContext2D,
+  side: number,
+  number: number,
+  name: string,
+  design: Saddlecloth,
+  avatar?: CanvasImageSource
+) {
   ctx.fillStyle = design.cloth;
   ctx.fillRect(0, 0, 256, 192);
 

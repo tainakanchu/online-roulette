@@ -136,7 +136,9 @@
   border-radius: 12px;
   cursor: pointer;
   font-family: inherit;
-  transition: filter 0.2s, transform 0.1s;
+  transition:
+    filter 0.2s,
+    transform 0.1s;
 }
 
 .option-add-button:hover:not(:disabled) {

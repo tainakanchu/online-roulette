@@ -18,7 +18,7 @@ export const LanguageSwitcher: React.FC = () => {
   return (
     <div className="language-switcher">
       <select value={i18n.language} onChange={handleChange}>
-        {LANGUAGES.map((lang) => (
+        {LANGUAGES.map(lang => (
           <option key={lang.code} value={lang.code}>
             {lang.label}
           </option>

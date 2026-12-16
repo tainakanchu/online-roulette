@@ -6,7 +6,8 @@ import { distantBlocks, residentialBlocks } from "../residentialBlocks";
 
 it("stacks low residential streets beyond the third turn without covering trees, homes or the road", () => {
   const street = distantBlocks().filter(p => p.street);
-  const houses = boundaryHouses(), trees = racePlantings();
+  const houses = boundaryHouses(),
+    trees = racePlantings();
   expect(street.filter(p => p.floors === 2).length).toBeGreaterThan(40);
   expect(street.filter(p => p.floors > 2).length).toBeGreaterThan(6);
   let streetGap = Infinity;
@@ -15,8 +16,7 @@ it("stacks low residential streets beyond the third turn without covering trees,
     expect(houses.some(h => Math.hypot(h.x - p.x, h.z - p.z) < h.radius + p.radius)).toBe(false);
     // Include the rotated gable ends when measuring the road clearance.
     const angle = p.yaw + Math.atan2(0.6, 0.8);
-    const reach = Math.abs(Math.sin(angle)) * (p.width + 0.8) / 2 +
-      Math.abs(Math.cos(angle)) * (p.depth + 1) / 2;
+    const reach = (Math.abs(Math.sin(angle)) * (p.width + 0.8)) / 2 + (Math.abs(Math.cos(angle)) * (p.depth + 1)) / 2;
     streetGap = Math.min(streetGap, Math.abs(0.8 * p.z - 0.6 * p.x - 389) - reach);
   }
   expect(streetGap).toBeGreaterThan(2.5);
@@ -41,7 +41,8 @@ it("keeps rooflines and details inside their plots in three instanced batches", 
   const facade = new THREE.MeshStandardMaterial();
   const district = residentialBlocks(facade);
   const plots = distantBlocks();
-  const m = new THREE.Matrix4(), v = new THREE.Vector3();
+  const m = new THREE.Matrix4(),
+    v = new THREE.Vector3();
   let margin = Infinity;
   for (const mesh of [district.walls, district.roofs, district.penthouses]) {
     expect(mesh.count).toBeGreaterThan(0);
@@ -50,10 +51,11 @@ it("keeps rooflines and details inside their plots in three instanced batches", 
       mesh.getMatrixAt(i, m);
       v.setFromMatrixPosition(m);
       const plot = plots.find(p => Math.hypot(v.x - p.x, v.z - p.z) < p.radius)!;
-      for (const x of [-0.5, 0.5]) for (const z of [-0.5, 0.5]) {
-        v.set(x, 0, z).applyMatrix4(m);
-        margin = Math.min(margin, plot.radius - Math.hypot(v.x - plot.x, v.z - plot.z));
-      }
+      for (const x of [-0.5, 0.5])
+        for (const z of [-0.5, 0.5]) {
+          v.set(x, 0, z).applyMatrix4(m);
+          margin = Math.min(margin, plot.radius - Math.hypot(v.x - plot.x, v.z - plot.z));
+        }
     }
   }
   expect(margin).toBeGreaterThan(0);
@@ -72,8 +74,11 @@ it("leaves clearance for the stairwell glazing and both short elevations", () =>
     const size = new THREE.Vector3().setFromMatrixScale(m);
     return { inverse: m.invert(), size };
   });
-  const matrix = new THREE.Matrix4(), sample = new THREE.Vector3(), local = new THREE.Vector3();
-  let stairs = 0, clearance = Infinity;
+  const matrix = new THREE.Matrix4(),
+    sample = new THREE.Vector3(),
+    local = new THREE.Vector3();
+  let stairs = 0,
+    clearance = Infinity;
   for (let i = 0; i < walls.count; ++i) {
     const row = frontage.getZ(i);
     if (row === 5) continue; // Detached house.

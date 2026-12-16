@@ -1,5 +1,15 @@
 import { expect, it } from "vitest";
-import { Color, MathUtils, Mesh, MeshBasicMaterial, Raycaster, ShaderLib, Vector2, Vector3, type WebGLRenderer } from "three";
+import {
+  Color,
+  MathUtils,
+  Mesh,
+  MeshBasicMaterial,
+  Raycaster,
+  ShaderLib,
+  Vector2,
+  Vector3,
+  type WebGLRenderer,
+} from "three";
 import { racingCoat } from "../horseCoat";
 import { hoof, hoofMaterial } from "../horseHoof";
 import { HEEL, SOLE_DEPTH, TOE } from "../hoofSupport";
@@ -16,9 +26,10 @@ it("uses a grey's dark lower-leg pigment at the coronet, independently of white 
     return shader.uniforms.uHair.value as Color;
   };
   for (const seed of [4, 3303216448]) {
-    const hair = pigment(seed, 0), body = new Color(racingCoat(seed).body);
+    const hair = pigment(seed, 0),
+      body = new Color(racingCoat(seed).body);
     expect(hair.g / body.g).toBeGreaterThan(0.15);
-    expect(hair.g / body.g).toBeLessThan(0.30);
+    expect(hair.g / body.g).toBeLessThan(0.3);
     expect(pigment(seed, 2)).toEqual(hair);
   }
   expect(pigment(1, 0)).toEqual(new Color(racingCoat(1).body));
@@ -26,7 +37,8 @@ it("uses a grey's dark lower-leg pigment at the coronet, independently of white 
 
 it("tapers the toe toward the coronet and supports both branches of the plate under the heel", () => {
   const geometry = hoof();
-  const position = geometry.getAttribute("position"), plate = geometry.getAttribute("plate");
+  const position = geometry.getAttribute("position"),
+    plate = geometry.getAttribute("plate");
   const toeAt = (depth: number) => {
     let x = -Infinity;
     for (let i = 0; i < position.count; i++) {
@@ -77,14 +89,14 @@ it("exposes paired heel cushions and a bar beyond each collateral groove, taperi
     return -ray.intersectObject(foot)[0].point.y;
   };
   for (const side of [-1, 1]) {
-    const cushion = depth(0.014, side * 0.010);
-    const groove = depth(0.014, side * 0.020);
+    const cushion = depth(0.014, side * 0.01);
+    const groove = depth(0.014, side * 0.02);
     const bar = depth(0.014, side * 0.024);
     expect(cushion).toBeGreaterThan(depth(0.014, 0) + 0.005);
     expect(cushion).toBeGreaterThan(groove + 0.005);
     expect(bar).toBeGreaterThan(groove + 0.003);
     expect(bar).toBeLessThan(cushion);
-    expect(depth(0.062, 0)).toBeGreaterThan(depth(0.062, side * 0.010) + 0.006);
+    expect(depth(0.062, 0)).toBeGreaterThan(depth(0.062, side * 0.01) + 0.006);
   }
   foot.geometry.dispose();
   foot.material.dispose();
@@ -92,7 +104,8 @@ it("exposes paired heel cushions and a bar beyond each collateral groove, taperi
 
 it("sets four nail heads in each recessed channel without moving either bearing strip", () => {
   const geometry = hoof();
-  const p = geometry.getAttribute("position"), surface = geometry.getAttribute("plate");
+  const p = geometry.getAttribute("position"),
+    surface = geometry.getAttribute("plate");
   for (const side of [-1, 1]) {
     const heads: number[] = [];
     let recess = 0;
@@ -111,11 +124,14 @@ it("sets four nail heads in each recessed channel without moving either bearing 
 
 it("closes both heel ends around the groove with outward faces and keeps the bearing strips level", () => {
   const geometry = hoof();
-  const index = geometry.getIndex()!, position = geometry.getAttribute("position");
+  const index = geometry.getIndex()!,
+    position = geometry.getAttribute("position");
   const plate = geometry.getAttribute("plate");
   const bearing = new Set<number>();
   const covered = new Set<number>();
-  const a = new Vector3(), b = new Vector3(), c = new Vector3();
+  const a = new Vector3(),
+    b = new Vector3(),
+    c = new Vector3();
   for (let i = 0; i < index.count; i += 3) {
     const j = index.getX(i);
     if (!plate.getX(j)) continue;

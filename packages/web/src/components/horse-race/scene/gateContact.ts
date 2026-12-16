@@ -8,9 +8,14 @@ export class GateContact extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.
   private readonly profile: THREE.InstancedBufferAttribute;
 
   constructor(capacity: number) {
-    super(new THREE.PlaneGeometry().rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1,
-      vertexShader: `
+    super(
+      new THREE.PlaneGeometry().rotateX(-Math.PI / 2),
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        vertexShader: `
         attribute vec2 profile;
         varying vec2 p;
         varying vec2 falloff;
@@ -19,7 +24,7 @@ export class GateContact extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.
           falloff = profile;
           gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
         }`,
-      fragmentShader: `
+        fragmentShader: `
         varying vec2 p;
         varying vec2 falloff;
         void main() {
@@ -29,7 +34,9 @@ export class GateContact extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.
           float shade = max(0.0, 1.0 - dot(d, d));
           gl_FragColor = vec4(0.004, 0.007, 0.011, falloff.x * shade * shade);
         }`,
-    }), capacity);
+      }),
+      capacity
+    );
     this.count = 0;
     this.renderOrder = -1;
     this.profile = new THREE.InstancedBufferAttribute(new Float32Array(2 * capacity), 2);
@@ -41,20 +48,33 @@ export class GateContact extends THREE.InstancedMesh<THREE.PlaneGeometry, THREE.
   }
 
   place(x: number, z: number, length: number, width: number, opacity: number, flat = 0, yaw = 0, floor = 0) {
-    const c = Math.cos(yaw), s = Math.sin(yaw);
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw);
     this.patch.set(
-      length * c, 0, width * s, x,
-      0, 1, 0, floor + (floor > 0 ? 0.004 : 0.025),
-      -length * s, 0, width * c, z,
-      0, 0, 0, 1,
+      length * c,
+      0,
+      width * s,
+      x,
+      0,
+      1,
+      0,
+      floor + (floor > 0 ? 0.004 : 0.025),
+      -length * s,
+      0,
+      width * c,
+      z,
+      0,
+      0,
+      0,
+      1
     );
     this.setMatrixAt(this.count, this.patch);
     this.profile.setXY(this.count++, opacity, flat);
   }
 
   follow(index: number, z: number, opacity: number) {
-    this.instanceMatrix.setComponent(index,14,z);
-    this.profile.setX(index,opacity);
+    this.instanceMatrix.setComponent(index, 14, z);
+    this.profile.setX(index, opacity);
     this.instanceMatrix.needsUpdate = this.profile.needsUpdate = true;
   }
 }

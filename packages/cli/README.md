@@ -20,12 +20,12 @@ npx @tainakanchu/roulette-cli "A" "B" "C"
 
 Pick a mode with `--mode` (`-m`). Without it, the CLI spins the roulette as before.
 
-| Mode | Aliases | What it does |
-|------|---------|--------------|
-| `roulette` | `spin`, `r` | Spin and pick one item (default) |
-| `group` | `grouping`, `groups`, `g` | Split the items into random groups |
-| `battle` | `b` | Draw N times and show who got picked the most |
-| `race` | `horse`, `horse-race`, `keiba` | Horse race: the items run as horses, first past the post wins |
+| Mode       | Aliases                        | What it does                                                  |
+| ---------- | ------------------------------ | ------------------------------------------------------------- |
+| `roulette` | `spin`, `r`                    | Spin and pick one item (default)                              |
+| `group`    | `grouping`, `groups`, `g`      | Split the items into random groups                            |
+| `battle`   | `b`                            | Draw N times and show who got picked the most                 |
+| `race`     | `horse`, `horse-race`, `keiba` | Horse race: the items run as horses, first past the post wins |
 
 ### Roulette (default)
 
@@ -134,21 +134,21 @@ cat members.txt | roulette -m group -g 4 --json
 
 ## Options
 
-| Flag | Description |
-|------|-------------|
-| `--mode`, `-m <mode>` | `roulette` (default), `group`, `battle` or `race` |
-| `--quick`, `-q` | Quick mode (shorter animation) |
-| `--shuffle`, `-s` | Shuffle items first |
-| `--shuffle-count <n>` | Number of shuffles (default: 1) |
-| `--groups`, `-g <n>` | Group: number of groups (default: 2) |
-| `--size <n>` | Group: members per group (instead of `--groups`) |
-| `--theme`, `-t <theme>` | Group: `random`, `zodiac`, `element` or `color` |
-| `--draws`, `-n <n>` | Battle: number of draws (default: 100) |
-| `--distance`, `-d <meters>` | Race: distance, 1000-3600 (default: 1600) |
-| `--plain` | Print the result without animation |
-| `--json` | Print the result as JSON |
-| `--help` | Show help |
-| `--version` | Show the version |
+| Flag                        | Description                                       |
+| --------------------------- | ------------------------------------------------- |
+| `--mode`, `-m <mode>`       | `roulette` (default), `group`, `battle` or `race` |
+| `--quick`, `-q`             | Quick mode (shorter animation)                    |
+| `--shuffle`, `-s`           | Shuffle items first                               |
+| `--shuffle-count <n>`       | Number of shuffles (default: 1)                   |
+| `--groups`, `-g <n>`        | Group: number of groups (default: 2)              |
+| `--size <n>`                | Group: members per group (instead of `--groups`)  |
+| `--theme`, `-t <theme>`     | Group: `random`, `zodiac`, `element` or `color`   |
+| `--draws`, `-n <n>`         | Battle: number of draws (default: 100)            |
+| `--distance`, `-d <meters>` | Race: distance, 1000-3600 (default: 1600)         |
+| `--plain`                   | Print the result without animation                |
+| `--json`                    | Print the result as JSON                          |
+| `--help`                    | Show help                                         |
+| `--version`                 | Show the version                                  |
 
 ## Development
 

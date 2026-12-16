@@ -108,7 +108,7 @@ export const drawNews = (ctx: Ctx, news: RecorderNews, width: number, height: nu
   ctx.fillRect(pad, top, 3 * u, bugH);
   signature(pad + 12 * u, top + bugH / 2, 22);
   const date = new Date();
-  const clock = [date.getHours(), date.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
+  const clock = [date.getHours(), date.getMinutes()].map(n => String(n).padStart(2, "0")).join(":");
   ctx.fillStyle = "rgba(12, 29, 38, .76)";
   ctx.fillRect(pad + 110 * u, top, 61 * u, bugH);
   label(clock, pad + 118 * u, top + bugH / 2, 17, "#fffdf7");
@@ -120,13 +120,16 @@ export const drawNews = (ctx: Ctx, news: RecorderNews, width: number, height: nu
   }
 
   if (news.shot === "mainSingle" && news.shoulder && width / height > 1.15) {
-    const sw = width * 0.315, sh = sw * 9 / 16;
-    const x = width - pad - sw, y = height * 0.16;
+    const sw = width * 0.315,
+      sh = (sw * 9) / 16;
+    const x = width - pad - sw,
+      y = height * 0.16;
     ctx.save();
     ctx.globalAlpha = easeOut(clamp01(t / 0.35));
     const photo = news.shoulder;
     const scale = Math.max(sw / photo.width, sh / photo.height);
-    const cropW = sw / scale, cropH = sh / scale;
+    const cropW = sw / scale,
+      cropH = sh / scale;
     ctx.drawImage(photo, (photo.width - cropW) / 2, (photo.height - cropH) / 2, cropW, cropH, x, y, sw, sh);
     ctx.strokeStyle = "rgba(250,245,230,.6)";
     ctx.lineWidth = u;
@@ -172,7 +175,9 @@ export const drawNews = (ctx: Ctx, news: RecorderNews, width: number, height: nu
     const base = captionTop - 17 * u;
     ctx.save();
     const open = easeOut(clamp01(t / 0.4));
-    ctx.beginPath(); ctx.rect(pad, base - 79 * u, (width - 2 * pad) * open, 81 * u); ctx.clip();
+    ctx.beginPath();
+    ctx.rect(pad, base - 79 * u, (width - 2 * pad) * open, 81 * u);
+    ctx.clip();
     ctx.font = font(700, 30 * u);
     const band = Math.min(width - 2 * pad, ctx.measureText(news.telop).width + 50 * u);
     ctx.fillStyle = gold;
@@ -190,7 +195,13 @@ export const drawNews = (ctx: Ctx, news: RecorderNews, width: number, height: nu
 };
 
 /** 競馬場とスタジオの切り替えに挟む黒 */
-export const drawBlackout = (ctx: Ctx, blackout: RecorderBlackout, width: number, height: number, now = performance.now()) => {
+export const drawBlackout = (
+  ctx: Ctx,
+  blackout: RecorderBlackout,
+  width: number,
+  height: number,
+  now = performance.now()
+) => {
   if (blackout.kind === "none") return;
   const p = clamp01((now - blackout.since) / BLACKOUT_MS);
   const alpha = blackout.kind === "in" ? easeIn(p) : 1 - easeOut(p);

@@ -15,8 +15,13 @@ const RELAXATION_PASSES = 3;
  * distance each runner has covered (and therefore the finishing order and
  * times decided by the draw) is passed through from `plan` untouched.
  */
-export function resolveRaceLanes(plan: RunningLine, meters: number, duration: number,
-  gates: number[], halfWidth: number): RunningLine {
+export function resolveRaceLanes(
+  plan: RunningLine,
+  meters: number,
+  duration: number,
+  gates: number[],
+  halfWidth: number
+): RunningLine {
   const count = gates.length;
   const limit = Math.max(1, Math.ceil((Math.max(0, duration) * 2 + 30) / STEP));
   const rail = Math.max(0, halfWidth - 0.1 - HALF_WIDTH);
@@ -24,7 +29,8 @@ export function resolveRaceLanes(plan: RunningLine, meters: number, duration: nu
   const lanes: number[][] = gates.map(z => [clampLane(z)]);
   const z = Float64Array.from(lanes, curve => curve[0]);
   const x = new Float64Array(count);
-  let end = 0, corrected = false;
+  let end = 0,
+    corrected = false;
   for (let frame = 1; frame <= limit; frame++) {
     end = frame * STEP;
     let finished = 0;
@@ -47,9 +53,9 @@ export function resolveRaceLanes(plan: RunningLine, meters: number, duration: nu
           const overlap = HALF_WIDTH * 2 - Math.abs(dz);
           if (overlap <= 0) continue;
           corrected = true;
-          const side = dz !== 0 ? Math.sign(dz) : (a < b ? 1 : -1);
-          z[a] = clampLane(z[a] - side * overlap / 2);
-          z[b] = clampLane(z[b] + side * overlap / 2);
+          const side = dz !== 0 ? Math.sign(dz) : a < b ? 1 : -1;
+          z[a] = clampLane(z[a] - (side * overlap) / 2);
+          z[b] = clampLane(z[b] + (side * overlap) / 2);
         }
       }
     }

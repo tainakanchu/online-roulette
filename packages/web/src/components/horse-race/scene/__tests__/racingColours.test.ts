@@ -9,7 +9,8 @@ function luminance(hex: string) {
 }
 
 function contrast(a: string, b: string) {
-  const x = luminance(a), y = luminance(b);
+  const x = luminance(a),
+    y = luminance(b);
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 

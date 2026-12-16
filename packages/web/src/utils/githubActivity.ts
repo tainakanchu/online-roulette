@@ -13,16 +13,12 @@ export class GitHubFetchError extends Error {
   }
 }
 
-export const fetchGitHubActivity = async (
-  login: string,
-  now = Date.now()
-): Promise<GitHubActivity> => {
+export const fetchGitHubActivity = async (login: string, now = Date.now()): Promise<GitHubActivity> => {
   let response: Response;
   try {
-    response = await fetch(
-      `https://api.github.com/users/${encodeURIComponent(login)}/events/public?per_page=100`,
-      { headers: { Accept: "application/vnd.github+json" } }
-    );
+    response = await fetch(`https://api.github.com/users/${encodeURIComponent(login)}/events/public?per_page=100`, {
+      headers: { Accept: "application/vnd.github+json" },
+    });
   } catch {
     throw new GitHubFetchError("network error", "network");
   }

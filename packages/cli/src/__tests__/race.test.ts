@@ -17,21 +17,21 @@ const NAMES = ["Deep", "Gold", "Orfevre", "Kitasan", "Almond"];
 describe("buildRaceField", () => {
   it("builds a race card with styles, odds and marks", () => {
     const field = buildRaceField(NAMES, 1600, 200);
-    expect(field.map((e) => e.number)).toEqual([1, 2, 3, 4, 5]);
-    field.forEach((e) => {
+    expect(field.map(e => e.number)).toEqual([1, 2, 3, 4, 5]);
+    field.forEach(e => {
       expect(["front", "stalker", "closer", "deep"]).toContain(e.style);
       expect(e.odds).toBeGreaterThanOrEqual(1.1);
       expect(e.rating).toBe(70);
     });
     // 本命 ◎ はちょうど 1 頭、人気は 1..n
-    expect(field.filter((e) => e.mark === "◎")).toHaveLength(1);
-    expect(field.map((e) => e.popularity).sort()).toEqual([1, 2, 3, 4, 5]);
+    expect(field.filter(e => e.mark === "◎")).toHaveLength(1);
+    expect(field.map(e => e.popularity).sort()).toEqual([1, 2, 3, 4, 5]);
   });
 
   it("keeps the same style for the same name", () => {
     const a = buildRaceField(NAMES, 1600, 10);
     const b = buildRaceField([...NAMES].reverse(), 2400, 10);
-    expect(b.find((e) => e.name === "Deep")?.style).toBe(a[0].style);
+    expect(b.find(e => e.name === "Deep")?.style).toBe(a[0].style);
   });
 });
 
@@ -46,7 +46,7 @@ describe("race playback", () => {
   });
 
   it("starts everyone at the gate and brings the winner home at winnerTime", () => {
-    expect(progressAt(race, 0).every((p) => p === 0)).toBe(true);
+    expect(progressAt(race, 0).every(p => p === 0)).toBe(true);
     const atFinish = progressAt(race, winnerTime(race));
     expect(atFinish[race.winner]).toBeCloseTo(1, 5);
     expect(raceAnimationDone(race, 0)).toBe(false);
@@ -56,7 +56,7 @@ describe("race playback", () => {
   it("orders finished horses by the official result", () => {
     const end = winnerTime(race) * MAX_TAIL_FACTOR;
     const order = runningOrderAt(race, end);
-    const finished = order.filter((h) => progressAt(race, end)[h] >= 1);
+    const finished = order.filter(h => progressAt(race, end)[h] >= 1);
     expect(finished).toEqual(race.order.slice(0, finished.length));
     expect(order[0]).toBe(race.winner);
   });

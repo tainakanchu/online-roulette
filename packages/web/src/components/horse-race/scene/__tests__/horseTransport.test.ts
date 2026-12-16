@@ -6,7 +6,9 @@ import { horseTransport, seatHorseTransport, transportContacts } from "../horseT
 // the batch merger live in Three's ESM-only addons.
 vi.mock("three/examples/jsm/geometries/RoundedBoxGeometry.js", () => ({
   RoundedBoxGeometry: class extends THREE.BoxGeometry {
-    constructor(d: number, h: number, w: number) { super(d, h, w); }
+    constructor(d: number, h: number, w: number) {
+      super(d, h, w);
+    }
   },
 }));
 vi.mock("three/examples/jsm/utils/BufferGeometryUtils.js", () => ({

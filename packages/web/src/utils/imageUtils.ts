@@ -1,8 +1,4 @@
-import {
-  COLORS,
-  getColorBrightness,
-  type GroupResult,
-} from "@tainakanchu/roulette-core";
+import { COLORS, getColorBrightness, type GroupResult } from "@tainakanchu/roulette-core";
 import { sortBattleRows, truncateLabel } from "./imageLayout";
 
 export { sortBattleRows, truncateLabel } from "./imageLayout";
@@ -45,7 +41,7 @@ export const downloadImage = (blob: Blob, filename: string): void => {
 /** キャンバスをPNGのBlobに変換する */
 export const canvasToBlob = (canvas: HTMLCanvasElement): Promise<Blob> =>
   new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
+    canvas.toBlob(blob => {
       if (blob) resolve(blob);
       else reject(new Error("Failed to generate image blob"));
     }, "image/png");
@@ -78,11 +74,7 @@ const createScaledCanvas = (
 };
 
 /** 背景（ダークパープルのグラデーション）を描画する */
-const drawBackground = (
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number
-): void => {
+const drawBackground = (ctx: CanvasRenderingContext2D, width: number, height: number): void => {
   const gradient = ctx.createLinearGradient(0, 0, 0, height);
   gradient.addColorStop(0, BG_TOP);
   gradient.addColorStop(1, BG_BOTTOM);
@@ -91,11 +83,7 @@ const drawBackground = (
 };
 
 /** ヘッダー（アプリ名 + サブタイトル）を描画する */
-const drawHeader = (
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  subtitle: string
-): void => {
+const drawHeader = (ctx: CanvasRenderingContext2D, width: number, subtitle: string): void => {
   ctx.textAlign = "center";
   ctx.fillStyle = TEXT_MAIN;
   ctx.font = "bold 26px sans-serif";
@@ -109,12 +97,7 @@ const drawHeader = (
 };
 
 /** フッター（日時）を描画する */
-const drawFooter = (
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  language: string
-): void => {
+const drawFooter = (ctx: CanvasRenderingContext2D, width: number, height: number, language: string): void => {
   ctx.textAlign = "center";
   ctx.fillStyle = TEXT_SUB;
   ctx.font = "14px sans-serif";
@@ -122,11 +105,8 @@ const drawFooter = (
 };
 
 /** キャンバス上で幅に収まるように切り詰める */
-const fitText = (
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number
-): string => truncateLabel(text, maxWidth, (value) => ctx.measureText(value).width);
+const fitText = (ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string =>
+  truncateLabel(text, maxWidth, value => ctx.measureText(value).width);
 
 /* =========================================================================
  * バトルモードの結果画像
@@ -173,8 +153,7 @@ export const generateBattleResultImage = ({
   const winnerCardHeight = 96;
   const footerHeight = 46;
   const width = IMAGE_WIDTH;
-  const height =
-    headerHeight + rowsHeight + 18 + winnerCardHeight + footerHeight;
+  const height = headerHeight + rowsHeight + 18 + winnerCardHeight + footerHeight;
 
   const { canvas, ctx } = createScaledCanvas(width, height);
 
@@ -185,15 +164,10 @@ export const generateBattleResultImage = ({
   ctx.textAlign = "center";
   ctx.fillStyle = TEXT_SUB;
   ctx.font = "13px sans-serif";
-  ctx.fillText(
-    `${labels.drawsLabel} ${drawCount.toLocaleString(language)}`,
-    width / 2,
-    90
-  );
+  ctx.fillText(`${labels.drawsLabel} ${drawCount.toLocaleString(language)}`, width / 2, 90);
 
   const maxCount = rows.reduce((max, row) => Math.max(max, row.count), 0);
-  const barMaxWidth =
-    width - IMAGE_PADDING - BATTLE_COUNT_WIDTH - BATTLE_BAR_X - 8;
+  const barMaxWidth = width - IMAGE_PADDING - BATTLE_COUNT_WIDTH - BATTLE_BAR_X - 8;
 
   rows.forEach((row, i) => {
     const y = headerHeight + i * BATTLE_ROW_STEP;
@@ -211,11 +185,7 @@ export const generateBattleResultImage = ({
     ctx.textAlign = "left";
     ctx.fillStyle = isWinner ? ACCENT : TEXT_MAIN;
     ctx.font = isWinner ? "bold 15px sans-serif" : "15px sans-serif";
-    ctx.fillText(
-      fitText(ctx, row.label, BATTLE_LABEL_WIDTH),
-      BATTLE_LABEL_X,
-      centerY
-    );
+    ctx.fillText(fitText(ctx, row.label, BATTLE_LABEL_WIDTH), BATTLE_LABEL_X, centerY);
 
     // バーの背景
     ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
@@ -244,11 +214,7 @@ export const generateBattleResultImage = ({
     ctx.textAlign = "left";
     ctx.fillStyle = TEXT_SUB;
     ctx.font = "14px sans-serif";
-    ctx.fillText(
-      `+${hiddenCount}`,
-      BATTLE_LABEL_X,
-      headerHeight + rows.length * BATTLE_ROW_STEP + 14
-    );
+    ctx.fillText(`+${hiddenCount}`, BATTLE_LABEL_X, headerHeight + rows.length * BATTLE_ROW_STEP + 14);
   }
 
   // 勝者カード
@@ -304,13 +270,10 @@ export const generateGroupResultImage = ({
 }): Promise<Blob> => {
   const columns = groups.length <= 1 ? 1 : 2;
   const width = IMAGE_WIDTH;
-  const cardWidth =
-    (width - IMAGE_PADDING * 2 - GROUP_CARD_GAP * (columns - 1)) / columns;
+  const cardWidth = (width - IMAGE_PADDING * 2 - GROUP_CARD_GAP * (columns - 1)) / columns;
 
   const cardHeight = (group: GroupResult): number =>
-    GROUP_HEADER_HEIGHT +
-    GROUP_LIST_PADDING * 2 +
-    Math.max(group.items.length, 1) * GROUP_MEMBER_HEIGHT;
+    GROUP_HEADER_HEIGHT + GROUP_LIST_PADDING * 2 + Math.max(group.items.length, 1) * GROUP_MEMBER_HEIGHT;
 
   // 行ごとの高さ（その行で一番高いカードに揃える）
   const rowHeights: number[] = [];
@@ -321,9 +284,7 @@ export const generateGroupResultImage = ({
 
   const headerHeight = 96;
   const footerHeight = 46;
-  const gridHeight =
-    rowHeights.reduce((sum, h) => sum + h, 0) +
-    Math.max(rowHeights.length - 1, 0) * GROUP_CARD_GAP;
+  const gridHeight = rowHeights.reduce((sum, h) => sum + h, 0) + Math.max(rowHeights.length - 1, 0) * GROUP_CARD_GAP;
   const height = headerHeight + gridHeight + footerHeight;
 
   const { canvas, ctx } = createScaledCanvas(width, height);
@@ -335,11 +296,7 @@ export const generateGroupResultImage = ({
     const rowIndex = Math.floor(index / columns);
     const colIndex = index % columns;
     const x = IMAGE_PADDING + colIndex * (cardWidth + GROUP_CARD_GAP);
-    const y =
-      headerHeight +
-      rowHeights
-        .slice(0, rowIndex)
-        .reduce((sum, h) => sum + h + GROUP_CARD_GAP, 0);
+    const y = headerHeight + rowHeights.slice(0, rowIndex).reduce((sum, h) => sum + h + GROUP_CARD_GAP, 0);
     const currentHeight = rowHeights[rowIndex];
 
     // カード（角丸でクリップしてからヘッダー/本体を塗る）
@@ -361,8 +318,7 @@ export const generateGroupResultImage = ({
     ctx.stroke();
 
     // ヘッダーのテキスト
-    const headerTextColor =
-      getColorBrightness(group.color) > 128 ? "#1a1330" : "#ffffff";
+    const headerTextColor = getColorBrightness(group.color) > 128 ? "#1a1330" : "#ffffff";
     const memberText = labels.membersLabel(group.items.length);
     ctx.font = "12px sans-serif";
     const memberTextWidth = ctx.measureText(memberText).width;
@@ -370,11 +326,7 @@ export const generateGroupResultImage = ({
     ctx.textAlign = "left";
     ctx.fillStyle = headerTextColor;
     ctx.font = "bold 15px sans-serif";
-    ctx.fillText(
-      fitText(ctx, group.label, cardWidth - 28 - memberTextWidth - 10),
-      x + 14,
-      y + 26
-    );
+    ctx.fillText(fitText(ctx, group.label, cardWidth - 28 - memberTextWidth - 10), x + 14, y + 26);
 
     ctx.textAlign = "right";
     ctx.font = "12px sans-serif";
@@ -384,12 +336,7 @@ export const generateGroupResultImage = ({
     ctx.textAlign = "left";
     ctx.font = "14px sans-serif";
     group.items.forEach((item, i) => {
-      const itemY =
-        y +
-        GROUP_HEADER_HEIGHT +
-        GROUP_LIST_PADDING +
-        i * GROUP_MEMBER_HEIGHT +
-        18;
+      const itemY = y + GROUP_HEADER_HEIGHT + GROUP_LIST_PADDING + i * GROUP_MEMBER_HEIGHT + 18;
 
       if (i > 0) {
         ctx.fillStyle = "rgba(255, 255, 255, 0.1)";
@@ -478,8 +425,7 @@ export const generateHorseRaceResultImage = ({
   const photoY = headerHeight;
   const cardY = photoY + RACE_PHOTO_HEIGHT + 16;
   const rowsY = cardY + winnerCardHeight + 18;
-  const height =
-    rowsY + rows.length * RACE_ROW_STEP + betHeight + footerHeight;
+  const height = rowsY + rows.length * RACE_ROW_STEP + betHeight + footerHeight;
 
   const { canvas, ctx } = createScaledCanvas(width, height);
 
@@ -562,11 +508,7 @@ export const generateHorseRaceResultImage = ({
     ctx.textAlign = "left";
     ctx.fillStyle = isWinner ? ACCENT : TEXT_MAIN;
     ctx.font = isWinner ? "bold 15px sans-serif" : "15px sans-serif";
-    ctx.fillText(
-      fitText(ctx, row.name, width - IMAGE_PADDING - detailWidth - nameX - 8),
-      nameX,
-      centerY + 5
-    );
+    ctx.fillText(fitText(ctx, row.name, width - IMAGE_PADDING - detailWidth - nameX - 8), nameX, centerY + 5);
 
     ctx.textAlign = "right";
     ctx.fillStyle = TEXT_SUB;
@@ -578,11 +520,7 @@ export const generateHorseRaceResultImage = ({
     ctx.textAlign = "center";
     ctx.fillStyle = betHit ? ACCENT : TEXT_SUB;
     ctx.font = betHit ? "bold 16px sans-serif" : "15px sans-serif";
-    ctx.fillText(
-      fitText(ctx, betResult, contentWidth),
-      width / 2,
-      rowsY + rows.length * RACE_ROW_STEP + 32
-    );
+    ctx.fillText(fitText(ctx, betResult, contentWidth), width / 2, rowsY + rows.length * RACE_ROW_STEP + 32);
   }
 
   drawFooter(ctx, width, height, language);

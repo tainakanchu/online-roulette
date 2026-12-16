@@ -9,11 +9,7 @@ interface ModeSwitcherProps {
   disabled?: boolean;
 }
 
-export const ModeSwitcher: FC<ModeSwitcherProps> = ({
-  mode,
-  onChange,
-  disabled = false,
-}) => {
+export const ModeSwitcher: FC<ModeSwitcherProps> = ({ mode, onChange, disabled = false }) => {
   const { t } = useTranslation();
 
   return (

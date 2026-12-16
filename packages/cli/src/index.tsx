@@ -36,9 +36,7 @@ const main = async () => {
   if (error) return fail(error);
 
   const result = runPlain(mode, items, settings);
-  process.stdout.write(
-    output === "json" ? `${JSON.stringify(result.json, null, 2)}\n` : `${result.text}\n`
-  );
+  process.stdout.write(output === "json" ? `${JSON.stringify(result.json, null, 2)}\n` : `${result.text}\n`);
 };
 
 main().catch((error: unknown) => {

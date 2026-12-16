@@ -403,7 +403,7 @@
 }
 
 .race-stage-wrap.on-air :is(.race-name-toggle, .race-fullscreen-button, .race-stage-actions) {
-  transition: opacity .22s ease;
+  transition: opacity 0.22s ease;
 }
 
 .race-stage-wrap.on-air:not(.controls-visible):not(:has(:focus-visible))
@@ -446,7 +446,9 @@
   color: #fff;
   background: rgba(5, 28, 33, 0.9);
   border-left: 3px solid #f2cd81;
-  font: 700 22px / 1.25 system-ui, sans-serif;
+  font:
+    700 22px / 1.25 system-ui,
+    sans-serif;
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
@@ -617,9 +619,7 @@
   --ink: #1b1b1b;
   --red: #c62828;
   color: var(--ink);
-  background:
-    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.018) 0 2px, transparent 2px 4px),
-    var(--paper);
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.018) 0 2px, transparent 2px 4px), var(--paper);
   border-radius: 6px;
   padding: 14px 12px 12px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
@@ -1306,8 +1306,13 @@
     grid-row: 1 / 4;
   }
 
-  .paddock-telop-name { font-size: 16px; }
-  .paddock-telop-weight, .paddock-telop-odds { font-size: 12px; }
+  .paddock-telop-name {
+    font-size: 16px;
+  }
+  .paddock-telop-weight,
+  .paddock-telop-odds {
+    font-size: 12px;
+  }
 }
 
 /* 騎乗合図（止まーれー） */

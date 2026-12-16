@@ -68,12 +68,7 @@ const torusDelta = (val: number, center: number, period: number) => {
  * ボクセルごとに関数呼び出しを行って格子点を参照・補間する方式では関数呼び出しコストで
  * 100ms 以上消費してしまうが、ループ展開と補間係数事前計算により数ミリ秒で全格子展開が完了するため。
  */
-const createPeriodicNoise3D = (
-  gridX: number,
-  gridY: number,
-  gridZ: number,
-  random: () => number
-): Float32Array => {
+const createPeriodicNoise3D = (gridX: number, gridY: number, gridZ: number, random: () => number): Float32Array => {
   const lattice = Float32Array.from({ length: gridX * gridY * gridZ }, () => random());
   const at = (gx: number, gy: number, gz: number) =>
     lattice[(wrap(gz, gridZ) * gridY + wrap(gy, gridY)) * gridX + wrap(gx, gridX)];

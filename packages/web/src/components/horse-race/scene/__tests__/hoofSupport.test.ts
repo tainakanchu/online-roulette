@@ -25,9 +25,11 @@ it("keeps the tip of the pastern inside the hoof as the fetlock takes weight", (
 
 it("bears on the open shoe, leaving the frog and sole clear of the ground", () => {
   const model = hoof();
-  const p = model.getAttribute("position"), plate = model.getAttribute("plate");
+  const p = model.getAttribute("position"),
+    plate = model.getAttribute("plate");
   const bearing: number[] = [];
-  let tissueDepth = 0, heelGap = Infinity;
+  let tissueDepth = 0,
+    heelGap = Infinity;
   for (let i = 0; i < p.count; i++) {
     if (!plate.getX(i)) tissueDepth = Math.max(tissueDepth, -p.getY(i));
     else if (p.getX(i) < 0) heelGap = Math.min(heelGap, Math.abs(p.getZ(i)));
@@ -46,16 +48,17 @@ it("plants the actual hoof rim instead of rotating the toe into the ground at pu
   const vertices = model.getAttribute("position");
   const sample = { x: 0, y: 0, z: 0, dirX: 1, dirZ: 0 };
   const target = { ankleY: 0, pitch: 0 };
-  const grades = [0, -0.02, 0.02, ...[0, 25, 78, 148].map(m =>
-    gradeAt(DIRT_CHUTE, FINISH_S - 1200 + m, 7, sample))];
+  const grades = [0, -0.02, 0.02, ...[0, 25, 78, 148].map(m => gradeAt(DIRT_CHUTE, FINISH_S - 1200 + m, 7, sample))];
   for (const grade of grades) {
     for (const x of [-1.5, -0.6, 0.6, 1.5]) {
-      for (const pitch of [-0.17, -0.10, 0, 0.06]) {
+      for (const pitch of [-0.17, -0.1, 0, 0.06]) {
         const pose = supportHoof(x, 0, pitch, grade, target);
-        const sin = Math.sin(pose.pitch), cos = Math.cos(pose.pitch);
+        const sin = Math.sin(pose.pitch),
+          cos = Math.cos(pose.pitch);
         let lowest = Infinity;
         for (let i = 0; i < vertices.count; i++) {
-          const vx = vertices.getX(i), vy = vertices.getY(i);
+          const vx = vertices.getX(i),
+            vy = vertices.getY(i);
           const px = x + vx * cos - vy * sin;
           const py = pose.ankleY + vx * sin + vy * cos;
           lowest = Math.min(lowest, py - grade * px);

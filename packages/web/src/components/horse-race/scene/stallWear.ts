@@ -8,7 +8,8 @@ import { axleOffset } from "./gateWheel";
 export function placeStallWear(uniforms: CourseUniforms, gate: Object3D, lanes: readonly number[], pitch: number) {
   const count = lanes.length;
   const offset = count ? (lanes[0] + lanes[count - 1]) * 0.5 : 0;
-  const x = Math.cos(gate.rotation.y), z = -Math.sin(gate.rotation.y);
+  const x = Math.cos(gate.rotation.y),
+    z = -Math.sin(gate.rotation.y);
   uniforms.uStallFrame.value.set(gate.position.x - z * offset, gate.position.z + x * offset, x, z);
   uniforms.uStallGrid.value.set(count * pitch * 0.5, count ? 1 / pitch : 0);
 }

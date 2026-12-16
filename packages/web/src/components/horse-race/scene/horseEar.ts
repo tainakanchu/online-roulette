@@ -2,17 +2,19 @@ import * as THREE from "three";
 import { centroidColors } from "./centroidColors";
 
 const { smoothstep } = THREE.MathUtils;
-const rows = 24, sides = 40;
+const rows = 24,
+  sides = 40;
 
 // Local tangent frame (column-major) and second derivatives of the
 // forehead within 6 cm of the right ear pivot. Mirror z for the left.
 export const EAR_SOCKET = {
   frame: [0.835, 0.551, 0, 0.347, -0.525, 0.777, -0.428, 0.649, 0.629],
-  curvature: [3.70, -1.35, -1.35, 7.31],
+  curvature: [3.7, -1.35, -1.35, 7.31],
 } as const;
 
 function section(t: number, u: number, front: boolean) {
-  const span = Math.sin(Math.PI * t), open = smoothstep(t, 0.18, 0.48);
+  const span = Math.sin(Math.PI * t),
+    open = smoothstep(t, 0.18, 0.48);
   const socket = 1 - smoothstep(t, 0.12, 0.38);
   const width = 0.029 * (1 - t) + 0.023 * span ** 0.84 + 0.006 * Math.sqrt(1 - t);
   const arch = 0.53 * (1 - t) + 0.78 * span ** 0.75;
@@ -27,8 +29,11 @@ function section(t: number, u: number, front: boolean) {
   // Flare the base into the poll and taper the buried end, so the
   // flat cap cannot rotate out through the skin when the ears pin back.
   const taper = 0.18 + 0.82 * smoothstep(t, 0, 0.042);
-  const x = -0.017 * t * t + 0.011 * span + 0.009 * u * span
-    + (arch + 0.28 * socket) * taper * (fold + (front ? wall : -wall) - spine);
+  const x =
+    -0.017 * t * t +
+    0.011 * span +
+    0.009 * u * span +
+    (arch + 0.28 * socket) * taper * (fold + (front ? wall : -wall) - spine);
   const z = (width + 0.004 * socket) * taper * u + 0.008 * t * t - 0.008 * span;
   return { x, y: 0.211 * t - 0.041, z, rim, keel, open };
 }
@@ -36,9 +41,15 @@ function section(t: number, u: number, front: boolean) {
 /** One continuous cartilage shell and the hairs rooted in it. Feed the
  * existing two ear instances so all detail follows their swivel. */
 export function earShell(coat: string) {
-  const positions: number[] = [], colors: number[] = [], uv: number[] = [], index: number[] = [];
-  const base = new THREE.Color(coat), dark = new THREE.Color("#160f12"), c = new THREE.Color();
-  const hair = new THREE.Color("#bcaa93"), lining = new THREE.Color("#4f3532");
+  const positions: number[] = [],
+    colors: number[] = [],
+    uv: number[] = [],
+    index: number[] = [];
+  const base = new THREE.Color(coat),
+    dark = new THREE.Color("#160f12"),
+    c = new THREE.Color();
+  const hair = new THREE.Color("#bcaa93"),
+    lining = new THREE.Color("#4f3532");
   const fringe: number[] = [];
   const add = (x: number, y: number, z: number, u: number, t: number, strand = -1) => {
     positions.push(x, y, z);
@@ -47,11 +58,13 @@ export function earShell(coat: string) {
     colors.push(c.r, c.g, c.b);
   };
   for (let row = 0; row < rows; row++) {
-    const t = row / rows, tip = smoothstep(t, 0.57, 0.95);
+    const t = row / rows,
+      tip = smoothstep(t, 0.57, 0.95);
     const leaf = smoothstep(t, 0.22, 0.48);
     for (let col = 0; col < sides; col++) {
-      const angle = col * Math.PI * 2 / sides;
-      const u = Math.sin(angle), front = Math.cos(angle) > 0;
+      const angle = (col * Math.PI * 2) / sides;
+      const u = Math.sin(angle),
+        front = Math.cos(angle) > 0;
       const { x, y, z, rim, keel, open } = section(t, u, front);
       const edge = smoothstep(Math.abs(u), 0.65, 0.98);
       c.copy(base);
@@ -64,7 +77,8 @@ export function earShell(coat: string) {
       }
       c.lerp(dark, (0.71 * edge + (1 - edge) * 0.88 * tip) * leaf);
       add(x, y, z, u, t);
-      const a = row * sides + col, next = row * sides + (col + 1) % sides;
+      const a = row * sides + col,
+        next = row * sides + ((col + 1) % sides);
       if (row < rows - 1) index.push(a, a + sides, next, next, a + sides, next + sides);
       else index.push(a, rows * sides, next);
       if (row === 0) index.push(a, next, rows * sides + 1);
@@ -78,32 +92,36 @@ export function earShell(coat: string) {
   // Hair follows the rim for a few millimetres before curling across
   // the cup. A shorter fringe catches the sun on the back silhouette.
   let seed = 82;
-  const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
-  for (const side of [-1, 1]) for (let i = 0; i < 116; i++) {
-    const inner = i < 82, t = 0.29 + 0.62 * rand();
-    const u = side * (inner ? 0.46 + 0.35 * rand() : 0.948 + 0.05 * rand());
-    const length = (inner ? 0.012 + 0.029 * rand() : 0.003 + 0.007 * rand()) * (1 - t * t);
-    const splay = inner ? -0.36 - 0.38 * rand() : 0.25 + 0.20 * rand();
-    const width = (inner ? 0.00070 : 0.00045) * (0.7 + rand() * 0.6);
-    const at = positions.length / 3, pale = rand() ** 2;
-    const twist = (rand() - 0.5) * Math.PI;
-    c.copy(base).lerp(inner ? lining : dark, (inner ? 0.85 : 0.60) * smoothstep(t, 0.24, 0.58));
-    for (const step of [0, 0.52, 1]) {
-      const v = t + step * length / 0.211;
-      const drift = section(v, u, inner);
-      const x = drift.x + (inner ? 1 : -1) * length * step * (0.36 - 0.46 * step);
-      const z = drift.z + side * length * splay * step;
-      c.lerp(hair, step * (0.085 + 0.26 * pale) * (inner ? 1 : 0.28));
-      if (step === 1) add(x, drift.y, z, u, v, step);
-      else {
-        const w = width * (1 - step);
-        const dx = Math.sin(twist) * w, dz = Math.cos(twist) * w;
-        add(x - dx, drift.y, z - dz, u, v, step);
-        add(x + dx, drift.y, z + dz, u, v, step);
+  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  for (const side of [-1, 1])
+    for (let i = 0; i < 116; i++) {
+      const inner = i < 82,
+        t = 0.29 + 0.62 * rand();
+      const u = side * (inner ? 0.46 + 0.35 * rand() : 0.948 + 0.05 * rand());
+      const length = (inner ? 0.012 + 0.029 * rand() : 0.003 + 0.007 * rand()) * (1 - t * t);
+      const splay = inner ? -0.36 - 0.38 * rand() : 0.25 + 0.2 * rand();
+      const width = (inner ? 0.0007 : 0.00045) * (0.7 + rand() * 0.6);
+      const at = positions.length / 3,
+        pale = rand() ** 2;
+      const twist = (rand() - 0.5) * Math.PI;
+      c.copy(base).lerp(inner ? lining : dark, (inner ? 0.85 : 0.6) * smoothstep(t, 0.24, 0.58));
+      for (const step of [0, 0.52, 1]) {
+        const v = t + (step * length) / 0.211;
+        const drift = section(v, u, inner);
+        const x = drift.x + (inner ? 1 : -1) * length * step * (0.36 - 0.46 * step);
+        const z = drift.z + side * length * splay * step;
+        c.lerp(hair, step * (0.085 + 0.26 * pale) * (inner ? 1 : 0.28));
+        if (step === 1) add(x, drift.y, z, u, v, step);
+        else {
+          const w = width * (1 - step);
+          const dx = Math.sin(twist) * w,
+            dz = Math.cos(twist) * w;
+          add(x - dx, drift.y, z - dz, u, v, step);
+          add(x + dx, drift.y, z + dz, u, v, step);
+        }
       }
+      index.push(at, at + 2, at + 1, at + 1, at + 2, at + 3, at + 2, at + 4, at + 3);
     }
-    index.push(at, at + 2, at + 1, at + 1, at + 2, at + 3, at + 2, at + 4, at + 3);
-  }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   g.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
@@ -116,7 +134,11 @@ export function earShell(coat: string) {
 
 export function earMaterial(fur: THREE.IUniform<THREE.DataTexture>) {
   const material = new THREE.MeshStandardMaterial({
-    vertexColors: true, roughness: 0.76, side: THREE.DoubleSide, transparent: true, forceSinglePass: true,
+    vertexColors: true,
+    roughness: 0.76,
+    side: THREE.DoubleSide,
+    transparent: true,
+    forceSinglePass: true,
   });
   material.onBeforeCompile = shader => {
     centroidColors(shader);
@@ -127,7 +149,13 @@ export function earMaterial(fur: THREE.IUniform<THREE.DataTexture>) {
       centroid varying float vEarRoot;
       centroid varying float vFringe;
     `;
-    shader.vertexShader = "attribute float fringe;\n" + varying + shader.vertexShader.replace("#include <normal_vertex>", `
+    shader.vertexShader =
+      "attribute float fringe;\n" +
+      varying +
+      shader.vertexShader
+        .replace(
+          "#include <normal_vertex>",
+          `
       vec3 rootShift = vec3(0.0);
       vFringe = fringe;
       vPinna = uv;
@@ -158,12 +186,22 @@ export function earMaterial(fur: THREE.IUniform<THREE.DataTexture>) {
         transformedNormal = mix(transformedNormal, scalp, vEarRoot);
       }
       #include <normal_vertex>
-    `).replace("#include <begin_vertex>", `
+    `
+        )
+        .replace(
+          "#include <begin_vertex>",
+          `
       #include <begin_vertex>
       transformed += rootShift;
-    `);
-    shader.fragmentShader = varying + "uniform sampler2D uEarFur;\n" + shader.fragmentShader
-      .replace("#include <color_fragment>", `
+    `
+        );
+    shader.fragmentShader =
+      varying +
+      "uniform sampler2D uEarFur;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
         #include <color_fragment>
         vec2 earUV = vec2(vPinna.y + 0.07 * vPinna.x * vPinna.x,
           0.32 * vPinna.x + 0.048 * sin(vPinna.y * 5.0) - 0.10 * vPinna.x * vPinna.y);
@@ -179,10 +217,18 @@ export function earMaterial(fur: THREE.IUniform<THREE.DataTexture>) {
           diffuseColor.a = mix(0.63, 0.16, vFringe);
           diffuseColor.rgb *= 0.74;
         }
-      `).replace("#include <normal_fragment_maps>", `
+      `
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `
         #include <normal_fragment_maps>
         normal = normalize(normal + (0.35 - 0.25 * vEarRoot) * down.r * cross(normal, vEarAxis));
-      `).replace("#include <opaque_fragment>", `
+      `
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `
         vec3 earEye = normalize(vViewPosition);
         float grazing = pow(1.0 - clamp(dot(normal, earEye), 0.0, 1.0), 3.0);
         float edge = smoothstep(0.71, 0.99, abs(vPinna.x));
@@ -204,7 +250,8 @@ export function earMaterial(fur: THREE.IUniform<THREE.DataTexture>) {
             + vec3(0.022, 0.017, 0.012) * forward * fuzz);
         #endif
         #include <opaque_fragment>
-      `);
+      `
+        );
   };
   return material;
 }

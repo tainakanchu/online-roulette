@@ -25,7 +25,7 @@ function runner(lift: number, pitch = 0, turn = 0) {
     },
     getHoofPosition(index: number, target: THREE.Vector3, joint?: THREE.Vector3) {
       const side = index % 2 === 0 ? 0.17 : -0.17;
-      joint?.set(index < 2 ? 0.69 : -0.69, 0.60, side);
+      joint?.set(index < 2 ? 0.69 : -0.69, 0.6, side);
       return target.set(index < 2 ? 0.8 : -0.8, index === 0 ? 0 : lift, side);
     },
   };
@@ -61,7 +61,9 @@ it("spreads an airborne shoe's shade without leaving a dark spot at swing height
       shade: contact.mesh.geometry.getAttribute("strength").getX(6),
     };
   };
-  const toe = capture(0.02), clear = capture(0.12), raised = capture(0.21);
+  const toe = capture(0.02),
+    clear = capture(0.12),
+    raised = capture(0.21);
   expect(toe.shade).toBeGreaterThan(0.76);
   expect(clear.length).toBeGreaterThan(toe.length);
   expect(raised.length).toBeGreaterThan(clear.length);
@@ -78,11 +80,15 @@ it("shades more of the diffuse sky under a loaded leg without changing the turf 
     const { strength, shade } = contact.mesh.geometry.attributes;
     const at = (i: number) => strength.getX(i) * shade.getX(i);
     return {
-      chest: at(1), cannon: at(3), sole: at(4), pressure: strength.array.slice(),
+      chest: at(1),
+      cannon: at(3),
+      sole: at(4),
+      pressure: strength.array.slice(),
       profiles: shade.array.slice(),
     };
   };
-  const clear = capture(0, false), cloudy = capture(1, false);
+  const clear = capture(0, false),
+    cloudy = capture(1, false);
   expect(cloudy.chest).toBeGreaterThan(clear.chest);
   expect(cloudy.cannon).toBeGreaterThan(clear.cannon);
   expect(cloudy.cannon).toBeLessThan(cloudy.sole);
@@ -101,11 +107,16 @@ it("blocks skylight toward the stand, independently of travel direction and hoof
     horse.root.rotation.y = yaw;
     contact.update([horse], slope, [x], [6], paddock);
     return {
-      body: shade.getX(0), leg: shade.getX(3), sole: shade.getX(4),
-      across: shade.getW(0), along: shade.getZ(0), pressure: strength.array.slice(),
+      body: shade.getX(0),
+      leg: shade.getX(3),
+      sole: shade.getX(4),
+      across: shade.getW(0),
+      along: shade.getZ(0),
+      pressure: strength.array.slice(),
     };
   }
-  const sun = sample(45, 0), roof = sample(FINISH_S, 0);
+  const sun = sample(45, 0),
+    roof = sample(FINISH_S, 0);
   expect(sun.across).toBe(0);
   expect(roof.across).toBeGreaterThan(0);
   expect(roof.body).toBeGreaterThan(sun.body);
@@ -139,7 +150,8 @@ it("fades the lower leg continuously past the hoof shadow cutoff even under clou
 it("keeps the dense end of a slanted limb's shade downhill and loses that bias at vertical", () => {
   const contact = new GroundContact();
   const horse = {
-    root: new THREE.Group(), getUpperBodyPose: runner(0).getUpperBodyPose,
+    root: new THREE.Group(),
+    getUpperBodyPose: runner(0).getUpperBodyPose,
     getHoofPosition(index: number, target: THREE.Vector3, joint?: THREE.Vector3) {
       joint?.set([0.43, -0.43, 0, 0.43][index], 0.43, 0);
       return target.set(0, index === 3 ? 0.5 : 0, 0);
@@ -160,7 +172,8 @@ it("rolls a planted shadow onto the toe and loses the sharp core after takeoff",
   const contact = new GroundContact();
   const root = new THREE.Group();
   const horse = {
-    root, getUpperBodyPose: runner(0).getUpperBodyPose,
+    root,
+    getUpperBodyPose: runner(0).getUpperBodyPose,
     getHoofPosition(index: number, target: THREE.Vector3, joint?: THREE.Vector3, axis?: THREE.Vector3) {
       joint?.set(0, 0.62, 0);
       const angle = index === 0 ? Math.atan(0.02) : -0.17;
@@ -169,7 +182,9 @@ it("rolls a planted shadow onto the toe and loses the sharp core after takeoff",
     },
   };
   contact.update([horse], slope, [0], [0], false);
-  const flat = new THREE.Matrix4(), toe = new THREE.Matrix4(), lifted = new THREE.Matrix4();
+  const flat = new THREE.Matrix4(),
+    toe = new THREE.Matrix4(),
+    lifted = new THREE.Matrix4();
   contact.mesh.getMatrixAt(4, flat);
   contact.mesh.getMatrixAt(6, toe);
   contact.mesh.getMatrixAt(8, lifted);
@@ -187,12 +202,16 @@ it("rolls a planted shadow onto the toe and loses the sharp core after takeoff",
 it("keeps full pressure at either end of a planted shoe until the last bearing clears the ground", () => {
   const contact = new GroundContact();
   const horse = {
-    root: new THREE.Group(), getUpperBodyPose: runner(0).getUpperBodyPose,
+    root: new THREE.Group(),
+    getUpperBodyPose: runner(0).getUpperBodyPose,
     getHoofPosition(index: number, target: THREE.Vector3, joint?: THREE.Vector3, axis?: THREE.Vector3) {
       const x = -1.45;
-      const { ankleY, pitch } = supportHoof(x, index === 3 ? 0.03 : 0, [0, -0.60, 0.28, -0.60][index],
-        0.02, { ankleY: 0, pitch: 0 });
-      const c = Math.cos(pitch), s = Math.sin(pitch);
+      const { ankleY, pitch } = supportHoof(x, index === 3 ? 0.03 : 0, [0, -0.6, 0.28, -0.6][index], 0.02, {
+        ankleY: 0,
+        pitch: 0,
+      });
+      const c = Math.cos(pitch),
+        s = Math.sin(pitch);
       joint?.set(-0.9, 0.5, 0.14);
       axis?.set(c, s, 0);
       return target.set(x + c * SOLE_CENTER + s * SOLE_DEPTH, ankleY + s * SOLE_CENTER - c * SOLE_DEPTH, 0);
@@ -216,7 +235,8 @@ it("keeps full pressure at either end of a planted shoe until the last bearing c
 it("keeps the concentrated shadow on the bearing point during a banked heel-to-toe roll", () => {
   const contact = new GroundContact();
   const horse = {
-    root: new THREE.Group(), getUpperBodyPose: runner(0).getUpperBodyPose,
+    root: new THREE.Group(),
+    getUpperBodyPose: runner(0).getUpperBodyPose,
     getHoofPosition(index: number, target: THREE.Vector3, joint?: THREE.Vector3, axis?: THREE.Vector3) {
       const rising = index % 2 ? 1 : -1;
       axis?.set(0.8, 0.48 * rising, 0.36);
@@ -254,7 +274,9 @@ it("handles a full paddock without course coordinates and clears hidden runners"
   contact.mesh.getMatrixAt(4, foot);
   expect(foot.elements[13]).toBeCloseTo(horses[0].root.position.y + 0.003, 4);
   expect(contact.mesh.instanceMatrix.array.every(Number.isFinite)).toBe(true);
-  horses.forEach(horse => { horse.root.visible = false; });
+  horses.forEach(horse => {
+    horse.root.visible = false;
+  });
   contact.update(horses, slope, [], [], true);
   expect(contact.mesh.count).toBe(0);
   contact.dispose();

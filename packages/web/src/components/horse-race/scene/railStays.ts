@@ -5,19 +5,18 @@ import type { TrackSurface } from "../../../utils/raceCourse";
 type GroundLevel = (x: number, z: number) => number;
 // The kickers run along the rail as well as away from it. A purely
 // transverse brace disappears behind its upright in a side-on pan.
-const sweep = (inner: boolean) => inner ? 1.273 : 1.12;
+const sweep = (inner: boolean) => (inner ? 1.273 : 1.12);
 // The broad lower part of the inner upright narrows ahead of the
 // angled fixing. Share the exposed profiles with the ground shadow.
 export const innerPostRadius = 0.069;
-export const stayRadius = (inner: boolean) => inner ? 0.032 : 0.026;
+export const stayRadius = (inner: boolean) => (inner ? 0.032 : 0.026);
 // Flat colour of the enamel before it picks up the sky and the grass.
 // The upright, brace and retaining collar belong to the same assembly.
 export const railEnamel = (inner: boolean) => new THREE.Color(inner ? "#354f39" : "#344c37");
 // The inside fixing is centred on the third sample of the swept bend
 // in tools/blender/rails.py. The outer upright remains straight.
-export const railStayProfile = (inner: boolean) => inner
-  ? { top: 0.78248, heel: -0.36667, toe: -1.167 }
-  : { top: 0.83, heel: 0, toe: -0.84 };
+export const railStayProfile = (inner: boolean) =>
+  inner ? { top: 0.78248, heel: -0.36667, toe: -1.167 } : { top: 0.83, heel: 0, toe: -0.84 };
 
 // The bent upright enters the ground behind its upper fixing. Express
 // the centre of its buried plate in the swept brace's local axes.
@@ -28,22 +27,30 @@ function postFoot(inner: boolean, heel: number) {
 
 /** Both glTF rail types face the runners along +Z. Keep the attachment
  * on the post as the ground drops away on its field side. */
-export function railStayTransforms(inner: boolean, matrices: THREE.Matrix4[], groundLevel: GroundLevel, skip?: TrackSurface) {
+export function railStayTransforms(
+  inner: boolean,
+  matrices: THREE.Matrix4[],
+  groundLevel: GroundLevel,
+  skip?: TrackSurface
+) {
   const { top, heel, toe } = railStayProfile(inner);
-  const cos = Math.cos(sweep(inner)), sin = Math.sin(sweep(inner));
+  const cos = Math.cos(sweep(inner)),
+    sin = Math.sin(sweep(inner));
   const base = postFoot(inner, heel);
   const foot = new THREE.Vector3();
   const stays: THREE.Matrix4[] = [];
   for (const transform of matrices) {
     const e = transform.elements;
     // Slivers closing oblique ends have no room for another brace.
-    if (e[0] ** 2 + e[2] ** 2 < 0.20) continue;
+    if (e[0] ** 2 + e[2] ** 2 < 0.2) continue;
     foot.set(0, 0, heel).applyMatrix4(transform);
     const heelY = groundLevel(foot.x, foot.z);
     // Pivot around the centre of the split collar, including where a
     // tight curve has shortened the rail's longitudinal basis.
-    const zx = cos * e[8] + sin * e[10], zz = cos * e[10] - sin * e[8];
-    const x = foot.x + (toe - heel) * zx, z = foot.z + (toe - heel) * zz;
+    const zx = cos * e[8] + sin * e[10],
+      zz = cos * e[10] - sin * e[8];
+    const x = foot.x + (toe - heel) * zx,
+      z = foot.z + (toe - heel) * zz;
     if (nearestCoursePoint(x, z, skip).clearance < 0.25) continue;
     const toeY = groundLevel(x, z);
     const jointY = e[13] + e[5] * top;
@@ -79,19 +86,24 @@ export function railStayTransforms(inner: boolean, matrices: THREE.Matrix4[], gr
  * mesh. The colours include a little occlusion under the rolled edges. */
 export function createRailStay(inner: boolean) {
   const { top, heel, toe } = railStayProfile(inner);
-  const position: number[] = [], color: number[] = [], indices: number[] = [];
-  const paint = railEnamel(inner), zinc = new THREE.Color("#747a69"), boot = new THREE.Color("#454c37");
+  const position: number[] = [],
+    color: number[] = [],
+    indices: number[] = [];
+  const paint = railEnamel(inner),
+    zinc = new THREE.Color("#747a69"),
+    boot = new THREE.Color("#454c37");
   const collarPaint = paint.clone().multiplyScalar(0.86);
   const contact = paint.clone().multiplyScalar(0.36);
   const ring = (x: number, y: number, z: number, radius: number, tint: THREE.Color, angle = 0, join = true) => {
     const start = position.length / 3;
     for (let i = 0; i < 8; i++) {
-      const a = Math.PI * i / 4;
+      const a = (Math.PI * i) / 4;
       const r = radius * Math.sin(a);
       position.push(x + radius * Math.cos(a), y + r * Math.sin(angle), z - r * Math.cos(angle));
       color.push(tint.r, tint.g, tint.b);
       if (join) {
-        const p = start + i, q = start + (i + 1) % 8;
+        const p = start + i,
+          q = start + ((i + 1) % 8);
         indices.push(p - 8, q - 8, p, p, q - 8, q);
       }
     }
@@ -117,12 +129,13 @@ export function createRailStay(inner: boolean) {
   for (const side of [-1, 1]) {
     const start = position.length / 3;
     for (let i = 0; i < 6; i++) {
-      const a = side * Math.PI * i / 3;
-      const y = Math.cos(a), z = Math.sin(a);
-      position.push(side * 0.043, top + y * 0.021, heel + z * 0.021,
-                    side * 0.064, top + y * 0.014, heel + z * 0.014);
+      const a = (side * Math.PI * i) / 3;
+      const y = Math.cos(a),
+        z = Math.sin(a);
+      position.push(side * 0.043, top + y * 0.021, heel + z * 0.021, side * 0.064, top + y * 0.014, heel + z * 0.014);
       color.push(boot.r, boot.g, boot.b, zinc.r, zinc.g, zinc.b);
-      const p = start + i * 2, q = start + ((i + 1) % 6) * 2;
+      const p = start + i * 2,
+        q = start + ((i + 1) % 6) * 2;
       indices.push(p, q, p + 1, p + 1, q, q + 1);
       if (i > 0 && i < 5) indices.push(start + 1, p + 1, q + 1);
     }
@@ -133,7 +146,8 @@ export function createRailStay(inner: boolean) {
   if (inner) {
     const axis = new THREE.Vector3(-0.905 * Math.sin(sweep(inner)), 1, 0.905 * Math.cos(sweep(inner))).normalize();
     const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis);
-    const pivot = new THREE.Vector3(0, top, heel), p = new THREE.Vector3();
+    const pivot = new THREE.Vector3(0, top, heel),
+      p = new THREE.Vector3();
     for (let i = collar; i < position.length; i += 3) {
       p.fromArray(position, i).sub(pivot).applyQuaternion(turn).add(pivot).toArray(position, i);
     }
@@ -159,14 +173,15 @@ export function createRailStay(inner: boolean) {
   // contour runs below grade; the verge cuts its own irregular edge.
   // UV.y distinguishes the fixed-height sleeve (1) and sod (2) from
   // the stretching brace (0). Only the leaves use the actual atlas.
-  const loam = new THREE.Color("#2e2719"), stubble = new THREE.Color("#647144");
+  const loam = new THREE.Color("#2e2719"),
+    stubble = new THREE.Color("#647144");
   for (const centre of [base, { x: 0, z: toe }]) {
     const p = position.length / 3;
     position.push(centre.x, 0.026, centre.z);
     color.push(loam.r, loam.g, loam.b);
     uv.push(0, 2);
     for (let i = 0; i < 8; i++) {
-      const a = Math.PI * i / 4;
+      const a = (Math.PI * i) / 4;
       const r = (0.213 + 0.035 * Math.sin(3 * a + centre.z)) * (inner ? 1 : 0.6);
       position.push(centre.x + r * Math.cos(a), -0.013, centre.z - r * Math.sin(a));
       color.push(stubble.r, stubble.g, stubble.b);
@@ -175,21 +190,23 @@ export function createRailStay(inner: boolean) {
     }
   }
   const foliage = position.length / 3;
-  const stem = new THREE.Color("#303818"), tip = new THREE.Color("#83944a");
+  const stem = new THREE.Color("#303818"),
+    tip = new THREE.Color("#83944a");
   for (const centre of [toe, heel]) {
     const { x, z } = centre === heel ? base : { x: 0, z: toe };
     for (let i = 0; i < 5; i++) {
       // Shoots emerge from pockets beside the socket. A narrow root
       // widens into a lopsided fan, with open ground between the pockets.
       const a = i * Math.PI * 0.4 + centre * 2.4 + 0.25 * Math.sin(4.1 * i - centre);
-      const dx = Math.cos(a), dz = Math.sin(a);
+      const dx = Math.cos(a),
+        dz = Math.sin(a);
       const radius = (centre === heel ? 0.087 : 0.071) + 0.017 * Math.cos(4 * a);
       const width = (0.098 + 0.027 * Math.sin(3 * a)) * (inner ? 1 : 0.85);
       const rise = 0.118 + 0.026 * Math.sin(2 * a);
       const lean = Math.cos(2.8 * a);
       const p = position.length / 3;
       for (const t of [0, 1]) {
-        const r = radius + t * (0.020 + 0.011 * Math.sin(5 * a));
+        const r = radius + t * (0.02 + 0.011 * Math.sin(5 * a));
         const tint = t ? tip : stem;
         for (const side of [-1, 1]) {
           const span = side * width * (t ? 1 : 0.57) + t * 0.016 * Math.cos(4 * a);
@@ -199,7 +216,7 @@ export function createRailStay(inner: boolean) {
           uv.push((side + 1) / 2, t);
         }
       }
-      indices.push(p, p+1, p+2, p+2, p+1, p+3, p, p+2, p+1, p+2, p+3, p+1);
+      indices.push(p, p + 1, p + 2, p + 2, p + 1, p + 3, p, p + 2, p + 1, p + 2, p + 3, p + 1);
     }
   }
   const geometry = new THREE.BufferGeometry();
@@ -212,8 +229,10 @@ export function createRailStay(inner: boolean) {
   // The long triangles have opposite area biases at the two ends.
   // Keep the normals radial so the sky highlight cannot spiral up the stay.
   for (let i = 0; i < 8; i++) {
-    const a = Math.PI * i / 4;
-    const x = Math.cos(a), y = Math.sin(a) * Math.sin(angle), z = -Math.sin(a) * Math.cos(angle);
+    const a = (Math.PI * i) / 4;
+    const x = Math.cos(a),
+      y = Math.sin(a) * Math.sin(angle),
+      z = -Math.sin(a) * Math.cos(angle);
     normal.setXYZ(shaft + i, x, y, z);
     normal.setXYZ(shaft + i + 8, x, y, z);
   }

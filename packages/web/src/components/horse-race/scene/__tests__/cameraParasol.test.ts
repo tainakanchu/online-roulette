@@ -4,13 +4,18 @@ import { fitCameraParasol } from "../cameraParasol";
 
 function platform() {
   const frame = new THREE.BufferGeometry();
-  frame.setAttribute("position", new THREE.Float32BufferAttribute([
-    // Handrail, pole cap and white gore share one paint in course-props.glb.
-    0.96,2,0.75, 0.96,2.65,0.75, -0.96,2.65,0.75,
-    -0.56,4.29,-0.32, -0.534,4.29,-0.32, -0.56,4.29,-0.294,
-    -0.56,4.39,-0.32, 0.69,3.89,-0.32, 0.52,3.89,0.305,
-  ], 3));
-  frame.setIndex([0,1,2,3,4,5,6,7,8]);
+  frame.setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(
+      [
+        // Handrail, pole cap and white gore share one paint in course-props.glb.
+        0.96, 2, 0.75, 0.96, 2.65, 0.75, -0.96, 2.65, 0.75, -0.56, 4.29, -0.32, -0.534, 4.29, -0.32, -0.56, 4.29,
+        -0.294, -0.56, 4.39, -0.32, 0.69, 3.89, -0.32, 0.52, 3.89, 0.305,
+      ],
+      3
+    )
+  );
+  frame.setIndex([0, 1, 2, 3, 4, 5, 6, 7, 8]);
   const original = new THREE.BufferGeometry();
   const cloth = { geometry: original, materialName: "Canvas", color: new THREE.Color(0.025, 0.23, 0.21) };
   const dispose = vi.spyOn(original, "dispose");
@@ -21,7 +26,7 @@ function platform() {
 
 it("replaces both paints of the umbrella in one draw without removing the mast or rail", () => {
   const { frame, cloth, dispose } = platform();
-  expect(Array.from(frame.index!.array)).toEqual([0,1,2,3,4,5]);
+  expect(Array.from(frame.index!.array)).toEqual([0, 1, 2, 3, 4, 5]);
   expect(dispose).toHaveBeenCalledTimes(1);
   const g = cloth.geometry;
   expect(g.groups).toHaveLength(0);
@@ -40,10 +45,13 @@ it("joins green and white gores at every rib and leaves a scalloped hem clear of
   const p = cloth.geometry.getAttribute("position");
   const colors = cloth.geometry.getAttribute("color");
   const verts = Array.from({ length: p.count }, (_, i) => ({
-    x: p.getX(i) + 0.56, z: p.getZ(i) + 0.32, y: p.getY(i), green: colors.getX(i) < colors.getY(i) * 0.5,
+    x: p.getX(i) + 0.56,
+    z: p.getZ(i) + 0.32,
+    y: p.getY(i),
+    green: colors.getX(i) < colors.getY(i) * 0.5,
   }));
   for (let i = 0; i < 12; i++) {
-    const a = i * Math.PI / 6;
+    const a = (i * Math.PI) / 6;
     const tips = verts.filter(v => Math.hypot(v.x - 1.25 * Math.cos(a), v.z - 1.25 * Math.sin(a)) < 0.001);
     const seam = tips.filter(v => Math.abs(v.y - 3.908) < 0.001);
     expect(seam.some(v => v.green)).toBe(true);

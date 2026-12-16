@@ -2,8 +2,8 @@
 export const parseItemLines = (text: string): string[] =>
   text
     .split(/\r\n|\r|\n/)
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+    .map(line => line.trim())
+    .filter(line => line.length > 0);
 
 export const readStdin = async (stream: NodeJS.ReadableStream = process.stdin): Promise<string> => {
   const chunks: Buffer[] = [];

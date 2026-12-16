@@ -4,8 +4,12 @@ import { GroomGait } from "../paddockGait";
 
 it("keeps the heel or toe grounded and the stance foot stationary through a full walk", () => {
   const gait = new GroomGait();
-  const heel = new THREE.Vector3(), toe = new THREE.Vector3();
-  let flat = 0, maxLift = 0, maxError = 0, maxSlide = 0;
+  const heel = new THREE.Vector3(),
+    toe = new THREE.Vector3();
+  let flat = 0,
+    maxLift = 0,
+    maxError = 0,
+    maxSlide = 0;
   for (let i = 0; i < 200; i++) {
     const phase = i / 200;
     gait.pose(phase, 1, phase);
@@ -31,7 +35,8 @@ it("keeps the heel or toe grounded and the stance foot stationary through a full
 it("keeps both grips fixed to their gloves as the bit rises and the procession stops", () => {
   const gait = new GroomGait();
   const target = new THREE.Vector3();
-  let stretch = 0, slip = 0;
+  let stretch = 0,
+    slip = 0;
   for (let i = 0; i < 200; i++) {
     const speed = i < 100 ? 1.52 : 0;
     gait.walk(speed / 60, speed, 1 / 60, 1.04, 3, 1.25 + 0.35 * Math.sin(i / 12));
@@ -53,7 +58,11 @@ function sole(shoe: THREE.Bone, x: number) {
 
 it.each([0, 1 / 17, -1 / 5])("keeps the sole planted as the path bends to curvature %s", curvature => {
   const gait = new GroomGait();
-  let x = 0, z = 0, heading = 0, slip = 0, pushes = 0;
+  let x = 0,
+    z = 0,
+    heading = 0,
+    slip = 0,
+    pushes = 0;
   const anchors = [-0.064, 0.187].map(x => ({ x, last: new THREE.Vector3(), planted: false }));
   const up = new THREE.Vector3(0, 1, 0);
   for (let i = 0; i < 360; i++) {
@@ -87,8 +96,9 @@ it("extends the supporting leg and carries velocity across release and heel stri
   const { thigh, shin, shoe } = gait.left;
   const bend = (phase: number) => {
     gait.pose(phase, 1, 0);
-    return THREE.MathUtils.radToDeg(shin.position.clone().sub(thigh.position)
-      .angleTo(shoe.position.clone().sub(shin.position)));
+    return THREE.MathUtils.radToDeg(
+      shin.position.clone().sub(thigh.position).angleTo(shoe.position.clone().sub(shin.position))
+    );
   };
   expect(bend(0.26)).toBeLessThan(16);
   expect(bend(0.26)).toBeGreaterThan(5);
@@ -96,7 +106,9 @@ it("extends the supporting leg and carries velocity across release and heel stri
   const dt = 1 / 2000;
   let maxDelta = 0;
   for (const joint of [shin, shoe]) {
-    const before = new THREE.Vector3(), current = new THREE.Vector3(), velocity = new THREE.Vector3();
+    const before = new THREE.Vector3(),
+      current = new THREE.Vector3(),
+      velocity = new THREE.Vector3();
     for (let i = -2; i < 2000; i++) {
       const t = (1 + i * dt) % 1;
       gait.pose(t, 1, t);
@@ -110,7 +122,9 @@ it("extends the supporting leg and carries velocity across release and heel stri
 });
 
 it("sets the free foot down before collecting the supporting foot at a halt", () => {
-  let air = 0, penetration = 0, stretch = 0;
+  let air = 0,
+    penetration = 0,
+    stretch = 0;
   for (let seed = 1; seed <= 18; seed++) {
     const gait = new GroomGait();
     for (let frame = 0; frame < 120; frame++) {
@@ -135,7 +149,8 @@ it("sets the free foot down before collecting the supporting foot at a halt", ()
 it("guides the bit separately from the swing of the hand carrying the spare lead", () => {
   const gait = new GroomGait();
   gait.pose(0.17, 1, 0, 1.7);
-  const first = gait.grip.clone(), other = gait.slack.clone();
+  const first = gait.grip.clone(),
+    other = gait.slack.clone();
   gait.pose(0.17, 1, 0, 1.92, 1.28, 1.17, 0.8);
   expect(gait.grip.y - first.y).toBeGreaterThan(0.04);
   expect(gait.grip.x - first.x).toBeGreaterThan(0.02);

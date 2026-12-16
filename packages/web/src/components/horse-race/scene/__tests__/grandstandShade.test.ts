@@ -27,7 +27,10 @@ it("段床を日陰にしても空からの光と通路にかかる庇の影は�
   const wall = shader.uniforms.uGalleryWall.value as THREE.Vector4;
   const slope = shader.uniforms.uGallerySlope.value as THREE.Vector2;
   expect(wall.z).toBe(ROOF.back);
-  for (const [z, y] of [[STANDS.front, 0.52], [STANDS.front - 22, 13.08]]) {
+  for (const [z, y] of [
+    [STANDS.front, 0.52],
+    [STANDS.front - 22, 13.08],
+  ]) {
     const offset = slope.clone().multiplyScalar(z - wall.z);
     expect(y + offset.y).toBeLessThan(wall.w);
     expect(260 + offset.x).toBeGreaterThan(wall.x);

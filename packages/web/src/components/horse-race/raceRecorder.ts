@@ -2,7 +2,14 @@
 
 import { drawBroadcast, numberInk, type BroadcastFrame } from "./broadcastGraphics";
 import { recordingBitsPerSecond } from "../../utils/raceTiming";
-import { drawBlackout, drawNews, RECORDER_FONT, roundRect, type RecorderBlackout, type RecorderNews } from "./recorderNews";
+import {
+  drawBlackout,
+  drawNews,
+  RECORDER_FONT,
+  roundRect,
+  type RecorderBlackout,
+  type RecorderNews,
+} from "./recorderNews";
 
 export interface RecorderOverlay {
   /** 実況テキスト */
@@ -63,7 +70,7 @@ const fitSource = (sourceWidth: number, sourceHeight: number) => {
 
 const pickFormat = () => {
   if (typeof MediaRecorder === "undefined" || typeof MediaRecorder.isTypeSupported !== "function") return null;
-  return FORMATS.find((f) => MediaRecorder.isTypeSupported(f.mimeType)) ?? null;
+  return FORMATS.find(f => MediaRecorder.isTypeSupported(f.mimeType)) ?? null;
 };
 
 export const isRaceRecordingSupported = (): boolean =>
@@ -103,9 +110,7 @@ export class RaceRecorder {
     const elapsed = now - this.lastFrameAt;
     if (elapsed < period - 2) return;
     // Keep the 30 Hz schedule anchored when a display frame arrives a little late.
-    this.lastFrameAt = Number.isFinite(elapsed)
-      ? this.lastFrameAt + Math.floor((elapsed + 2) / period) * period
-      : now;
+    this.lastFrameAt = Number.isFinite(elapsed) ? this.lastFrameAt + Math.floor((elapsed + 2) / period) * period : now;
     if (!this.recorder) this.begin();
     const ctx = this.ctx;
     const { width, height } = this.canvas;
@@ -133,15 +138,19 @@ export class RaceRecorder {
       this.release();
       return Promise.resolve(null);
     }
-    this.stopping = new Promise<Blob>((resolve) => {
+    this.stopping = new Promise<Blob>(resolve => {
       // The final dataavailable event precedes stop. Keep every track alive until both have fired.
-      recorder.addEventListener("stop", () => {
-        resolve(new Blob(this.chunks, { type: recorder.mimeType || format.mimeType }));
-        this.chunks = [];
-        this.release();
-      }, { once: true });
+      recorder.addEventListener(
+        "stop",
+        () => {
+          resolve(new Blob(this.chunks, { type: recorder.mimeType || format.mimeType }));
+          this.chunks = [];
+          this.release();
+        },
+        { once: true }
+      );
       recorder.stop();
-    }).then(async (raw) => {
+    }).then(async raw => {
       if (!raw.size) return null;
       try {
         const { finalizeRaceVideo } = await import("./finalizeRaceVideo");
@@ -175,14 +184,14 @@ export class RaceRecorder {
       mimeType: this.format?.mimeType,
       videoBitsPerSecond: recordingBitsPerSecond(this.expectedSeconds, VIDEO_BITS_PER_SECOND),
     });
-    this.recorder.ondataavailable = (event) => {
+    this.recorder.ondataavailable = event => {
       if (event.data.size > 0) this.chunks.push(event.data);
     };
     this.recorder.start(1000);
   }
 
   private release() {
-    this.stream?.getTracks().forEach((track) => track.stop());
+    this.stream?.getTracks().forEach(track => track.stop());
     this.stream = null;
     this.recorder = null;
   }

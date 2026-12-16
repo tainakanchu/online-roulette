@@ -110,7 +110,10 @@ export const cueCardAt = (remainingSeconds: number): CueCard => {
   if (remainingSeconds > 20) return { lines: [{ key: "race.news.cue.next" }], accent: [] };
   if (remainingSeconds > 10.5) {
     return {
-      lines: [{ key: "race.news.cue.hurry" }, { key: "race.news.cue.left", params: { seconds: Math.ceil(remainingSeconds) } }],
+      lines: [
+        { key: "race.news.cue.hurry" },
+        { key: "race.news.cue.left", params: { seconds: Math.ceil(remainingSeconds) } },
+      ],
       accent: [1],
     };
   }
@@ -125,7 +128,7 @@ export const cueCardAt = (remainingSeconds: number): CueCard => {
  */
 export const buildRaceNews = (input: RaceNewsInput): NewsSegment[] => {
   const tone = newsTone(input);
-  const [first, second, third] = input.order.map((i) => input.field[i]);
+  const [first, second, third] = input.order.map(i => input.field[i]);
   const winner = first?.name ?? "";
   const race = input.raceName;
   const hasThird = third !== undefined;
@@ -161,7 +164,10 @@ export const buildRaceNews = (input: RaceNewsInput): NewsSegment[] => {
       speaker: "sub",
       telop: { key: "race.news.telop.time", params: { time: input.finalTime, course: input.courseLabel } },
       script: hasThird
-        ? { key: "race.news.result.placings", params: { second: second.name, third: third.name, time: input.finalTime } }
+        ? {
+            key: "race.news.result.placings",
+            params: { second: second.name, third: third.name, time: input.finalTime },
+          }
         : { key: "race.news.result.second", params: { second: second?.name ?? "", time: input.finalTime } },
       wall: "result",
     },

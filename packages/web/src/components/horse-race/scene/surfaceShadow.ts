@@ -73,6 +73,7 @@ const FILTER = /* glsl */ `
 // Only the sun casts a shadow on the course. Scope the substitution to
 // the light accumulation of the ribbons, their verges and the grass.
 export function surfaceShadow(fragment: string) {
-  return fragment.replace("#include <shadowmap_pars_fragment>", "#include <shadowmap_pars_fragment>\n" + FILTER)
+  return fragment
+    .replace("#include <shadowmap_pars_fragment>", "#include <shadowmap_pars_fragment>\n" + FILTER)
     .replace("#include <lights_fragment_begin>", "#include <lights_fragment_begin>\n#undef getShadow");
 }

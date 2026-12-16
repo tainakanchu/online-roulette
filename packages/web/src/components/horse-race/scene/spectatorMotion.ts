@@ -1,5 +1,5 @@
 export const gestures = ["clap", "camera", "cheer", "coat", "paper", "cap"] as const;
-export type Gesture = typeof gestures[number];
+export type Gesture = (typeof gestures)[number];
 
 export interface RaceViewer {
   x: number;
@@ -18,9 +18,12 @@ export interface RaceViewer {
 export function apronSpot(x: number, line: number, across: number, depth: number) {
   const cluster = 0.69 * x + 2.41 * line;
   const shift = 0.204 * Math.sin(cluster) + 0.044 * Math.sin(1.42 * x + line);
-  const z = line === 2 ? 5.58 + (depth - 0.5) * 0.32 + 0.16 * Math.cos(cluster)
-    : line === 1 ? 4.02 + depth * 0.48 + 0.13 * Math.sin(1.8 * x + line)
-    : 2.55 + (depth - 0.5) * 0.45 + 0.29 * Math.cos(cluster);
+  const z =
+    line === 2
+      ? 5.58 + (depth - 0.5) * 0.32 + 0.16 * Math.cos(cluster)
+      : line === 1
+        ? 4.02 + depth * 0.48 + 0.13 * Math.sin(1.8 * x + line)
+        : 2.55 + (depth - 0.5) * 0.45 + 0.29 * Math.cos(cluster);
   return { x: x + shift + (across - 0.5) * 0.08 + (line === 1 ? 0.32 : 0), z };
 }
 
@@ -61,7 +64,7 @@ export function spaceReaders(viewers: RaceViewer[]) {
       }
     }
     if (clustered) {
-      const gesture = options.reduce((a, b) => nearest[b] > nearest[a] ? b : a);
+      const gesture = options.reduce((a, b) => (nearest[b] > nearest[a] ? b : a));
       result[i] = { ...reader, gesture };
     }
   }
@@ -76,26 +79,29 @@ export function assignRaceLooks(viewers: RaceViewer[], shades: readonly string[]
   // A lens looking across the rail can see ten phone users in one row.
   // Search past the full group before reusing a face at the far edge.
   const span = 8;
-  const faces = new Float32Array(2 * portraitsPerSheet), coats = new Float32Array(shades.length);
+  const faces = new Float32Array(2 * portraitsPerSheet),
+    coats = new Float32Array(shades.length);
   const similar = new Float32Array(profile.length);
   const tones = new Float32Array(shades.length);
   const palette = shades.map((_, i) => i);
   // Compare the displayed colours once per palette. Cream and white can
   // look like identical jackets in a telephoto shot even on different fans.
   const rgb = shades.map(hex => parseInt(hex.slice(1), 16));
-  const related = rgb.map(a => palette.filter(i => {
-    const b = rgb[i];
-    const r = (a >> 16) - (b >> 16);
-    const g = ((a >> 8) & 255) - ((b >> 8) & 255);
-    const blue = (a & 255) - (b & 255);
-    return r*r + g*g + blue*blue < 52*52;
-  }));
+  const related = rgb.map(a =>
+    palette.filter(i => {
+      const b = rgb[i];
+      const r = (a >> 16) - (b >> 16);
+      const g = ((a >> 8) & 255) - ((b >> 8) & 255);
+      const blue = (a & 255) - (b & 255);
+      return r * r + g * g + blue * blue < 52 * 52;
+    })
+  );
   function choose(ids: number[], distances: Float32Array, resemblance: Float32Array, groups?: number[]) {
     const offset = Math.floor(random() * ids.length);
     let best = ids[offset];
     let bestScore = -Infinity;
     for (let i = 0; i < ids.length; i++) {
-      const id = ids[(offset+i) % ids.length];
+      const id = ids[(offset + i) % ids.length];
       const distance = distances[id];
       const group = groups ? groups[id % portraitsPerSheet] : id;
       // Separate lookalikes in the same row without giving up the
@@ -108,20 +114,20 @@ export function assignRaceLooks(viewers: RaceViewer[], shades: readonly string[]
     }
     return best;
   }
-  for (const viewer of [...viewers].sort((a,b) => a.x-b.x)) {
-    while (neighbours.length && viewer.x-neighbours[0].x > span) neighbours.shift();
+  for (const viewer of [...viewers].sort((a, b) => a.x - b.x)) {
+    while (neighbours.length && viewer.x - neighbours[0].x > span) neighbours.shift();
     faces.fill(span * span);
     similar.fill(5);
     tones.fill(5);
     coats.fill(span * span);
     for (const other of neighbours) {
-      const dz = (viewer.z-other.z)**2;
-      const d = (viewer.x-other.x)**2 + 0.42*dz;
+      const dz = (viewer.z - other.z) ** 2;
+      const d = (viewer.x - other.x) ** 2 + 0.42 * dz;
       if (d >= span * span) continue;
       const { face, coat } = looks.get(other)!;
       faces[face] = Math.min(faces[face], d);
       const group = profile[face % portraitsPerSheet];
-      const proximity = (d - 0.21*dz) * (other.gesture === viewer.gesture ? 0.56 : 1);
+      const proximity = (d - 0.21 * dz) * (other.gesture === viewer.gesture ? 0.56 : 1);
       similar[group] = Math.min(similar[group], proximity);
       coats[coat] = Math.min(coats[coat], d);
     }
@@ -132,16 +138,17 @@ export function assignRaceLooks(viewers: RaceViewer[], shades: readonly string[]
     // A similar haircut can be unavoidable in the front row. Check the
     // clothes against the *selected* face before issuing the jacket.
     for (let i = neighbours.length - 1; i >= 0; i--) {
-      const other = neighbours[i], dx = viewer.x - other.x;
+      const other = neighbours[i],
+        dx = viewer.x - other.x;
       if (dx > 3) break;
-      const d = dx*dx + 0.21 * (viewer.z - other.z)**2;
+      const d = dx * dx + 0.21 * (viewer.z - other.z) ** 2;
       const proximity = d * (other.gesture === viewer.gesture ? 0.56 : 1);
       if (proximity >= 5) continue;
       const look = looks.get(other)!;
       const twin = d < 4 && profile[look.face % portraitsPerSheet] === hair;
       for (const shade of related[look.coat]) tones[shade] = Math.min(tones[shade], twin ? -10 : proximity);
     }
-    looks.set(viewer, {face, coat: choose(palette, coats, tones)});
+    looks.set(viewer, { face, coat: choose(palette, coats, tones) });
     neighbours.push(viewer);
   }
   return looks;
@@ -155,11 +162,19 @@ function ease(value: number, a: number, b: number) {
 /** Poses are sampled from race time, so replaying or seeking to the same
  * frame leaves sleeves, hands, eyelids and jaws in the same positions. */
 export function sampleRaceViewer(
-  viewer: RaceViewer, time: number, leadX: number, leadZ: number, excitement: number,
-  upsetTime: number, pose: Float32Array, expression: Float32Array, slot: number,
+  viewer: RaceViewer,
+  time: number,
+  leadX: number,
+  leadZ: number,
+  excitement: number,
+  upsetTime: number,
+  pose: Float32Array,
+  expression: Float32Array,
+  slot: number
 ) {
   const { x, z, phase, energy, yaw, gesture, infield } = viewer;
-  const lens = gesture === "camera", phone = gesture === "cap" || gesture === "coat";
+  const lens = gesture === "camera",
+    phone = gesture === "cap" || gesture === "coat";
   const paper = gesture === "paper";
   // Photographers follow the leader. Some bettors keep watching a horse a
   // few lengths behind and only start to react as it comes level with them.
@@ -173,9 +188,7 @@ export function sampleRaceViewer(
   const side = infield ? -1 : 1;
   const depth = side * (leadZ - z);
   const dz = Math.max(8, depth);
-  const distance = infield
-    ? Math.hypot(dx, 0.22 * dz, Math.max(0, 50 - depth) * 3.1)
-    : Math.hypot(dx, dz);
+  const distance = infield ? Math.hypot(dx, 0.22 * dz, Math.max(0, 50 - depth) * 3.1) : Math.hypot(dx, dz);
   const near = 1 - ease(distance, 27, lens ? 153 : 121);
   const lift = 1 - ease(distance, 33 + 12 * energy, lens ? 102 : 75);
   const scan = Math.sin(time * (0.72 + 0.16 * energy) + phase);
@@ -189,8 +202,7 @@ export function sampleRaceViewer(
   // Those shooting the winner lower the camera to review the burst.
   // Others pan on to follow the field. Keep the eyepiece against the
   // face throughout a burst, rather than hovering at a random height.
-  const review = lens ? 1 - ease(energy, 0.32, 0.48)
-    : paper || phone ? 1 - ease(energy, 0.49, 0.78) : 0;
+  const review = lens ? 1 - ease(energy, 0.32, 0.48) : paper || phone ? 1 - ease(energy, 0.49, 0.78) : 0;
   const watching = 1 - passed * review;
   const action = lift * (0.58 + 0.42 * Math.min(1, excitement)) * watching;
   const beat = time + phase * 0.71;
@@ -205,8 +217,9 @@ export function sampleRaceViewer(
   const attention = near * watching;
   // The last part of looking down at a screen is eye movement. Keep
   // the chin above the raised winter collar even between bursts.
-  const glance = (paper || phone ? 0.37 + 0.066 * check : 0.04 + 0.12 * check) * (1 - attention)
-    + (lens ? 0.44 * passed * review : 0);
+  const glance =
+    (paper || phone ? 0.37 + 0.066 * check : 0.04 + 0.12 * check) * (1 - attention) +
+    (lens ? 0.44 * passed * review : 0);
   const ready = 0.22 * Math.sin(1.3 * time + phase) + 0.07 * scan;
   // Heads lead the body very slightly as each viewer picks up a
   // different runner. A camera held to the eye steadies the head.
@@ -244,8 +257,7 @@ export function sampleRaceViewer(
     const reply = ease(Math.sin(cycle - 0.71 - 0.62 * eager), -0.43, 0.82);
     const height = 0.65 + 0.22 * energy + 0.125 * delayed;
     const punch = urge * settle * (0.12 + (height - 0.12) * peak);
-    const answer = urge * settle * settle * reply * ease(energy, 0.28, 0.87)
-      * (0.43 + 0.21 * eager);
+    const answer = urge * settle * settle * reply * ease(energy, 0.28, 0.87) * (0.43 + 0.21 * eager);
     const left = Math.sin(phase * 5.3) + 0.61 * timing < -0.19;
     pose[slot + 2] = toss + (1 - toss) * (left ? answer : punch);
     secondArm = left ? punch : answer;
@@ -258,15 +270,16 @@ export function sampleRaceViewer(
   } else {
     // Some keep the racecard just below eye level, others let the
     // folded paper drop to their belt while they watch the finish.
-    pose[slot + 2] = paper ? attention * (0.82 + 0.14 * delayed + 0.04 * scan)
+    pose[slot + 2] = paper
+      ? attention * (0.82 + 0.14 * delayed + 0.04 * scan)
       : Math.max(lift * watching, check * 0.19);
   }
   // Spine pitch in radians. Photographers settle into a braced stance,
   // while the front row leans in between calls and recoils on a shout.
   const brace = lens ? (0.11 + 0.16 * energy) * lift * watching : 0;
   const lean = cheering ? 0.27 * anticipation - 0.17 * reaction * shout : 0.093 * anticipation;
-  pose[slot + 3] = 0.046 + 0.051 * delayed + 0.032 * scan + brace + lean
-    + (lens ? 0 : 0.101 * action) - (cheering ? 0.128 * toss : 0);
+  pose[slot + 3] =
+    0.046 + 0.051 * delayed + 0.032 * scan + brace + lean + (lens ? 0 : 0.101 * action) - (cheering ? 0.128 * toss : 0);
   const blinkPeriod = 2.47 + 2.89 * energy;
   const blinkTime = (time + phase) % blinkPeriod;
   // The upper lid sweeps down quickly and reopens more slowly.

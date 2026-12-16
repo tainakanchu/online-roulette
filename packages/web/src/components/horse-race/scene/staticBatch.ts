@@ -34,7 +34,9 @@ export function cullStaticBatch(mesh: THREE.InstancedMesh, padding: number) {
     while (end && !frustum.intersectsBox(sections[end - 1])) end--;
     mesh.count = Math.min(count, end * step);
   }
-  const restore = () => { mesh.count = count; };
+  const restore = () => {
+    mesh.count = count;
+  };
   mesh.onBeforeRender = (_renderer, _scene, camera) => trim(camera);
   mesh.onBeforeShadow = (_renderer, _scene, _camera, light) => trim(light);
   mesh.onAfterRender = mesh.onAfterShadow = restore;

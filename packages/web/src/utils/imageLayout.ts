@@ -7,11 +7,7 @@
  * 幅に収まるようにラベルを省略記号付きで切り詰める（純粋関数）。
  * 文字幅の計測は呼び出し側から注入する（テスト・キャンバス非依存のため）。
  */
-export const truncateLabel = (
-  text: string,
-  maxWidth: number,
-  measure: (value: string) => number
-): string => {
+export const truncateLabel = (text: string, maxWidth: number, measure: (value: string) => number): string => {
   if (maxWidth <= 0) return "";
   if (measure(text) <= maxWidth) return text;
 
@@ -40,10 +36,7 @@ export interface BattleRow {
 /**
  * 当選回数の多い順（同数は元の並び順）に並べ替える（純粋関数）。
  */
-export const sortBattleRows = (
-  options: string[],
-  counts: number[]
-): BattleRow[] =>
+export const sortBattleRows = (options: string[], counts: number[]): BattleRow[] =>
   options
     .map((label, index) => ({ label, count: counts[index] ?? 0, index }))
     .sort((a, b) => b.count - a.count || a.index - b.index);

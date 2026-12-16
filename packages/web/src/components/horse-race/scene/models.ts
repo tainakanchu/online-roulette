@@ -44,7 +44,7 @@ export const takeNode = (gltf: GLTF, nodeName: string): ModelNode | null => {
   gltf.scene.updateMatrixWorld(true);
   const toNode = node.matrixWorld.clone().invert();
   const parts: ModelPart[] = [];
-  node.traverse((object) => {
+  node.traverse(object => {
     if (!(object instanceof THREE.Mesh)) return;
     const geometry = (object.geometry as THREE.BufferGeometry).clone();
     geometry.applyMatrix4(toNode.clone().multiply(object.matrixWorld));

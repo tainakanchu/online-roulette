@@ -15,8 +15,20 @@ vi.mock("three/examples/jsm/utils/BufferGeometryUtils.js", () => ({
 
 describe("boot leather", () => {
   it.each([-1, 1])("keeps the toe and front of the shin more exposed than the heel on side %i", side => {
-    const calf = sweptForm([[0.14, 1.9, 0, 0.062, 0.064], [0, 1.52, 0, 0.046, 0.043]], 20);
-    const foot = contour([[-0.18, 0.07, 0.03, 0.02], [0.08, 0.04, 0.01, 0.02]], 24);
+    const calf = sweptForm(
+      [
+        [0.14, 1.9, 0, 0.062, 0.064],
+        [0, 1.52, 0, 0.046, 0.043],
+      ],
+      20
+    );
+    const foot = contour(
+      [
+        [-0.18, 0.07, 0.03, 0.02],
+        [0.08, 0.04, 0.01, 0.02],
+      ],
+      24
+    );
     const exposure = (mesh: THREE.BufferGeometry, i: number) => -1 - mesh.attributes.uv.getX(i);
     markBootLeather(calf, side, true);
     markBootLeather(foot, side, false);
@@ -25,13 +37,17 @@ describe("boot leather", () => {
     expect(exposure(foot, foot.attributes.position.count - 1)).toBeGreaterThan(exposure(foot, 0));
     for (const mesh of [calf, foot]) {
       const uv = mesh.attributes.uv;
-      expect(Array.from({ length: uv.count }, (_, i) => uv.getY(i) === side && uv.getX(i) <= -1).every(Boolean)).toBe(true);
+      expect(Array.from({ length: uv.count }, (_, i) => uv.getY(i) === side && uv.getX(i) <= -1).every(Boolean)).toBe(
+        true
+      );
       mesh.dispose();
     }
   });
 
   it("follows the rider's spray uniforms without compiling another program on a replay seek", () => {
-    const uGroom = { value: new THREE.Vector3() }, uSand = { value: new THREE.Vector2() }, uSpray = { value: 0 };
+    const uGroom = { value: new THREE.Vector3() },
+      uSand = { value: new THREE.Vector2() },
+      uSpray = { value: 0 };
     const boots = bootLeather({ uGroom, uSand, uSpray });
     const shader = { ...THREE.ShaderLib.standard, uniforms: {} } as Parameters<typeof shadeSaddle>[0];
     boots.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
@@ -49,7 +65,8 @@ describe("boot leather", () => {
 
 describe("race saddlecloth", () => {
   it.each([-1, 1])("両側とも2桁の馬番とアバターが鞍に隠れず、長い馬名は裾に収まる（%i）", side => {
-    const body = new THREE.Group(), mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const body = new THREE.Group(),
+      mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
     fitSaddle(body, (g, m) => new THREE.Mesh(g, m), mat, mat);
     const panel = boundPanel(side);
     const { position, uv, uv1 } = panel.attributes;
@@ -64,11 +81,13 @@ describe("race saddlecloth", () => {
       const layout = panelLettering(side, 18, avatar, 288);
       expect(layout.nameX - layout.nameWidth / 2).toBeGreaterThan(8);
       expect(layout.nameX + layout.nameWidth / 2).toBeLessThan(248);
-      if (avatar) expect((layout.numberX - layout.badgeX) * side)
-        .toBeGreaterThan(layout.numberWidth / 2 + layout.badgeRadius);
-      let samples = 0, blocked = 0;
+      if (avatar)
+        expect((layout.numberX - layout.badgeX) * side).toBeGreaterThan(layout.numberWidth / 2 + layout.badgeRadius);
+      let samples = 0,
+        blocked = 0;
       for (let i = 0; i < position.count; i++) {
-        const x = 256 * (uv1.getX(i) * 2 - half), y = 192 * (1 - uv1.getY(i));
+        const x = 256 * (uv1.getX(i) * 2 - half),
+          y = 192 * (1 - uv1.getY(i));
         const onNumber = Math.abs(x - layout.numberX) <= layout.numberWidth / 2 && Math.abs(y - layout.numberY) < 45;
         const onBadge = avatar && Math.hypot(x - layout.badgeX, y - layout.badgeY) <= layout.badgeRadius;
         if (!onNumber && !onBadge) continue;
@@ -94,7 +113,8 @@ describe("race saddlecloth", () => {
       joined.setAttribute(name, new THREE.Float32BufferAttribute(values, name === "uv" ? 2 : 3));
     }
     const panel = new THREE.Mesh(looseHem(joined), new THREE.MeshBasicMaterial());
-    const shade = new CoatShade(), update = shade.bindHem(panel);
+    const shade = new CoatShade(),
+      update = shade.bindHem(panel);
     const edge = shade.uHem.value;
     const rest = edge.map(p => p.clone());
     for (const phase of [0.17, 2.71, 4.02]) {
@@ -159,7 +179,9 @@ describe("race saddlecloth", () => {
     for (const side of [-1, 1]) {
       const cloth = looseHem(boundPanel(side));
       const [lift, a, b] = cloth.morphAttributes.position!;
-      let peak = 0, backwards = 0, underSaddle = 0;
+      let peak = 0,
+        backwards = 0,
+        underSaddle = 0;
       for (let i = 0; i < lift.count; i++) {
         const amp = Math.hypot(a.getZ(i), b.getZ(i));
         const extension = side * lift.getZ(i);
@@ -181,7 +203,7 @@ describe("race saddlecloth", () => {
     const phases: { x: number; angle: number }[] = [];
     for (let i = 0; i < position.count; i++) {
       const x = position.getX(i);
-      if (uv.getY(i) !== 0 || x > -0.30 || x < -0.49) continue;
+      if (uv.getY(i) !== 0 || x > -0.3 || x < -0.49) continue;
       const lateral = Math.atan2(side * cos.getZ(i), side * sin.getZ(i));
       const vertical = Math.atan2(cos.getY(i), sin.getY(i));
       expect(Math.sin(vertical - lateral)).toBeGreaterThan(0.25);
@@ -197,11 +219,13 @@ describe("race saddlecloth", () => {
 
   it("keeps the printed coordinates while subdividing the rolled edges", () => {
     for (const side of [-1, 1]) {
-      const pattern = drapedCloth(side), cloth = boundPanel(side);
+      const pattern = drapedCloth(side),
+        cloth = boundPanel(side);
       const { uv, normal } = cloth.attributes;
-      const coords = (p: typeof uv) => new Set(Array.from({ length: p.count }, (_, i) =>
-        p.getX(i).toFixed(6) + "," + p.getY(i).toFixed(6)));
-      const sewn = coords(uv), flat = coords(pattern.attributes.uv);
+      const coords = (p: typeof uv) =>
+        new Set(Array.from({ length: p.count }, (_, i) => p.getX(i).toFixed(6) + "," + p.getY(i).toFixed(6)));
+      const sewn = coords(uv),
+        flat = coords(pattern.attributes.uv);
       expect(sewn.size).toBeGreaterThan(flat.size);
       expect([...flat].filter(point => !sewn.has(point))).toEqual([]);
       const n = new THREE.Vector3();
@@ -214,7 +238,8 @@ describe("race saddlecloth", () => {
   });
 
   it.each([-1, 1])("keeps the two shaded folds on the raised print and away from the seat on side %i", side => {
-    const pattern = drapedCloth(side), cloth = boundPanel(side);
+    const pattern = drapedCloth(side),
+      cloth = boundPanel(side);
     const { position, uv, panelFolds } = cloth.attributes;
     const key = (coords: typeof uv, i: number) => coords.getX(i) + "," + coords.getY(i);
     const bed = new Map<string, number>();
@@ -242,9 +267,11 @@ describe("race saddlecloth", () => {
   });
 
   it("occludes both panels under the seat and flap but leaves the hanging hem open to light", () => {
-    const points = (...p: number[]) => new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
-    const seat = points(-0.31, 1.80, 0.196), flap = points(0.07, 1.61, 0.307);
-    const cloth = points(-0.31, 1.80, 0.19, -0.31, 1.80, -0.19, 0.07, 1.61, -0.30, 0.07, 1.54, 0.30, 0.07, 1.42, 0.30);
+    const points = (...p: number[]) =>
+      new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+    const seat = points(-0.31, 1.8, 0.196),
+      flap = points(0.07, 1.61, 0.307);
+    const cloth = points(-0.31, 1.8, 0.19, -0.31, 1.8, -0.19, 0.07, 1.61, -0.3, 0.07, 1.54, 0.3, 0.07, 1.42, 0.3);
     saddleContact(cloth, seat, flap);
     const { contact } = cloth.attributes;
     expect(Array.from(contact.array).slice(0, 3)).toEqual([1, 1, 1]);
@@ -255,7 +282,8 @@ describe("race saddlecloth", () => {
   });
 
   it("shares rider joints but only wicks coat moisture into the number cloth", () => {
-    const pose = new JockeyArticulation(new THREE.Group(), 37), shade = new CoatShade();
+    const pose = new JockeyArticulation(new THREE.Group(), 37),
+      shade = new CoatShade();
     const sweat = { value: 0.73 };
     shade.bind(pose.sides);
     for (const cloth of [false, true]) {
@@ -279,7 +307,7 @@ describe("race saddlecloth", () => {
     const panels = [-1, 1].map(side => new THREE.Mesh(boundPanel(side), mat));
     const ray = new THREE.Raycaster(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
     const seat = body.children[0];
-    for (const x of [-0.30, -0.26, -0.22, -0.13, -0.04, 0.08]) {
+    for (const x of [-0.3, -0.26, -0.22, -0.13, -0.04, 0.08]) {
       for (const z of [0.002, 0.08, 0.135, 0.153]) {
         for (const side of [-1, 1]) {
           ray.ray.origin.set(x, 2, side * z);
@@ -291,13 +319,15 @@ describe("race saddlecloth", () => {
         }
       }
     }
-    const straps = body.children.filter((m): m is THREE.Mesh => m instanceof THREE.Mesh
-      && m.geometry.attributes.uv.getX(0) === 5);
+    const straps = body.children.filter(
+      (m): m is THREE.Mesh => m instanceof THREE.Mesh && m.geometry.attributes.uv.getX(0) === 5
+    );
     expect(straps).toHaveLength(2);
     for (const strap of straps) {
       const p = strap.geometry.attributes.position;
       for (const i of [0, p.count - 8]) {
-        const end = new THREE.Vector3().fromBufferAttribute(p, i)
+        const end = new THREE.Vector3()
+          .fromBufferAttribute(p, i)
           .lerp(new THREE.Vector3().fromBufferAttribute(p, i + 4), 0.5);
         ray.ray.origin.set(end.x, 2, end.z);
         const hits = ray.intersectObject(seat, false);

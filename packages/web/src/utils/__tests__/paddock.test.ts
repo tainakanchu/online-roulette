@@ -123,7 +123,9 @@ describe("パドックの周回（重ならない）", () => {
     const { positions, closest } = simulate(start, 40, 5);
     expect(closest).toBeGreaterThanOrEqual(options.minGap - 1e-6);
     const order = (values: number[]) =>
-      values.map((_, i) => i).sort((a, b) => aheadDistance(0, values[a], options.lap) - aheadDistance(0, values[b], options.lap));
+      values
+        .map((_, i) => i)
+        .sort((a, b) => aheadDistance(0, values[a], options.lap) - aheadDistance(0, values[b], options.lap));
     // 1 周の起点をまたいでも、円の上の並び（巡回順）は変わらない
     const before = order(start);
     const after = order(positions);
@@ -143,11 +145,17 @@ describe("パドックの入退場", () => {
   const route = paddockPassages(shape, 22);
   const wait = route.entryLength(4.5);
   const options = { lap: lapLength(shape), gap: 14, minGap: 5, walkSpeed: 1.52 };
-  const walker = (state: PaddockMotion["state"], s: number, lane = 0): PaddockMotion =>
-    ({ state, s, lane, speed: 0, onLeft: null });
+  const walker = (state: PaddockMotion["state"], s: number, lane = 0): PaddockMotion => ({
+    state,
+    s,
+    lane,
+    speed: 0,
+    onLeft: null,
+  });
 
   it("入口と出口のレールを避け、通路でも円弧でも移動方向を向いて等速で進む", () => {
-    const entry = route.entryLength(27), exit = route.exitLength(21);
+    const entry = route.entryLength(27),
+      exit = route.exitLength(21);
     expect(route.entrance(entry)).toMatchObject({ x: 22, z: 45 });
     expect(route.exit(exit)).toMatchObject({ x: -66, z: 0 });
     for (const entering of [true, false]) {
@@ -157,7 +165,8 @@ describe("パドックの入退場", () => {
         return stadiumPoint(shape, (entering ? route.entryS : route.exitS) + s);
       };
       for (let s = entering ? -entry : -2; s < (entering ? 2 : exit); s += 0.08) {
-        const p = sample(s), q = sample(s + 0.01);
+        const p = sample(s),
+          q = sample(s + 0.01);
         expect((q.x - p.x) / 0.01).toBeCloseTo(Math.cos(p.heading), 2);
         expect((q.z - p.z) / 0.01).toBeCloseTo(-Math.sin(p.heading), 2);
         if (p.z >= 21) expect(Math.abs(p.x - 22)).toBeLessThan(1);
@@ -196,6 +205,6 @@ describe("パドックの入退場", () => {
     expect(w.state).toBe("exiting");
     expect(w.lane).toBeCloseTo(1.52 / 60 - 0.01, 8);
     stepPaddock([w], route, wait, 1 / 60, options);
-    expect(w.lane).toBeCloseTo(2 * 1.52 / 60 - 0.01, 8);
+    expect(w.lane).toBeCloseTo((2 * 1.52) / 60 - 0.01, 8);
   });
 });

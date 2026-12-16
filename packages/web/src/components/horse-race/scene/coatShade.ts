@@ -49,8 +49,11 @@ export class CoatShade {
     cheek.set(0.19, -0.062, 0);
     chin.set(0.59, -0.039, 0);
     for (let i = 0; i < 2; i++) {
-      this.uForehand.value[i].applyQuaternion(head.quaternion).add(head.position)
-        .applyQuaternion(neck.quaternion).add(neck.position);
+      this.uForehand.value[i]
+        .applyQuaternion(head.quaternion)
+        .add(head.position)
+        .applyQuaternion(neck.quaternion)
+        .add(neck.position);
     }
     left.copy(near);
     right.copy(far);
@@ -67,8 +70,14 @@ export class CoatShade {
   }
 
   bind(sides: readonly [JockeySide, JockeySide]) {
-    this.uRider.value = sides.flatMap(({ hip, knee, ankle, shoulder, elbow, grip }) =>
-      [hip.position, knee.position, ankle.position, shoulder.position, elbow.position, grip.position]);
+    this.uRider.value = sides.flatMap(({ hip, knee, ankle, shoulder, elbow, grip }) => [
+      hip.position,
+      knee.position,
+      ankle.position,
+      shoulder.position,
+      elbow.position,
+      grip.position,
+    ]);
     this.uMounted.value = true;
   }
 }

@@ -32,21 +32,19 @@ export function hockBend(forward: number, trailing: number, swing: number, load:
 // alternating hind and fore supports keep the trunk quieter than the
 // individual legs. The amplitude is tuned for this model's ground pivot.
 export function gallopRoll(phase: number) {
-  return -0.008 * Math.cos(phase - 0.78) + 0.0036 * Math.sin(2 * phase - 1)
-    + 0.002 * Math.sin(3 * phase + 2.93);
+  return -0.008 * Math.cos(phase - 0.78) + 0.0036 * Math.sin(2 * phase - 1) + 0.002 * Math.sin(3 * phase + 2.93);
 }
 
 // A separate femoral frame carries the thigh. The stifle flexes together
 // with the hock (reciprocal apparatus) while the hip stays at the pelvis.
 // The shoe solver owns the hock. Do not feed this skin motion back into it.
 // https://pubmed.ncbi.nlm.nih.gov/9259816/
-export function poseThigh(thigh: Group, upper: Group, hock: Group,
-  bindX: number, bindY: number, gallop: number) {
+export function poseThigh(thigh: Group, upper: Group, hock: Group, bindX: number, bindY: number, gallop: number) {
   const dx = upper.position.x - bindX;
   const dy = upper.position.y - bindY;
   // Pelvic excursion is small compared with the sweep of the tibia.
   const hipX = bindX - 0.061 + 0.155 * dx;
-  const hipY = bindY + 0.212 + 0.10 * dy;
+  const hipY = bindY + 0.212 + 0.1 * dy;
   const x = upper.position.x - hock.position.y * Math.sin(upper.rotation.z);
   const y = upper.position.y + hock.position.y * Math.cos(upper.rotation.z) * Math.cos(upper.rotation.x);
   const sweep = Math.atan2(x - hipX, hipY - y);
@@ -55,7 +53,8 @@ export function poseThigh(thigh: Group, upper: Group, hock: Group,
   const gathered = MathUtils.smoothstep(hock.rotation.z, 0.77, 1.58) * MathUtils.smoothstep(sweep, -0.73, -0.14);
   const flex = MathUtils.clamp(sweep + 0.44 * hock.rotation.z + 0.124 * gathered - 0.216, -1.02, 0.77);
   const angle = 0.83 * flex;
-  const cos = Math.cos(angle), sin = Math.sin(angle);
+  const cos = Math.cos(angle),
+    sin = Math.sin(angle);
   thigh.position.x = MathUtils.lerp(thigh.position.x, hipX + 0.061 * cos + 0.212 * sin, gallop);
   thigh.position.y = MathUtils.lerp(thigh.position.y, hipY + 0.061 * sin - 0.212 * cos, gallop);
   thigh.rotation.z = MathUtils.lerp(thigh.rotation.z, angle, gallop);
@@ -64,11 +63,19 @@ export function poseThigh(thigh: Group, upper: Group, hock: Group,
 // Fractions of the free swing. Horizontal excursion is in half-stance
 // lengths, vertical clearance in metres. The trailing forefoot folds under
 // the chest while the hind foot sweeps forward in a lower, flatter arc.
-type SwingKey = [time: number, reach: number, velocity: number, height: number, rise: number, angle: number, spin: number];
+type SwingKey = [
+  time: number,
+  reach: number,
+  velocity: number,
+  height: number,
+  rise: number,
+  angle: number,
+  spin: number,
+];
 const fore: SwingKey[] = [
   [0, -1, 0, 0, 0, 0, 0],
-  [0.116, -1.39, 0, 0.170, 2.13, -1.94, -7.8],
-  [0.30, -0.78, 4.7, 0.514, 1.72, -2.27, 0],
+  [0.116, -1.39, 0, 0.17, 2.13, -1.94, -7.8],
+  [0.3, -0.78, 4.7, 0.514, 1.72, -2.27, 0],
   [0.455, 0.01, 5.82, 0.674, 0, -2.12, 2.44],
   [0.614, 1.036, 6.07, 0.533, -1.23, -0.984, 9.68],
   [0.752, 1.65, 2.27, 0.418, -0.71, 0.15, 2.1],
@@ -82,7 +89,7 @@ const hind: SwingKey[] = [
   [0.457, -0.816, 7.5, 0.306, 0.37, -0.93, 3.52],
   [0.568, 0.03, 7.34, 0.352, -0.07, -0.265, 6.21],
   [0.675, 0.82, 5.94, 0.317, -0.588, 0.184, 1.61],
-  [0.811, 1.35, 0, 0.183, -1.17, 0.156, -1.10],
+  [0.811, 1.35, 0, 0.183, -1.17, 0.156, -1.1],
   [1, 1, 0, 0, 0, 0, 0],
 ];
 
@@ -93,8 +100,15 @@ function hermite(t: number, dt: number, a: number, b: number, va: number, vb: nu
 // Horan et al. measured heel lift to 90° of rotation at 1,000 fps.
 // Approximate the limb and speed trends around 40 km/h, holding the
 // endpoints outside the measured speed range. https://doi.org/10.3390/ani11092588
-function breakover(front: boolean, lead: number, speed: number, cadence: number,
-  cycle: number, stance: number, recovery: SwingKey) {
+function breakover(
+  front: boolean,
+  lead: number,
+  speed: number,
+  cadence: number,
+  cycle: number,
+  stance: number,
+  recovery: SwingKey
+) {
   const pace = MathUtils.clamp(speed * 3.6, 24, 56) - 40;
   const ms = (front ? 30 : 28.5) - 1.5 * lead - pace * (front ? 0.28 : 0.38);
   // Toe-off occurs partway through the turn. Keep angular velocity
@@ -126,10 +140,10 @@ export class GallopLeg {
     // The reach and knee fold exchange roles continuously in free swing.
     const lead = Number(leading);
     const stance = gallopStance(front, speed);
-    const half = speed * stance / (2 * cadence);
+    const half = (speed * stance) / (2 * cadence);
     const effort = MathUtils.smoothstep(speed, 3, 15);
     const bias = ((2 * lead - 1) * 0.055 + (front ? 0.04 : -0.024)) * effort;
-    const t = this.swing = Math.max(0, (cycle - stance) / (1 - stance));
+    const t = (this.swing = Math.max(0, (cycle - stance) / (1 - stance)));
     const keys = front ? fore : hind;
     let x: number, lift: number;
     let pitch = t < keys[1][0] ? breakover(front, lead, speed, cadence, cycle, stance, keys[1]) : 0;
@@ -140,7 +154,7 @@ export class GallopLeg {
       // combined angle peaks near mid-stance, not at heel lift. Preserve
       // zero slope at both ends of support and do not change toe travel.
       // The hind toes continue to push as the pelvis passes the foot.
-      const lead = front ? 0.10 : 0.20 - 0.26 * MathUtils.smoothstep(contact, 0.42, 0.78);
+      const lead = front ? 0.1 : 0.2 - 0.26 * MathUtils.smoothstep(contact, 0.42, 0.78);
       const transfer = contact + effort * lead * contact * (1 - contact);
       this.load = Math.sin(Math.PI * transfer) ** 2;
       x = half * (1 - 2 * contact);
@@ -149,9 +163,12 @@ export class GallopLeg {
       this.load = 0;
       let i = 1;
       while (i < keys.length - 1 && t >= keys[i][0]) i++;
-      const a = keys[i - 1], b = keys[i], dt = b[0] - a[0], u = (t - a[0]) / dt;
+      const a = keys[i - 1],
+        b = keys[i],
+        dt = b[0] - a[0],
+        u = (t - a[0]) / dt;
       // Match ground velocity at both ends, even as the duty factor changes.
-      const v = -2 * (1 - stance) / stance;
+      const v = (-2 * (1 - stance)) / stance;
       x = half * hermite(u, dt, a[1], b[1], i === 1 ? v : a[2], i === keys.length - 1 ? v : b[2]);
       lift = (0.62 + 0.38 * effort) * hermite(u, dt, a[3], b[3], a[4], b[4]);
       if (i > 1) pitch = hermite(u, dt, a[5], b[5], a[6], b[6]);
@@ -161,7 +178,7 @@ export class GallopLeg {
       // forefeet apart in suspension without changing their tracks or
       // breakover. Scale the asymmetry to this rig, not to canter angles.
       // https://doi.org/10.1111/evj.12160
-      const gather = MathUtils.smoothstep(t, 0.08, 0.39) * (1 - MathUtils.smoothstep(t, 0.50, 1));
+      const gather = MathUtils.smoothstep(t, 0.08, 0.39) * (1 - MathUtils.smoothstep(t, 0.5, 1));
       const delay = 0.062 * (2 * MathUtils.smoothstep(t, 0.2, 0.71) - 1);
       const fold = MathUtils.lerp(0.21 + delay, 0.11 - delay, lead);
       lift *= 1 - gather * (fold + 0.16 * (1 - effort));
@@ -169,14 +186,19 @@ export class GallopLeg {
       // two-link solve needs a small positive angle to stay on one side
       // of dead centre. Blend through touchdown and release with zero slope.
       // https://doi.org/10.1111/j.2042-3306.1994.tb04869.x
-      const impact = 0.162, release = 0.13;
+      const impact = 0.162,
+        release = 0.13;
       if (cycle <= stance) {
         const contact = cycle / stance;
-        this.carpalBend = impact - (impact - 0.026) * MathUtils.smoothstep(contact, 0, 0.3)
-          + (release - 0.026) * MathUtils.smoothstep(contact, 0.3, 1);
+        this.carpalBend =
+          impact -
+          (impact - 0.026) * MathUtils.smoothstep(contact, 0, 0.3) +
+          (release - 0.026) * MathUtils.smoothstep(contact, 0.3, 1);
       } else {
-        this.carpalBend = release - (release - 0.061) * MathUtils.smoothstep(t, 0, 0.78)
-          + (impact - 0.061) * MathUtils.smoothstep(t, 0.78, 1);
+        this.carpalBend =
+          release -
+          (release - 0.061) * MathUtils.smoothstep(t, 0, 0.78) +
+          (impact - 0.061) * MathUtils.smoothstep(t, 0.78, 1);
       }
     }
     // Lock the toe to the course as the heel peels away. Include slope
@@ -194,7 +216,7 @@ export class GallopLeg {
     // cannon needs more rotation to settle over the toe on this rig.
     // Leading forelimb angle during support: Butcher & Ashley-Ross, Fig. 2.
     // https://doi.org/10.1016/S0021-9290(01)00223-8
-    const compression = front ? 0.80 + 0.05 * lead : 0.80;
+    const compression = front ? 0.8 + 0.05 * lead : 0.8;
     this.flexion = this.load * compression * (0.6 + 0.4 * effort);
     return stance;
   }
@@ -211,7 +233,13 @@ export class GallopLeg {
  * Plant the toe in world space, then release the offset during recovery. */
 export class GallopContacts {
   private readonly prints = Array.from({ length: 4 }, () => ({
-    x: 0, z: 0, dx: 0, dz: 0, planted: false, launch: false, hold: 0,
+    x: 0,
+    z: 0,
+    dx: 0,
+    dz: 0,
+    planted: false,
+    launch: false,
+    hold: 0,
   }));
   private x = 0;
   private z = 0;
@@ -228,8 +256,8 @@ export class GallopContacts {
     // The smoothed speed lags the first strides out of the stalls.
     // Allow acceleration but reject a seek, even into the same stance.
     this.launch = launch;
-    this.continuous = travel > 0 && (launch ? delta < 0.08 + 2.3 * travel
-      : delta > 0.6 * travel && delta < 1.4 * travel);
+    this.continuous =
+      travel > 0 && (launch ? delta < 0.08 + 2.3 * travel : delta > 0.6 * travel && delta < 1.4 * travel);
     this.x = position.x;
     this.z = position.z;
     this.cos = Math.cos(yaw);
@@ -241,7 +269,8 @@ export class GallopContacts {
   footprint(index: number, out: Vector3) {
     const print = this.prints[index];
     if (!this.continuous || !print.hold) return;
-    const dx = print.x - this.x, dz = print.z - this.z;
+    const dx = print.x - this.x,
+      dz = print.z - this.z;
     return out.set(dx * this.cos - dz * this.sin + SOLE_CENTER - TOE, 0, dx * this.sin + dz * this.cos);
   }
 
@@ -258,7 +287,8 @@ export class GallopContacts {
         print.x = this.x + toe * this.cos + hipZ * this.sin;
         print.z = this.z + hipZ * this.cos - toe * this.sin;
       } else {
-        const x = print.x - this.x, z = print.z - this.z;
+        const x = print.x - this.x,
+          z = print.z - this.z;
         const reach = print.launch ? 0.75 : 0.19;
         print.dx = MathUtils.clamp(x * this.cos - z * this.sin - toe, -reach, reach);
         print.dz = MathUtils.clamp(x * this.sin + z * this.cos - hipZ, -0.12, 0.12);
@@ -266,7 +296,8 @@ export class GallopContacts {
     } else {
       // The breakaway has its own keyframes. Release by actual clearance
       // until it has blended into the repeating swing.
-      const release = print.launch ? MathUtils.smootherstep(leg.target.y, 0, 0.24)
+      const release = print.launch
+        ? MathUtils.smootherstep(leg.target.y, 0, 0.24)
         : MathUtils.smootherstep(leg.swing, 0, 0.34);
       print.hold = this.continuous ? Math.min(print.hold, 1 - release) : 0;
     }
@@ -280,7 +311,9 @@ export class GallopContacts {
 // Rotating the hoof back around that point lets the fetlock sink under
 // load without tilting the sole, stretching the cannon or moving the toe.
 export function articulateHoof(flexion: number, offset: Vector3) {
-  const x = 0.041, y = -0.087;
-  const c = Math.cos(flexion), s = Math.sin(flexion);
+  const x = 0.041,
+    y = -0.087;
+  const c = Math.cos(flexion),
+    s = Math.sin(flexion);
   return offset.set(x * (1 - c) - y * s, y * (1 - c) + x * s, 0);
 }

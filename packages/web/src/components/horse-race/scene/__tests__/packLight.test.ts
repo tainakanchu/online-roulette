@@ -4,7 +4,9 @@ import { JockeyArticulation } from "../jockeyPose";
 import { PackLight } from "../packLight";
 
 function runner(x: number, z: number, yaw = 0) {
-  const field = new Group(), body = new Group(), head = new Group();
+  const field = new Group(),
+    body = new Group(),
+    head = new Group();
   field.rotation.y = yaw;
   body.position.set(x, 0, z);
   head.position.set(1.18, 2.02, 0);
@@ -84,14 +86,22 @@ it("follows the rider's shoulders through the drive and drops the silks in the p
   const sample = (reach?: number) => {
     rig.hips.position.set(-0.12, 1.97, 0);
     rig.sides.forEach(({ shoulder }, i) => shoulder.position.set(reach ?? 0, 2.04, i ? -0.15 : 0.15));
-    neighbour.light.place(neighbour.body, neighbour.head, reach === undefined ? undefined : {
-      hips: rig.hips.position, sides: rig.sides,
-    });
+    neighbour.light.place(
+      neighbour.body,
+      neighbour.head,
+      reach === undefined
+        ? undefined
+        : {
+            hips: rig.hips.position,
+            sides: rig.sides,
+          }
+    );
     light.place(body, head);
     light.block(neighbour.light);
     return light.returnLight[6].clone();
   };
-  const before = sample(0.14), after = sample(0.69);
+  const before = sample(0.14),
+    after = sample(0.69);
   expect(after.y).toBeGreaterThan(before.y);
   expect(after.z / (after.y + after.z)).toBeCloseTo(0.36);
   expect(after.x).toBe(0);

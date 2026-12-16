@@ -6,10 +6,14 @@ it("registers the seals on both side windows and keeps the end panes inside the 
   // Samples from the four glass faces of course-extras.glb. Unlike the
   // sign on the body, both side panes sample a single canvas.
   const glass = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(2.53, 2.97, 1.345), new THREE.Vector3(2.53, 2.97, -1.345),
-    new THREE.Vector3(-2.70, 2.405, -1.2805), new THREE.Vector3(-0.27, 2.965, 1.3955),
-    new THREE.Vector3(3.28, 1.91, -1.16), new THREE.Vector3(2.83, 2.92, 1.16),
-    new THREE.Vector3(-3.36, 2.19, -1.03), new THREE.Vector3(-3.36, 2.95, 1.03),
+    new THREE.Vector3(2.53, 2.97, 1.345),
+    new THREE.Vector3(2.53, 2.97, -1.345),
+    new THREE.Vector3(-2.7, 2.405, -1.2805),
+    new THREE.Vector3(-0.27, 2.965, 1.3955),
+    new THREE.Vector3(3.28, 1.91, -1.16),
+    new THREE.Vector3(2.83, 2.92, 1.16),
+    new THREE.Vector3(-3.36, 2.19, -1.03),
+    new THREE.Vector3(-3.36, 2.95, 1.03),
   ]);
   mapAmbulanceGlass(glass);
   const { uv, position } = glass.attributes;

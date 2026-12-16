@@ -1,11 +1,4 @@
-import {
-  useState,
-  useCallback,
-  useMemo,
-  useEffect,
-  type ChangeEvent,
-  type KeyboardEvent,
-} from "react";
+import { useState, useCallback, useMemo, useEffect, type ChangeEvent, type KeyboardEvent } from "react";
 import { readLocalStorage, writeLocalStorage } from "../utils/localStorage";
 import { useShakeSound } from "./useShakeSound";
 
@@ -17,17 +10,15 @@ const QUICK_MODE_STORAGE_KEY = "roulette-quick-mode";
 const toOptions = (text: string): string[] =>
   text
     .split("\n")
-    .map((option) => option.trim())
-    .filter((option) => option.length > 0);
+    .map(option => option.trim())
+    .filter(option => option.length > 0);
 
 interface UseRouletteOptionsProps {
   /** 選択肢の集合が変化したとき（追加・削除・全消去・一括編集）に呼ばれる */
   onOptionsMutated?: () => void;
 }
 
-export const useRouletteOptions = ({
-  onOptionsMutated,
-}: UseRouletteOptionsProps = {}) => {
+export const useRouletteOptions = ({ onOptionsMutated }: UseRouletteOptionsProps = {}) => {
   const shakeSound = useShakeSound();
   const [optionsText, setOptionsText] = useState(() => {
     const params = new URLSearchParams(window.location.search);
@@ -83,7 +74,7 @@ export const useRouletteOptions = ({
       updateURL(text);
       onOptionsMutated?.();
     },
-    [updateURL, onOptionsMutated],
+    [updateURL, onOptionsMutated]
   );
 
   // 一括編集用テキストエリアの変更
@@ -91,15 +82,12 @@ export const useRouletteOptions = ({
     (e: ChangeEvent<HTMLTextAreaElement>) => {
       commitText(e.target.value);
     },
-    [commitText],
+    [commitText]
   );
 
-  const handleNewOptionChange = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => {
-      setNewOption(e.target.value);
-    },
-    [],
-  );
+  const handleNewOptionChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    setNewOption(e.target.value);
+  }, []);
 
   // 選択肢を追加（カンマ・改行で複数同時追加に対応）
   const addOption = useCallback(() => {
@@ -107,7 +95,7 @@ export const useRouletteOptions = ({
     if (!raw) return;
     const additions = raw
       .split(/[,\n]/)
-      .map((s) => s.trim())
+      .map(s => s.trim())
       .filter(Boolean);
     if (!additions.length) return;
     const current = toOptions(optionsText);
@@ -123,7 +111,7 @@ export const useRouletteOptions = ({
       e.preventDefault();
       addOption();
     },
-    [addOption],
+    [addOption]
   );
 
   const removeOption = useCallback(
@@ -132,7 +120,7 @@ export const useRouletteOptions = ({
       current.splice(index, 1);
       commitText(current.join("\n"));
     },
-    [optionsText, commitText],
+    [optionsText, commitText]
   );
 
   const clearOptions = useCallback(() => {
@@ -140,25 +128,19 @@ export const useRouletteOptions = ({
   }, [commitText]);
 
   const toggleBulkEdit = useCallback(() => {
-    setShowBulkEdit((prev) => !prev);
+    setShowBulkEdit(prev => !prev);
   }, []);
 
-  const handleShuffleCountChange = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => {
-      const value = Number.parseInt(e.target.value, 10);
-      if (!Number.isNaN(value) && value >= 1) {
-        setShuffleCount(value);
-      }
-    },
-    [],
-  );
+  const handleShuffleCountChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    const value = Number.parseInt(e.target.value, 10);
+    if (!Number.isNaN(value) && value >= 1) {
+      setShuffleCount(value);
+    }
+  }, []);
 
-  const handleQuickModeChange = useCallback(
-    (e: ChangeEvent<HTMLInputElement>) => {
-      setQuickMode(e.target.checked);
-    },
-    [],
-  );
+  const handleQuickModeChange = useCallback((e: ChangeEvent<HTMLInputElement>) => {
+    setQuickMode(e.target.checked);
+  }, []);
 
   const shuffleOptions = useCallback(() => {
     const optionsToShuffle = toOptions(optionsText);
@@ -174,7 +156,7 @@ export const useRouletteOptions = ({
     const intervalId = setInterval(() => {
       count += 1;
 
-      setOptionsText((currentText) => {
+      setOptionsText(currentText => {
         const currentOptions = toOptions(currentText);
 
         const shuffled = shuffleArray(currentOptions);

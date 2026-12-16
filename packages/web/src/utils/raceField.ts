@@ -4,7 +4,7 @@ import { positionAt, winnerTime, type RaceSimulation, type RunningStyle } from "
 const TICK = 0.12;
 // One second of planning on either side of a manoeuvre gives the horse time to
 // lean into the change of line and straighten up. All weights are nonnegative.
-const STEERING_WEIGHTS = Array.from({ length: 17 }, (_, i) => (1 + Math.cos((i - 8) * Math.PI / 9)) / 18);
+const STEERING_WEIGHTS = Array.from({ length: 17 }, (_, i) => (1 + Math.cos(((i - 8) * Math.PI) / 9)) / 18);
 const BODY_LENGTH = 3.15;
 const PASSING_ROOM = 1.48;
 const LOOK_AHEAD = 2.2;
@@ -21,8 +21,12 @@ const launchDistance = (seconds: number) => seconds - 1.28 * -Math.expm1(-second
 
 function ranks(scores: number[]) {
   const result = new Array<number>(scores.length);
-  scores.map((_, i) => i).sort((a, b) => scores[b] - scores[a] || a - b)
-    .forEach((horse, rank) => { result[horse] = rank; });
+  scores
+    .map((_, i) => i)
+    .sort((a, b) => scores[b] - scores[a] || a - b)
+    .forEach((horse, rank) => {
+      result[horse] = rank;
+    });
   return result;
 }
 
@@ -65,8 +69,8 @@ export class RaceField {
     const breaks = gates.map((_, i) => positionAt(race, i, first * 0.16));
     const earlyDraw = ranks(breaks);
     const middleDraw = ranks(gates.map((_, i) => positionAt(race, i, first * 0.49)));
-    const early = ranks(gates.map((_, i) => -PACE_ORDER[stylesAt(i)] - earlyDraw[i] / count * 1.35));
-    const middle = ranks(gates.map((_, i) => -PACE_ORDER[stylesAt(i)] * 0.80 - middleDraw[i] / count * 2.1));
+    const early = ranks(gates.map((_, i) => -PACE_ORDER[stylesAt(i)] - (earlyDraw[i] / count) * 1.35));
+    const middle = ranks(gates.map((_, i) => -PACE_ORDER[stylesAt(i)] * 0.8 - (middleDraw[i] / count) * 2.1));
     // A bunch can be two abreast, or leave daylight behind a front runner.
     // Use the recorded race for the intervals instead of evenly numbering horses down a line.
     const spacing = (base: number) => {
@@ -94,7 +98,7 @@ export class RaceField {
     race.order.forEach((horse, place) => {
       const crossing = race.finishTimes[horse];
       // The draw stops recording distant trailers. Keep them behind the last timed finisher.
-      lastGap = Number.isFinite(crossing) ? (crossing - first) * duration / first * 0.053 : lastGap + 0.55;
+      lastGap = Number.isFinite(crossing) ? (((crossing - first) * duration) / first) * 0.053 : lastGap + 0.55;
       finishGaps[horse] = 12 * -Math.expm1(-lastGap / 12) + place * 0.001;
     });
     // By the post the launch and drive phases have settled. Use the exact
@@ -109,13 +113,13 @@ export class RaceField {
         finishGap: finishGaps[i],
         runOut: runOut[i],
         recoveryLane: recoveryLane[i],
-        reaction: 0.02 + 0.11 * earlyDraw[i] / count,
+        reaction: 0.02 + (0.11 * earlyDraw[i]) / count,
         drive: DRIVE_FROM[style] + 55 * (0.5 - middleDraw[i] / count),
         railOffset: 0.12 + (earlyDraw[i] % 3) * 0.09,
         rhythm: breaks[i] * 6.35 + i * 2.14,
       };
     });
-    const lastStop = Math.max(...this.runners.map(r => r.finishGap + 3 * r.runOut / this.cruise));
+    const lastStop = Math.max(...this.runners.map(r => r.finishGap + (3 * r.runOut) / this.cruise));
     this.samples = Math.ceil((duration + lastStop + 1) / TICK) + 1;
     const planned = this.planLanes(gates, halfWidth);
     this.lanes = new Float32Array(planned.length);
@@ -154,7 +158,7 @@ export class RaceField {
     const breakDelay = Math.min(seconds, r.reaction) * Math.min(1, seconds / 0.45) * (1 - blend(10, 55, covered));
     const base = launchDistance(seconds - breakDelay) * this.cruise;
     const settle = blend(this.meters * 0.17, this.meters * 0.48, covered);
-    const tempo = (Math.sin(covered * 0.021 + r.rhythm) + 0.55 * Math.sin(covered * 0.009 - r.rhythm));
+    const tempo = Math.sin(covered * 0.021 + r.rhythm) + 0.55 * Math.sin(covered * 0.009 - r.rhythm);
     const gap = lerp(r.earlyGap, r.cruisingGap, settle) + tempo * blend(40, 150, covered);
     const formed = -Math.expm1(-covered / (47 + this.runners.length * 2.7));
     const drive = blend(-r.drive, -18, -remaining);
@@ -170,11 +174,11 @@ export class RaceField {
     const b = this.lanes[frame * count + horse];
     const c = this.lanes[Math.min(this.samples - 1, frame + 1) * count + horse];
     const d = this.lanes[Math.min(this.samples - 1, frame + 2) * count + horse];
-    const t = sample - frame, u = 1 - t;
+    const t = sample - frame,
+      u = 1 - t;
     // A uniform cubic B-spline keeps velocity and acceleration continuous at
     // planning ticks, and stays within the corridor between the planned lines.
-    return (a * u ** 3 + b * (4 - 6 * t * t + 3 * t ** 3) +
-      c * (1 + 3 * t + 3 * t * t - 3 * t ** 3) + d * t ** 3) / 6;
+    return (a * u ** 3 + b * (4 - 6 * t * t + 3 * t ** 3) + c * (1 + 3 * t + 3 * t * t - 3 * t ** 3) + d * t ** 3) / 6;
   }
 
   /** Actual distance after easing down; keep the uncompressed distance for the official clock and margins. */
@@ -244,7 +248,8 @@ export class RaceField {
         const inward = 1 - home + blend(this.meters + 25, this.meters + 55, x[i]);
         const steeringSpeed = change < 0 ? 1.95 : 1.32 * inward;
         // Riders can change file while walking out, but planted hooves cannot slide sideways.
-        const speed = x[i] > this.meters ? Math.min(steeringSpeed, (soon[i] - x[i]) * 0.45 / lookAhead) : steeringSpeed;
+        const speed =
+          x[i] > this.meters ? Math.min(steeringSpeed, ((soon[i] - x[i]) * 0.45) / lookAhead) : steeringSpeed;
         const maxStep = TICK * Math.max(0, speed);
         lanes[row + i] = previous + Math.sign(change) * Math.min(Math.abs(change), maxStep);
       }

@@ -16,8 +16,12 @@ it("ダート一周で整備跡がつながり、隣の整備車の走路には�
 
   const { data, width, height } = textureImage(map);
   const at = (x: number, y: number) => data[2 * (y * width + x)] - 128;
-  let along = 0, seam = 0, across = 0, power = 0, repeated = 0;
-  const pass = Math.round(3.36 * height / HARROW_SPAN);
+  let along = 0,
+    seam = 0,
+    across = 0,
+    power = 0,
+    repeated = 0;
+  const pass = Math.round((3.36 * height) / HARROW_SPAN);
   for (let y = 0; y < height - pass; y++) {
     seam += Math.abs(at(0, y) - at(width - 1, y));
     for (let x = 1; x < width; x++) {
@@ -38,7 +42,9 @@ it("轍と盛り上がった砂の斜面で、法線が低い方を向く", () =
   const map = createSandHarrow();
   const { data, width, height } = textureImage(map);
   const step = HARROW_SPAN / height;
-  let min = 0, max = 0, error = 0;
+  let min = 0,
+    max = 0,
+    error = 0;
   const level = (i: number) => (data[2 * i] - 128) / 8192;
   for (let i = 2 * width; i < width * (height - 2); i++) {
     const tilt = (data[2 * i + 1] - 128) / 512;

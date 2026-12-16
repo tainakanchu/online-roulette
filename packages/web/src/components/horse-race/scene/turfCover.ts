@@ -6,7 +6,9 @@ export const TURF_PATCH_COORD_GLSL = /* glsl */ `
   }
 `;
 
-export const MOWING_GLSL = TURF_PATCH_COORD_GLSL + /* glsl */ `
+export const MOWING_GLSL =
+  TURF_PATCH_COORD_GLSL +
+  /* glsl */ `
   uniform float uStripePeriod;
   // Sample this field for the visible leaf tips and the roots beneath.
   vec3 turfPatch(vec2 xz) {
@@ -138,7 +140,10 @@ export const CUT_PIGMENT_GLSL = /* glsl */ `
   }
 `;
 
-export const TURF_COVER_GLSL = MOWING_GLSL + CUT_PIGMENT_GLSL + /* glsl */ `
+export const TURF_COVER_GLSL =
+  MOWING_GLSL +
+  CUT_PIGMENT_GLSL +
+  /* glsl */ `
   struct TurfCover {
     vec3 color;
     vec2 growth;

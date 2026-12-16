@@ -18,7 +18,7 @@ export function gateStaffLayout(lanes: number[], laneWidth: number, halfWidth: n
   // The near guide needs a view around the tyre. Leave room for both
   // shoulders on a narrow start. Stagger the far pair along the sill so
   // the radio operator can watch the starter clear of the rear guide.
-  if (clearance > 1.95) stand(1.23, left + Math.min(1.875, clearance - 0.55), 1.20);
+  if (clearance > 1.95) stand(1.23, left + Math.min(1.875, clearance - 0.55), 1.2);
   if (halfWidth - Math.abs(left) > 1.49) stand(-3.42, left + 0.74, 1.27, 0.487);
   if (halfWidth - Math.abs(right) > 2.04) stand(1.19, right - 1.22, Math.PI - 1.43);
   if (halfWidth - Math.abs(right) > 2.19) stand(-0.96, right - 1.45, Math.PI - 1.98);
@@ -32,7 +32,7 @@ export function gateStaffLayout(lanes: number[], laneWidth: number, halfWidth: n
   }
   // On a short field there is room to marshal each file past the
   // outside wheel. Reserve the entire walk and a shoulder at the rail.
-  if (halfWidth - Math.abs(left) > 3.46) stand(-4.72,left + 1.32,1.28);
-  if (halfWidth - Math.abs(right) > 3.46) stand(-4.57,right - 1.91,1.80);
+  if (halfWidth - Math.abs(left) > 3.46) stand(-4.72, left + 1.32, 1.28);
+  if (halfWidth - Math.abs(right) > 3.46) stand(-4.57, right - 1.91, 1.8);
   return staff;
 }

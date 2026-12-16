@@ -22,7 +22,8 @@ it.each([30, 60, 120])("別の撮影台も最初のコマから馬群と同じ�
 });
 
 it("シークや長い中断を追走とみなさず、急なズームは抑える", () => {
-  const aim = new Vector3(20, 2, 4), look = aim.clone();
+  const aim = new Vector3(20, 2, 4),
+    look = aim.clone();
   for (const dt of [0, 1 / 60, 0.25]) {
     const previous = dt === 1 / 60 ? new Vector3() : aim;
     expect(primeBroadcast(look, previous, aim, 2, 2, dt)).toBeUndefined();
@@ -36,7 +37,8 @@ function track(intervals: number[]) {
   const aim = new Vector3(20, 2, -3);
   const look = aim.clone();
   const velocity = new Vector3(17, 0.2, -2);
-  let target = 2, fov = target;
+  let target = 2,
+    fov = target;
   for (const dt of intervals) {
     aim.addScaledVector(velocity, dt);
     panBroadcast(look, aim, velocity, dt);

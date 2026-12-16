@@ -23,9 +23,10 @@ it("高い外周の生け垣は植え替えた場所で低くなっても高木�
 
 it("高い生け垣でも刈り込み面を越える枝先は小さく、葉先だけが上に出る", () => {
   const top = new THREE.PlaneGeometry(6, 0.54, 20).rotateX(-Math.PI / 2).translate(0, 1.6, 0);
-  const body = new THREE.MeshStandardMaterial(), leaves = new THREE.MeshStandardMaterial();
+  const body = new THREE.MeshStandardMaterial(),
+    leaves = new THREE.MeshStandardMaterial();
   let seed = 42;
-  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const batches = hedgeBatches(top, [new THREE.Matrix4().makeScale(1, 2.1, 1)], body, leaves, false, random);
   const { position, uv } = batches.find(mesh => mesh.material === leaves)!.geometry.attributes;
   const widths: number[] = [];
@@ -49,10 +50,15 @@ it("高い生け垣でも刈り込み面を越える枝先は小さく、葉先�
 });
 
 it("外周の管理通路に面した端だけを刈り込み、隣接する株の境目は閉じたままにする", () => {
-  const row = [0, 6, 12, 30, 36].map((x, i) => new THREE.Matrix4().makeRotationY(i % 2 * Math.PI)
-    .scale(new THREE.Vector3(1, 2.1, 1)).setPosition(x, 0, 0));
+  const row = [0, 6, 12, 30, 36].map((x, i) =>
+    new THREE.Matrix4()
+      .makeRotationY((i % 2) * Math.PI)
+      .scale(new THREE.Vector3(1, 2.1, 1))
+      .setPosition(x, 0, 0)
+  );
   const source = new THREE.PlaneGeometry(6, 1.37, 20, 1).translate(0, 0.685, 0.6);
-  const body = new THREE.MeshStandardMaterial(), leaves = new THREE.MeshStandardMaterial();
+  const body = new THREE.MeshStandardMaterial(),
+    leaves = new THREE.MeshStandardMaterial();
   const batches = hedgeBatches(source, row, body, leaves, false, () => 0.5);
   try {
     const hedge = batches.find(mesh => mesh.material === body)!;
@@ -72,19 +78,23 @@ it("外周の管理通路に面した端だけを刈り込み、隣接する株�
 it.each([1, 2.1])("勾配上で反転した生け垣の輪郭と日当たりが継ぎ目で連続する（高さ倍率 %s）", height => {
   const ground = (x: number, z: number) => 2.3 - x * 0.04 + z * 0.03;
   const row = Array.from({ length: 10 }, (_, i) =>
-    new THREE.Matrix4().makeRotationY(i % 2 * Math.PI)
-      .scale(new THREE.Vector3(1, height, 1)).setPosition(i * 6, ground(i * 6, 21), 21));
+    new THREE.Matrix4()
+      .makeRotationY((i % 2) * Math.PI)
+      .scale(new THREE.Vector3(1, height, 1))
+      .setPosition(i * 6, ground(i * 6, 21), 21)
+  );
   staggerHedgeJoints(row);
   for (const matrix of row) seatHedge(matrix, ground);
   const side = new THREE.PlaneGeometry(6, 1.37, 20, 1).translate(0, 0.685, 0.6);
   const body = new THREE.MeshStandardMaterial({ vertexColors: true });
   const leaves = new THREE.MeshStandardMaterial();
   let seed = 731;
-  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const batches = hedgeBatches(side, row, body, leaves, false, random);
   try {
     const joints = new Map<number, number[]>();
-    const openings: number[] = [], growth: number[] = [];
+    const openings: number[] = [],
+      growth: number[] = [];
     const exposed: number[] = [];
     // One body and one leafy skirt per profile, no draw per plant.
     expect(batches).toHaveLength(4);

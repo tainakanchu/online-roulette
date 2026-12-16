@@ -29,15 +29,28 @@ function createField(stripePeriod = 16, count = 64) {
   const height = { value: 0.068 };
   const wear = new THREE.Texture();
   const field = new GrassField(weather, {
-    count, contact, wear, period: 112, stripePeriod,
-    bladeWidth: 0.01, bladeHeight: height, color: "#68763d",
+    count,
+    contact,
+    wear,
+    period: 112,
+    stripePeriod,
+    bladeWidth: 0.01,
+    bladeHeight: height,
+    color: "#68763d",
   });
   const material = field.mesh.material as THREE.MeshStandardMaterial;
-  return { field, material, weather, wear, height, dispose() {
-    field.dispose();
-    wear.dispose();
-    contact.dispose();
-  } };
+  return {
+    field,
+    material,
+    weather,
+    wear,
+    height,
+    dispose() {
+      field.dispose();
+      wear.dispose();
+      contact.dispose();
+    },
+  };
 }
 
 it("keeps the same tufts on compact screens when batching nearby roots", () => {
@@ -49,7 +62,7 @@ it("keeps the same tufts on compact screens when batching nearby roots", () => {
       return Array.from({ length: blade.count }, (_, i) => new THREE.Vector4().fromArray(blade.array, i * 4));
     };
     const plants = roots(full);
-    const cells = plants.map(p => Math.floor(p.x / 112 * 64) * 16 + Math.floor((1 + p.y) * 8));
+    const cells = plants.map(p => Math.floor((p.x / 112) * 64) * 16 + Math.floor((1 + p.y) * 8));
     expect(cells).toEqual([...cells].sort((a, b) => a - b));
     const seeds = new Set(plants.map(p => p.toArray().join()));
     expect(seeds.size).toBe(5934);
@@ -90,7 +103,9 @@ it("keeps the cut in focus across the inside rail on a zoom, with hoof pressure 
   const cut = createTurfMaterial(map, weather, TURF_STRIPE_PERIOD, wear);
   const lawn = createFarGroundMaterial(map, { value: new THREE.Vector4() }, weather, { x: 0, z: 0 });
   try {
-    const tips = assemble(material), track = assemble(cut), infield = assemble(lawn);
+    const tips = assemble(material),
+      track = assemble(cut),
+      infield = assemble(lawn);
     for (const { uniforms } of [tips, track, infield]) {
       expect(uniforms.uStripePeriod.value).toBe(TURF_STRIPE_PERIOD);
       expect(uniforms.uNoise3D.value).toBe(tips.uniforms.uNoise3D.value);
@@ -120,7 +135,11 @@ it("carries a gust over both layers at the same speed as the horse feels it, eve
   const ground = createTurfMaterial(map, weather, 16, wear);
   const shaders = [inspect(ground), inspect(material)];
   try {
-    for (const [speedMps, directionDeg] of [[1, 0], [3, 180], [8, 90]]) {
+    for (const [speedMps, directionDeg] of [
+      [1, 0],
+      [3, 180],
+      [8, 90],
+    ]) {
       wind.set({ speedMps, directionDeg });
       for (const { uGustDelay, uWindDir } of shaders) {
         const delay = uGustDelay.value;
@@ -174,12 +193,12 @@ it("leaves the short dirt start at its original cut and restores the full turf w
     field.setCenter(0, NAKAYAMA_OUTER, Infinity);
     expect(uFullTurf.value).toBe(1);
     height.value = 0.028;
-    field.setCenter(DIRT_1200_TURF_END-7, DIRT_CHUTE, DIRT_1200_TURF_END);
+    field.setCenter(DIRT_1200_TURF_END - 7, DIRT_CHUTE, DIRT_1200_TURF_END);
     expect(uFullTurf.value).toBe(0);
     expect(uTurfEnd.value).toBe(DIRT_1200_TURF_END);
     expect(uBladeHeight.value).toBe(0.028);
     for (let i = 0; i < uTrackSamples.value.length; i++) {
-      expect(uTrackSamples.value[i].y).toBe(DIRT_CHUTE.pointAt(uStripStart.value + 4*i).y);
+      expect(uTrackSamples.value[i].y).toBe(DIRT_CHUTE.pointAt(uStripStart.value + 4 * i).y);
     }
     height.value = 0.068;
     field.setCenter(0, NAKAYAMA_OUTER, Infinity);

@@ -1,20 +1,10 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [
-    "eslint",
-    "typescript",
-    "unicorn",
-    "oxc",
-    "react"
-  ],
+  "plugins": ["eslint", "typescript", "unicorn", "oxc", "react"],
   "categories": {
     "correctness": "error"
   },
-  "ignorePatterns": [
-    "**/dist/**",
-    "packages/web/public/**",
-    "note/**"
-  ],
+  "ignorePatterns": ["**/dist/**", "packages/web/public/**", "note/**"],
   "rules": {
     // eslint:recommended / typescript-eslint の recommended のうち、oxlint では
     // correctness 以外のカテゴリに入っているルール（ESLint 時代と同じく error）
@@ -66,10 +56,7 @@
   },
   "overrides": [
     {
-      "files": [
-        "packages/cli/**",
-        "packages/core/**"
-      ],
+      "files": ["packages/cli/**", "packages/core/**"],
       "rules": {
         "react/only-export-components": "off"
       }

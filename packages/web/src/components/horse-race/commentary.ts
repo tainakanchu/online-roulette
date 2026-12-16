@@ -51,18 +51,19 @@ export class Commentator {
   current(tick: RaceTick): CommentaryLine | null {
     const line = this.feed(tick);
     if (line) {
-      const count = line.key === "race.commentary.surge" ? 0
-        : line.params?.third ? 3 : line.params?.second ? 2 : 1;
+      const count = line.key === "race.commentary.surge" ? 0 : line.params?.third ? 3 : line.params?.second ? 2 : 1;
       this.caption = {
-        line, order: tick.order.slice(0, count),
+        line,
+        order: tick.order.slice(0, count),
         until: tick.elapsedSeconds + (line.key === "race.commentary.close" ? 1.8 : 3.6),
       };
     }
     if (!this.caption) return null;
     const { line: call, order, until } = this.caption;
-    const stale = call.key === "race.commentary.close"
-      ? tick.gapTop2 >= CLOSE_GAP || order.some(i => i !== tick.order[0] && i !== tick.order[1])
-      : order.some((i, rank) => i !== tick.order[rank]);
+    const stale =
+      call.key === "race.commentary.close"
+        ? tick.gapTop2 >= CLOSE_GAP || order.some(i => i !== tick.order[0] && i !== tick.order[1])
+        : order.some((i, rank) => i !== tick.order[rank]);
     if (!stale && tick.elapsedSeconds < until) return call;
     this.caption = null;
     return null;
@@ -100,7 +101,10 @@ export class Commentator {
     this.previousLaps = tick.fullLapsRemaining;
     if (previousLaps !== undefined && tick.fullLapsRemaining < previousLaps) {
       this.leader = first;
-      return say({ key: "race.commentary.standPass", params: { name: name(first), laps: String(tick.fullLapsRemaining + 1) } });
+      return say({
+        key: "race.commentary.standPass",
+        params: { name: name(first), laps: String(tick.fullLapsRemaining + 1) },
+      });
     }
     if (!ready) return null;
     const leaderChanged = first !== this.leader;
@@ -125,7 +129,7 @@ export class Commentator {
       });
     }
     const furlong = FURLONG_CALLS.find(
-      (meters) =>
+      meters =>
         !this.calledFurlongs.has(meters) &&
         tick.remainingMeters <= meters &&
         tick.remainingMeters > meters - 150 &&

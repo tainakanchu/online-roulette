@@ -13,10 +13,7 @@ export const drawBattleSequence = (
   return sequence;
 };
 
-export const tallyBattle = (
-  optionCount: number,
-  draws: number[]
-): number[] => {
+export const tallyBattle = (optionCount: number, draws: number[]): number[] => {
   const counts = new Array<number>(optionCount).fill(0);
   for (const idx of draws) {
     if (idx >= 0 && idx < optionCount) {

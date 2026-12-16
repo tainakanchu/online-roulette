@@ -11,10 +11,13 @@ export function retainStaffPortraits() {
     sheet.anisotropy = 4;
   }
   users++;
-  return { map: sheet, dispose() {
-    if (--users === 0) {
-      sheet?.dispose();
-      sheet = undefined;
-    }
-  } };
+  return {
+    map: sheet,
+    dispose() {
+      if (--users === 0) {
+        sheet?.dispose();
+        sheet = undefined;
+      }
+    },
+  };
 }

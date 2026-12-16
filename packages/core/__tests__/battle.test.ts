@@ -6,7 +6,7 @@ describe("battle", () => {
     it("指定された回数分の index を返す", () => {
       const sequence = drawBattleSequence(4, 100);
       expect(sequence).toHaveLength(100);
-      sequence.forEach((idx) => {
+      sequence.forEach(idx => {
         expect(idx).toBeGreaterThanOrEqual(0);
         expect(idx).toBeLessThan(4);
         expect(Number.isInteger(idx)).toBe(true);

@@ -49,7 +49,9 @@ it("keeps the official board intact when next-race odds arrive, then advances on
   try {
     await act(async () => root.render(createElement(HorseRaceMode, { options: ["アオバ", "コハク"] })));
     act(() => host.querySelector<HTMLButtonElement>(".race-start-button")!.click());
-    act(() => { vi.advanceTimersByTime(2200); });
+    act(() => {
+      vi.advanceTimersByTime(2200);
+    });
     const [, callbacks] = mockScene.startRace.mock.calls[0];
     expect(mockScene.setVision).toHaveBeenLastCalledWith(expect.objectContaining({ raceNumber: 1 }));
     mockScene.setVision.mockClear();

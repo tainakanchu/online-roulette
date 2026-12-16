@@ -5,7 +5,12 @@ import type { JockeyRig } from "./horseRider";
 // Store the direction and solid angle separately for each side: the two
 // flanks of a boxed-in runner must not cancel out on the home straight.
 // There is no per-pixel loop over the field and no history across cuts.
-const stations = [[-0.67, 1.41, 0.36], [0.52, 1.45, 0.36], [0.11, -0.06, 0.18], [0.57, 0, 0.12]];
+const stations = [
+  [-0.67, 1.41, 0.36],
+  [0.52, 1.45, 0.36],
+  [0.11, -0.06, 0.18],
+  [0.57, 0, 0.12],
+];
 
 export class PackLight {
   readonly lobes = Array.from({ length: stations.length * 2 }, () => new Vector4(0, 0, 0, 0));
@@ -31,7 +36,8 @@ export class PackLight {
     this.mounted = !!rider;
     if (rider) {
       this.back.copy(rider.hips).applyMatrix4(body.matrixWorld);
-      this.shoulders.lerpVectors(rider.sides[0].shoulder.position, rider.sides[1].shoulder.position, 0.5)
+      this.shoulders
+        .lerpVectors(rider.sides[0].shoulder.position, rider.sides[1].shoulder.position, 0.5)
         .applyMatrix4(body.matrixWorld);
     }
     for (const light of this.returnLight) light.set(0, 0, 0);
@@ -68,7 +74,7 @@ export class PackLight {
       if (d >= 3.4 || d < 0.001) continue;
       const r = radius - taper * t;
       const gap = Math.max(d - stations[i][2], r);
-      const weight = (1 - MathUtils.smoothstep(d, 2.3, 3.4)) * r * r / (gap * gap + 0.24 * r * r);
+      const weight = ((1 - MathUtils.smoothstep(d, 2.3, 3.4)) * r * r) / (gap * gap + 0.24 * r * r);
       const side = MathUtils.smoothstep(delta.dot(this.across), -0.35, 0.35);
       delta.multiplyScalar(1 / d);
       if (side < 1) this.add(i, weight * (1 - side), pigment);

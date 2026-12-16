@@ -1,11 +1,6 @@
 import { useEffect, useState } from "react";
 import { Box, Text, useApp } from "ink";
-import {
-  divideIntoGroups,
-  shuffleArray,
-  type GroupResult,
-  type GroupingMethod,
-} from "@tainakanchu/roulette-core";
+import { divideIntoGroups, shuffleArray, type GroupResult, type GroupingMethod } from "@tainakanchu/roulette-core";
 import { colorForIndex, toTerminalColor } from "../lib/color.js";
 
 interface GroupDivisionProps {
@@ -32,8 +27,8 @@ export const GroupDivision = ({ options, groupCount, theme, quickMode }: GroupDi
     }
     const delay = quickMode ? 30 + step * 5 : 50 + step * 15;
     const timer = setTimeout(() => {
-      setCurrent((prev) => shuffleArray(prev));
-      setStep((s) => s + 1);
+      setCurrent(prev => shuffleArray(prev));
+      setStep(s => s + 1);
     }, delay);
     return () => clearTimeout(timer);
   }, [step, done, quickMode, exit]);
@@ -62,7 +57,7 @@ export const GroupList = ({ groups }: { groups: GroupResult[] }) => (
   <Box flexDirection="column" marginTop={1}>
     <Text>🎉 Groups:</Text>
     <Box marginTop={1} flexDirection="row" flexWrap="wrap" columnGap={4}>
-      {groups.map((group) => (
+      {groups.map(group => (
         <Box key={group.label} flexDirection="column" marginBottom={1}>
           <Text bold color={toTerminalColor(group.color)}>
             {group.label} ({group.items.length})

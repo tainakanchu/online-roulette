@@ -32,7 +32,11 @@ const periodicValueNoise = (period: number, random: () => number) => {
     const fx = smooth(x - xi);
     const fy = smooth(y - yi);
     const fz = smooth(z - zi);
-    const x0 = lerp(lerp(at(xi, yi, zi), at(xi + 1, yi, zi), fx), lerp(at(xi, yi + 1, zi), at(xi + 1, yi + 1, zi), fx), fy);
+    const x0 = lerp(
+      lerp(at(xi, yi, zi), at(xi + 1, yi, zi), fx),
+      lerp(at(xi, yi + 1, zi), at(xi + 1, yi + 1, zi), fx),
+      fy
+    );
     const x1 = lerp(
       lerp(at(xi, yi, zi + 1), at(xi + 1, yi, zi + 1), fx),
       lerp(at(xi, yi + 1, zi + 1), at(xi + 1, yi + 1, zi + 1), fx),
@@ -81,7 +85,7 @@ const normalize = (values: Float32Array) => {
     max = Math.max(max, v);
   }
   const range = max - min || 1;
-  return values.map((v) => (v - min) / range);
+  return values.map(v => (v - min) / range);
 };
 
 export const createNoise3DTexture = (): THREE.Data3DTexture => {
@@ -102,7 +106,9 @@ export const createNoise3DTexture = (): THREE.Data3DTexture => {
         const v = (y + 0.5) / SIZE;
         const w = (z + 0.5) / SIZE;
         smoothChannel[i] =
-          coarse[0](u * 4, v * 4, w * 4) * 0.5 + coarse[1](u * 8, v * 8, w * 8) * 0.3 + coarse[2](u * 16, v * 16, w * 16) * 0.2;
+          coarse[0](u * 4, v * 4, w * 4) * 0.5 +
+          coarse[1](u * 8, v * 8, w * 8) * 0.3 +
+          coarse[2](u * 16, v * 16, w * 16) * 0.2;
         fineChannel[i] = fine[0](u * 32, v * 32, w * 32) * 0.6 + fine[1](u * 64, v * 64, w * 64) * 0.4;
         const [distance, id] = worley(u * 8, v * 8, w * 8);
         data[i * 4 + 2] = Math.min(255, distance * 255);

@@ -66,7 +66,7 @@ function residentialAtlas() {
         }
         const recess = ctx.createLinearGradient(0, 0, 0, 110);
         recess.addColorStop(0, "#13171adc");
-        recess.addColorStop(0.40, "#161b2099");
+        recess.addColorStop(0.4, "#161b2099");
         recess.addColorStop(0.77, "#1c212644");
         recess.addColorStop(1, "#101112be");
         rect(recess, 0, 0, 128, 128);
@@ -115,14 +115,22 @@ export function residentialFacade() {
   const material = new THREE.MeshStandardMaterial({ map, roughness: 0.86 });
   material.onBeforeCompile = shader => {
     const varying = "centroid varying vec4 vBay;\n";
-    shader.vertexShader = varying + "attribute vec4 frontage;\n" + shader.vertexShader.replace(
-      "#include <uv_vertex>", `#include <uv_vertex>
+    shader.vertexShader =
+      varying +
+      "attribute vec4 frontage;\n" +
+      shader.vertexShader.replace(
+        "#include <uv_vertex>",
+        `#include <uv_vertex>
         bool endWall = abs(normal.z) < 0.5;
         float bays = endWall ? max(1.0, floor(length(instanceMatrix[2].xyz) / 3.0 + 0.5)) : frontage.x;
         float type = endWall && frontage.z == 0.0 ? 6.0 : frontage.z;
-        vBay = vec4(vec2(uv.x, 1.0 - uv.y) * vec2(bays, frontage.y), type, frontage.w);`,
-    );
-    shader.fragmentShader = varying + shader.fragmentShader.replace("#include <map_fragment>", `
+        vBay = vec4(vec2(uv.x, 1.0 - uv.y) * vec2(bays, frontage.y), type, frontage.w);`
+      );
+    shader.fragmentShader =
+      varying +
+      shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `
       // Derive the footprint before jumping to a different flat. Otherwise
       // mip selection paints a light strip at every column in a camera pan.
       vec2 grid = vBay.xy;
@@ -135,7 +143,8 @@ export function residentialFacade() {
       if (row == 6.0 && column < 6.0) column = mod(column + 3.0 * cell.y, 6.0);
       vec2 tile = vec2(column, row) + clamp(fract(grid), 0.018, 0.982);
       diffuseColor *= textureGrad(map, tile * 0.125, dFdx(grid) * 0.125, dFdy(grid) * 0.125);
-    `);
+    `
+      );
   };
   return { material, map };
 }

@@ -3,7 +3,9 @@ import { extractAvatarPalette } from "../avatarPalette";
 
 /** [r, g, b, 画素数] の組から RGBA の画素列を作る */
 const pixels = (...groups: Array<[number, number, number, number]>) =>
-  Uint8ClampedArray.from(groups.flatMap(([r, g, b, count]) => Array.from({ length: count }, () => [r, g, b, 255]).flat()));
+  Uint8ClampedArray.from(
+    groups.flatMap(([r, g, b, count]) => Array.from({ length: count }, () => [r, g, b, 255]).flat())
+  );
 
 describe("extractAvatarPalette", () => {
   it("面積の大きい鮮やかな色から順に 2 色を選び、白や黒の背景は数えない", () => {

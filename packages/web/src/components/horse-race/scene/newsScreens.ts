@@ -242,7 +242,7 @@ export class NewsScreens {
     rows.forEach((row, index) => {
       const y = 292 + index * 115;
       const w = WALL_WIDTH - x - 90;
-      ctx.fillStyle = index === 0 ? "#274755" : (index % 2 ? "#152b36" : "#1b323e");
+      ctx.fillStyle = index === 0 ? "#274755" : index % 2 ? "#152b36" : "#1b323e";
       ctx.fillRect(x, y, w, 104);
       ctx.fillStyle = index === 0 ? "#f4cd8d" : "#d8e0e1";
       ctx.textAlign = "left";

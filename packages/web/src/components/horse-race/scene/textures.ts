@@ -24,12 +24,7 @@ const toTexture = (canvas: HTMLCanvasElement, repeat?: [number, number]) => {
 };
 
 /** 芝（刈り込みの縞模様 + ノイズ） */
-export const createTurfTexture = (
-  base: string,
-  stripe: string,
-  repeat: [number, number],
-  stripes = 2
-) => {
+export const createTurfTexture = (base: string, stripe: string, repeat: [number, number], stripes = 2) => {
   const size = 256;
   const { canvas, ctx } = makeCanvas(size, size);
   ctx.fillStyle = base;
@@ -51,8 +46,7 @@ export const createTurfTexture = (
 };
 
 /** 遠景の地面（ややくすんだ芝） */
-export const createGroundTexture = (repeat: [number, number]) =>
-  createTurfTexture("#4f7a35", "#5a8740", repeat, 1);
+export const createGroundTexture = (repeat: [number, number]) => createTurfTexture("#4f7a35", "#5a8740", repeat, 1);
 
 const silkAccents = ["#ffffff", "#111111", "#ffd23f", "#e53935", "#1e88e5", "#43a047"];
 const lightSilks = ["#fff9ed", "#bcdfef", "#f5ddb1", "#fffdfa", "#f0d9e9", "#cdebdc"];
@@ -65,9 +59,9 @@ const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a
  * on both sleeves and the chest print, even with custom runner colours. */
 export function racingColours(color: string, seed: number) {
   const cloth = new THREE.Color(color);
-  const {h, s, l} = cloth.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
+  const { h, s, l } = cloth.getHSL({ h: 0, s: 0, l: 0 }, THREE.SRGBColorSpace);
   if (s > 0.24 && l > 0.32) {
-    cloth.setHSL(h, Math.min(0.85, s * 0.92), Math.min(l, 0.41 + 0.16 * (l - 0.50)), THREE.SRGBColorSpace);
+    cloth.setHSL(h, Math.min(0.85, s * 0.92), Math.min(l, 0.41 + 0.16 * (l - 0.5)), THREE.SRGBColorSpace);
   }
   const dye = "#" + cloth.getHexString();
   // Measure the same 8-bit colour the texture and badge will receive.
@@ -83,8 +77,12 @@ export function racingColours(color: string, seed: number) {
   const lightPrint = contrast(y, paleY) >= printContrast ? pale : "#ffffff";
   // Keep each motif legible on an 18-pixel badge. Very light yellows and
   // greens need a dark print, even if another light silk was drawn.
-  const trim = contrast(y, luminance(new THREE.Color(accent))) >= printContrast ? accent
-    : contrast(y, inkY) >= printContrast ? ink : "#fff9ed";
+  const trim =
+    contrast(y, luminance(new THREE.Color(accent))) >= printContrast
+      ? accent
+      : contrast(y, inkY) >= printContrast
+        ? ink
+        : "#fff9ed";
   const canPrintOnWhite = contrast(y, 1) >= printContrast;
   if (layout < 2 && canPrintOnWhite) {
     return { cloth: lightPrint, trim: dye, sleeve: dye, sleeveTrim: trim };
@@ -111,25 +109,41 @@ const SILK_WAIST = 309;
 /** The body wraps from the centre back over the side seams to the centre front.
  * Each sleeve runs from the shoulder to the elastic cuff on the same atlas. */
 export const createSilkTexture = (silks: ReturnType<typeof racingColours>, pattern: number) => {
-  const size = 512, waist = SILK_WAIST;
+  const size = 512,
+    waist = SILK_WAIST;
   const { canvas, ctx } = makeCanvas(size, size);
   ctx.fillStyle = silks.cloth;
   ctx.fillRect(0, 0, size, size);
   ctx.save();
-  ctx.beginPath(); ctx.rect(0, 0, size, waist); ctx.clip();
+  ctx.beginPath();
+  ctx.rect(0, 0, size, waist);
+  ctx.clip();
   ctx.fillStyle = ctx.strokeStyle = silks.trim;
   const panel = (coords: number[][]) => {
-    ctx.beginPath(); ctx.moveTo(coords[0][0], coords[0][1]);
+    ctx.beginPath();
+    ctx.moveTo(coords[0][0], coords[0][1]);
     for (const [x, y] of coords.slice(1)) ctx.lineTo(x, y);
-    ctx.closePath(); ctx.fill();
+    ctx.closePath();
+    ctx.fill();
   };
-  const star = (cx: number, cy: number, r: number) => panel(Array.from({length: 10}, (_, i) => {
-    const a = Math.PI * i / 5, d = r * (i % 2 ? 0.42 : 1);
-    return [cx + d * Math.sin(a), cy - d * Math.cos(a)];
-  }));
+  const star = (cx: number, cy: number, r: number) =>
+    panel(
+      Array.from({ length: 10 }, (_, i) => {
+        const a = (Math.PI * i) / 5,
+          d = r * (i % 2 ? 0.42 : 1);
+        return [cx + d * Math.sin(a), cy - d * Math.cos(a)];
+      })
+    );
   switch ((pattern ^ (pattern >>> 13)) % 10) {
     case 0: // A continuous sash across the chest and back.
-      panel([[-16, 36], [0, 2], [256, 242], [512, 2], [528, 36], [256, 310]]);
+      panel([
+        [-16, 36],
+        [0, 2],
+        [256, 242],
+        [512, 2],
+        [528, 36],
+        [256, 310],
+      ]);
       break;
     case 1:
       ctx.fillRect(0, 103, size, 65);
@@ -137,21 +151,35 @@ export const createSilkTexture = (silks: ReturnType<typeof racingColours>, patte
       break;
     case 2:
       for (let x = -64; x < size; x += 128) {
-        panel([[x, 152], [x + 64, 40], [x + 128, 152], [x + 64, 264]]);
+        panel([
+          [x, 152],
+          [x + 64, 40],
+          [x + 128, 152],
+          [x + 64, 264],
+        ]);
       }
       break;
     case 3:
-      ctx.fillRect(0, 0, size / 4, waist); ctx.fillRect(size / 2, 0, size / 4, waist);
+      ctx.fillRect(0, 0, size / 4, waist);
+      ctx.fillRect(size / 2, 0, size / 4, waist);
       break;
     case 4:
       for (let x = -128; x < size; x += 256) {
-        panel([[x, 48], [x + 128, 154], [x + 256, 48], [x + 256, 109], [x + 128, 221], [x, 109]]);
+        panel([
+          [x, 48],
+          [x + 128, 154],
+          [x + 256, 48],
+          [x + 256, 109],
+          [x + 128, 221],
+          [x, 109],
+        ]);
       }
       break;
     case 5:
-      for (let row = 0; row < 4; row++) for (let col = row % 2; col < 8; col += 2) {
-        ctx.fillRect(col * 64, row * 78, 64, 78);
-      }
+      for (let row = 0; row < 4; row++)
+        for (let col = row % 2; col < 8; col += 2) {
+          ctx.fillRect(col * 64, row * 78, 64, 78);
+        }
       break;
     case 6:
       for (const x of [0, 256, 512]) star(x, 149, 101);
@@ -160,31 +188,41 @@ export const createSilkTexture = (silks: ReturnType<typeof racingColours>, patte
       for (let x = -32; x < size; x += 128) ctx.fillRect(x, 0, 64, waist);
       break;
     case 8:
-      for (let row = 0; row < 3; row++) for (let col = 0; col < 6; col++) {
-        ctx.beginPath(); ctx.arc(19 + col * size / 6 + row % 2 * 42, 52 + row * 98, 25, 0, 2 * Math.PI); ctx.fill();
-      }
+      for (let row = 0; row < 3; row++)
+        for (let col = 0; col < 6; col++) {
+          ctx.beginPath();
+          ctx.arc(19 + (col * size) / 6 + (row % 2) * 42, 52 + row * 98, 25, 0, 2 * Math.PI);
+          ctx.fill();
+        }
       break;
     case 9:
       ctx.fillRect(0, 0, size, 70);
       for (const x of [0, 256, 512]) {
-        panel([[x - 96, 53], [x + 96, 53], [x, 179]]);
+        panel([
+          [x - 96, 53],
+          [x + 96, 53],
+          [x, 179],
+        ]);
       }
       break;
   }
   // Side panels, lapped zip front, and a tucked waist.
   const seam = (x: number, y: number, h: number) => {
-    ctx.fillStyle = "rgba(20,14,21,0.20)"; ctx.fillRect(x - 2, y, 3, h);
+    ctx.fillStyle = "rgba(20,14,21,0.20)";
+    ctx.fillRect(x - 2, y, 3, h);
     ctx.fillStyle = "rgba(255,247,230,0.38)";
     for (let i = 3; i < h; i += 6) ctx.fillRect(x + 2, y + i, 1, 3);
   };
   for (const x of [128, 384]) seam(x, 0, waist);
-  seam(253, 0, waist); seam(261, 0, waist);
+  seam(253, 0, waist);
+  seam(261, 0, waist);
   const shade = ctx.createLinearGradient(0, 0, 0, waist);
   shade.addColorStop(0, "rgba(12,9,14,0.5)");
   shade.addColorStop(0.17, "rgba(22,12,18,0.0)");
   shade.addColorStop(0.67, "rgba(22,12,18,0.0)");
   shade.addColorStop(1, "rgba(23,13,27,0.38)");
-  ctx.fillStyle = shade; ctx.fillRect(0, 0, size, waist);
+  ctx.fillStyle = shade;
+  ctx.fillRect(0, 0, size, waist);
   ctx.restore();
 
   ctx.fillStyle = silks.sleeve;
@@ -227,7 +265,7 @@ export function createSilkBadge(atlas: HTMLCanvasElement) {
   for (const side of [-1, 1]) {
     ctx.save();
     ctx.translate(11 + side * 4.9, 3);
-    ctx.rotate(-side * 0.20);
+    ctx.rotate(-side * 0.2);
     ctx.drawImage(atlas, side < 0 ? 64 : 320, SILK_WAIST, 128, atlas.height - SILK_WAIST, -2.15, -1, 4.3, 17.5);
     ctx.restore();
   }
@@ -259,14 +297,7 @@ export const createNameLabelTexture = (num: number, name: string, color: string)
   return toTexture(canvas);
 };
 
-const roundRect = (
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  r: number
-) => {
+const roundRect = (ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) => {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.arcTo(x + w, y, x + w, y + h, r);

@@ -67,7 +67,9 @@
   border: none;
   border-radius: 999px;
   cursor: pointer;
-  transition: transform 0.15s ease, filter 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    filter 0.15s ease;
 }
 
 .divide-button:hover:not(:disabled) {

@@ -35,9 +35,17 @@ export class WetMirror {
     this.transform.set(0, 0, 0);
   }
 
-  update(horses: readonly Runner[], camera: THREE.Vector3, path: CoursePath,
-    along: readonly number[], lateral: readonly number[]) {
-    let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
+  update(
+    horses: readonly Runner[],
+    camera: THREE.Vector3,
+    path: CoursePath,
+    along: readonly number[],
+    lateral: readonly number[]
+  ) {
+    let minX = Infinity,
+      maxX = -Infinity,
+      minZ = Infinity,
+      maxZ = -Infinity;
     for (let i = 0; i < horses.length; i++) {
       const { visible, position } = horses[i].root;
       if (!visible || raceSurfaceAt("dirt", path, along[i], lateral[i]) === "turf") {
@@ -54,8 +62,11 @@ export class WetMirror {
     // Fit the full field plus grazing reflections at both ends. Snap the
     // moving origin to the texel grid rather than following the camera.
     const scale = Math.min(20, SIZE / (Math.max(maxX - minX, maxZ - minZ) + 20));
-    this.transform.set((SIZE / 2 - Math.round((minX + maxX) * 0.5 * scale)) / SIZE,
-      (SIZE / 2 - Math.round((minZ + maxZ) * 0.5 * scale)) / SIZE, scale / SIZE);
+    this.transform.set(
+      (SIZE / 2 - Math.round((minX + maxX) * 0.5 * scale)) / SIZE,
+      (SIZE / 2 - Math.round((minZ + maxZ) * 0.5 * scale)) / SIZE,
+      scale / SIZE
+    );
     this.eye.copy(camera);
     this.pixels.fill(0);
     for (let i = 0; i < horses.length; i++) {
@@ -106,8 +117,12 @@ export class WetMirror {
         // can still be on grass while the body is over the dirt.
         horse.getFootprint(i, hit).applyQuaternion(horse.root.quaternion);
         const { dirX, dirZ } = this.sample;
-        const surface = raceSurfaceAt("dirt", path, along + hit.x * dirX + hit.z * dirZ,
-          lateral + hit.z * dirX - hit.x * dirZ);
+        const surface = raceSurfaceAt(
+          "dirt",
+          path,
+          along + hit.x * dirX + hit.z * dirZ,
+          lateral + hit.z * dirX - hit.x * dirZ
+        );
         hit.add(this.ground);
         hit.y = surface === "dirt" ? along : -Infinity;
       }
@@ -137,11 +152,15 @@ export class WetMirror {
   private project(p: THREE.Vector3, rotation: THREE.Quaternion, height: number) {
     p.applyQuaternion(rotation);
     const lift = Math.max(0, p.dot(this.normal));
-    const x = p.x, z = p.z;
+    const x = p.x,
+      z = p.z;
     p.addScaledVector(this.normal, -2 * lift).lerp(this.view, lift / (height + lift));
     const spread = Math.hypot(p.x - x, p.z - z) + lift;
-    p.set(((p.x + this.ground.x) * this.transform.z + this.transform.x) * SIZE - 0.5,
-      spread, ((p.z + this.ground.z) * this.transform.z + this.transform.y) * SIZE - 0.5);
+    p.set(
+      ((p.x + this.ground.x) * this.transform.z + this.transform.x) * SIZE - 0.5,
+      spread,
+      ((p.z + this.ground.z) * this.transform.z + this.transform.y) * SIZE - 0.5
+    );
   }
 
   private stroke(from: THREE.Vector3, to: THREE.Vector3, radius: number): void {
@@ -155,9 +174,11 @@ export class WetMirror {
     // A distant runner can make one hoof narrower than a texel. Conserve
     // coverage as the footprint widens instead of producing black blocks.
     const texels = this.transform.z * SIZE;
-    const width = radius * texels, blur = 0.035 * texels;
+    const width = radius * texels,
+      blur = 0.035 * texels;
     const r = Math.max(1.3, width + blur * (from.y + spread));
-    const dx = (to.x - from.x) * fraction, dz = (to.z - from.z) * fraction;
+    const dx = (to.x - from.x) * fraction,
+      dz = (to.z - from.z) * fraction;
     const inv = 1 / Math.max(1e-6, dx * dx + dz * dz);
     const x0 = Math.max(1, Math.ceil(from.x + Math.min(0, dx) - r));
     const x1 = Math.min(SIZE - 2, Math.floor(from.x + Math.max(0, dx) + r));
@@ -173,13 +194,14 @@ export class WetMirror {
       const end = Math.min(x1, Math.floor(centre + span));
       for (let x = Math.max(x0, Math.ceil(centre - span)); x <= end; x++) {
         const t = THREE.MathUtils.clamp(((x - from.x) * dx + (z - from.z) * dz) * inv, 0, 1);
-        const u = x - from.x - t * dx, v = z - from.z - t * dz;
+        const u = x - from.x - t * dx,
+          v = z - from.z - t * dz;
         const distance = from.y + t * spread;
         const w = Math.max(1.3, width + blur * distance);
         const d2 = u * u + v * v;
         if (d2 >= w * w) continue;
         const weight = 1 - d2 / (w * w);
-        const strength = 255 * width / w * (1 - THREE.MathUtils.smoothstep(distance, 3, FADE_DISTANCE));
+        const strength = ((255 * width) / w) * (1 - THREE.MathUtils.smoothstep(distance, 3, FADE_DISTANCE));
         const pixel = 2 * (z * SIZE + x);
         this.pixels[pixel] = Math.max(this.pixels[pixel], strength * weight);
       }

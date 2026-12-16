@@ -19,12 +19,15 @@ function bakeCoatShade(geometry: THREE.BufferGeometry) {
     if (surface.getW(i) === 1) jacket.push(i);
   }
   const shaded = new Float32Array(jacket.length);
-  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
-  const offset = new THREE.Vector3(), center = new THREE.Vector3();
+  const a = new THREE.Vector3(),
+    b = new THREE.Vector3(),
+    c = new THREE.Vector3();
+  const offset = new THREE.Vector3(),
+    center = new THREE.Vector3();
   const patch = new THREE.Vector3();
   for (const pose of [0, 1]) {
-    const sample = (point: THREE.Vector3, vertex: number) => point.fromBufferAttribute(position, vertex)
-      .addScaledVector(offset.fromBufferAttribute(lift, vertex), pose);
+    const sample = (point: THREE.Vector3, vertex: number) =>
+      point.fromBufferAttribute(position, vertex).addScaledVector(offset.fromBufferAttribute(lift, vertex), pose);
     shaded.fill(0);
     for (let i = 0; i < triangles.count; i += 3) {
       const first = triangles.getX(i);
@@ -34,20 +37,26 @@ function bakeCoatShade(geometry: THREE.BufferGeometry) {
       sample(a, first);
       sample(b, triangles.getX(i + 1));
       sample(c, triangles.getX(i + 2));
-      center.copy(a).add(b).add(c).multiplyScalar(1 / 3);
+      center
+        .copy(a)
+        .add(b)
+        .add(c)
+        .multiplyScalar(1 / 3);
       patch.crossVectors(b.sub(a), c.sub(a)).multiplyScalar(0.5 / Math.PI);
       // Approximate each triangle as a disk. Its finite area softens
       // the contact where the inner sleeve almost touches the jacket.
       const area = patch.length();
       for (let j = 0; j < jacket.length; j++) {
         const v = jacket[j];
-        const x = center.x - position.getX(v), y = center.y - position.getY(v), z = center.z - position.getZ(v);
+        const x = center.x - position.getX(v),
+          y = center.y - position.getY(v),
+          z = center.z - position.getZ(v);
         const d2 = x * x + y * y + z * z;
         if (d2 > 0.25) continue;
         const facing = -(x * patch.x + y * patch.y + z * patch.z);
         if (facing <= 0) continue;
         const incidence = x * normal.getX(v) + y * normal.getY(v) + z * normal.getZ(v);
-        if (incidence > 0) shaded[j] += incidence * facing * (1 - 4 * d2) / ((d2 + 0.0004) * (d2 + area));
+        if (incidence > 0) shaded[j] += (incidence * facing * (1 - 4 * d2)) / ((d2 + 0.0004) * (d2 + area));
       }
     }
     jacket.forEach((v, i) => {
@@ -85,7 +94,8 @@ export function raceViewerShape(gesture: Gesture, detailed: boolean) {
     if (part === 0 && position.getY(i) < 0.14) {
       // Keep the outsole flat under the ball of the foot, with a
       // raised toe and narrower heel. The collar sits beneath the cuff.
-      const y = position.getY(i), front = surface.getZ(i);
+      const y = position.getY(i),
+        front = surface.getZ(i);
       const sole = 1 - THREE.MathUtils.smoothstep(y, 0.03, 0.087);
       const toe = THREE.MathUtils.smoothstep(front, 0.62, 1);
       const heel = 1 - THREE.MathUtils.smoothstep(front, -1, 0.39);
@@ -100,15 +110,20 @@ export function raceViewerShape(gesture: Gesture, detailed: boolean) {
     if (part === 12) {
       // Fan out over the clavicles, narrow under the jaw and meet the
       // base of the skull behind the ears. The last ring sits inside it.
-      const y = position.getY(i), front = surface.getZ(i);
+      const y = position.getY(i),
+        front = surface.getZ(i);
       const base = 1 - THREE.MathUtils.smoothstep(y, 1.36, 1.46);
       const skull = THREE.MathUtils.smoothstep(y, 1.448, 1.523);
       const width = 0.056 + 0.027 * base + 0.009 * skull;
       const depth = 0.062 + 0.017 * base - 0.004 * skull;
       const throat = THREE.MathUtils.smoothstep(front, 0.51, 1) * (1 - base);
       const taper = THREE.MathUtils.smoothstep(y, 1.439, 1.495);
-      position.setXYZ(i, surface.getX(i) * width, y - 0.012 * skull * front,
-        pivotZ - 0.029 * base + 0.006 * skull + depth * front + 0.006 * throat - 0.006 * taper);
+      position.setXYZ(
+        i,
+        surface.getX(i) * width,
+        y - 0.012 * skull * front,
+        pivotZ - 0.029 * base + 0.006 * skull + depth * front + 0.006 * throat - 0.006 * taper
+      );
     }
     // The head centre depends on the wearer's pose. Preserve the crown
     // angle for the short cut and give the locks a shared head space.
@@ -121,26 +136,33 @@ export function raceViewerShape(gesture: Gesture, detailed: boolean) {
       // Unlike the radial normals, the portrait coordinates of the ear
       // depend on which side of the head it sits on.
       surface.setX(i, Math.sign(position.getX(i)));
-      const lobe = 1 - THREE.MathUtils.smoothstep(position.getY(i),1.544,1.567);
-      position.setX(i, position.getX(i) * (0.957 - 0.070 * lobe) - 0.004 * surface.getX(i) *
-        THREE.MathUtils.smoothstep(Math.abs(position.getX(i)),0.100,0.104));
+      const lobe = 1 - THREE.MathUtils.smoothstep(position.getY(i), 1.544, 1.567);
+      position.setX(
+        i,
+        position.getX(i) * (0.957 - 0.07 * lobe) -
+          0.004 * surface.getX(i) * THREE.MathUtils.smoothstep(Math.abs(position.getX(i)), 0.1, 0.104)
+      );
       position.setZ(i, position.getZ(i) + 0.005 * lobe - 0.002 * surface.getY(i));
       position.setY(i, position.getY(i) + 0.004 * lobe * Math.abs(surface.getZ(i)));
     }
     if (part !== 3) continue;
-    const side = Math.abs(surface.getX(i)), y = position.getY(i), front = surface.getZ(i);
+    const side = Math.abs(surface.getX(i)),
+      y = position.getY(i),
+      front = surface.getZ(i);
     const face = THREE.MathUtils.smoothstep(front, 0.25, 0.75);
-    const tip = face * (1 - THREE.MathUtils.smoothstep(side, 0.02, 0.33))
-      * Math.max(0, 1 - Math.abs(y - 1.563) / 0.028);
-    const eye = face * THREE.MathUtils.smoothstep(side, 0, 0.28) * (1 - THREE.MathUtils.smoothstep(side, 0.59, 0.91))
-      * Math.max(0, 1 - Math.abs(y - 1.596) / 0.027);
+    const tip =
+      face * (1 - THREE.MathUtils.smoothstep(side, 0.02, 0.33)) * Math.max(0, 1 - Math.abs(y - 1.563) / 0.028);
+    const eye =
+      face *
+      THREE.MathUtils.smoothstep(side, 0, 0.28) *
+      (1 - THREE.MathUtils.smoothstep(side, 0.59, 0.91)) *
+      Math.max(0, 1 - Math.abs(y - 1.596) / 0.027);
     const jaw = (1 - front) * (1 - THREE.MathUtils.smoothstep(y, 1.49, 1.56));
     // Raise the mandibular angle under the ear, rounding the short
     // transition into the chin. Fill the cheek below the eye socket.
-    const angle = (1 - THREE.MathUtils.smoothstep(front, 0, 0.85)) * side
-      * (1 - THREE.MathUtils.smoothstep(y, 1.50, 1.56));
-    const cheek = face * THREE.MathUtils.smoothstep(side, 0.13, 0.57)
-      * Math.max(0, 1 - Math.abs(y - 1.575) / 0.028);
+    const angle =
+      (1 - THREE.MathUtils.smoothstep(front, 0, 0.85)) * side * (1 - THREE.MathUtils.smoothstep(y, 1.5, 1.56));
+    const cheek = face * THREE.MathUtils.smoothstep(side, 0.13, 0.57) * Math.max(0, 1 - Math.abs(y - 1.575) / 0.028);
     const lip = THREE.MathUtils.smoothstep(front, 0.65, 1) * Math.max(0, 1 - Math.abs(y - 1.524) / 0.019);
     // Tuck the skull into the hair at the temples. A broad head with a
     // close crop can otherwise break through the outer shell above the ear.
@@ -152,12 +174,24 @@ export function raceViewerShape(gesture: Gesture, detailed: boolean) {
     // Roll the submental surface back to the throat. The underside of
     // the last ring must not read as a flat disk when the chin lifts.
     const chin = 1 - THREE.MathUtils.smoothstep(y, 1.488, 1.505);
-    const height = y + 0.004 * jaw + 0.003 * angle - 0.008 * tip - chin * (0.003 + 0.005 * (1-front));
-    position.setX(i, position.getX(i) * (1 - 0.02 * angle + 0.019 * cheek - 0.105 * temple - 0.22 * chin + 0.067 * mandible));
+    const height = y + 0.004 * jaw + 0.003 * angle - 0.008 * tip - chin * (0.003 + 0.005 * (1 - front));
+    position.setX(
+      i,
+      position.getX(i) * (1 - 0.02 * angle + 0.019 * cheek - 0.105 * temple - 0.22 * chin + 0.067 * mandible)
+    );
     position.setY(i, height);
-    position.setZ(i, position.getZ(i) + (detailed ? 0.009 : 0.002) * tip + 0.006 * lip
-      - 0.005 * eye - 0.002 * jaw + 0.005 * cheek - 0.012 * chin - (position.getZ(i) - headZ) * 0.105 * temple
-      + 0.014 * behindEar * mandible);
+    position.setZ(
+      i,
+      position.getZ(i) +
+        (detailed ? 0.009 : 0.002) * tip +
+        0.006 * lip -
+        0.005 * eye -
+        0.002 * jaw +
+        0.005 * cheek -
+        0.012 * chin -
+        (position.getZ(i) - headZ) * 0.105 * temple +
+        0.014 * behindEar * mandible
+    );
     surface.setY(i, (1.595 - height) / 0.101);
   }
   // The sleeve changes orientation as hands clap or reach overhead. Bake
@@ -165,8 +199,8 @@ export function raceViewerShape(gesture: Gesture, detailed: boolean) {
   // another shader attribute or recalculating every person's mesh on the CPU.
   const rest = position.clone();
   for (let i = 0; i < position.count; i++) {
-    if (surface.getW(i) === 7) position.setXYZ(i,
-      rest.getX(i) + lift.getX(i), rest.getY(i) + lift.getY(i), rest.getZ(i) + lift.getZ(i));
+    if (surface.getW(i) === 7)
+      position.setXYZ(i, rest.getX(i) + lift.getX(i), rest.getY(i) + lift.getY(i), rest.getZ(i) + lift.getZ(i));
   }
   geometry.computeVertexNormals();
   const normal = geometry.getAttribute("normal");

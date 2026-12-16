@@ -21,24 +21,25 @@ export function markBootLeather(geometry: THREE.BufferGeometry, side: number, sh
   const { uv, position } = geometry.attributes;
   for (let i = 0; i < uv.count; i++) {
     const angle = uv.getX(i) * Math.PI * 2;
-    const facing = shaft
-      ? Math.cos(angle) + 0.36 * side * Math.sin(angle)
-      : 9 * (position.getX(i) + 0.06);
+    const facing = shaft ? Math.cos(angle) + 0.36 * side * Math.sin(angle) : 9 * (position.getX(i) + 0.06);
     const exposed = THREE.MathUtils.smoothstep(facing, -0.84, 1);
     uv.setXY(i, -1 - exposed, side);
   }
 }
 
 export function bootLeather({ uGroom, uSand, uSpray }: Pick<CoatUniforms, "uGroom" | "uSand" | "uSpray">) {
-  const material = workedLeather("#ffffff", 0.50);
+  const material = workedLeather("#ffffff", 0.5);
   material.vertexColors = true;
   material.customProgramCacheKey = () => "boot-leather";
   const finish = material.onBeforeCompile;
   material.onBeforeCompile = (shader, renderer) => {
     finish.call(material, shader, renderer);
     Object.assign(shader.uniforms, { uGroom, uSand, uSpray });
-    shader.fragmentShader = "uniform vec3 uGroom; uniform vec2 uSand; uniform float uSpray;\n"
-      + shader.fragmentShader.replace("#include <roughnessmap_fragment>", `
+    shader.fragmentShader =
+      "uniform vec3 uGroom; uniform vec2 uSand; uniform float uSpray;\n" +
+      shader.fragmentShader.replace(
+        "#include <roughnessmap_fragment>",
+        `
         #include <roughnessmap_fragment>
         if (uSand.y > 0.35 && uSpray > 0.0) {
           // Damp silt dulls the wax. Larger droplets leave a raised lip
@@ -59,7 +60,8 @@ export function bootLeather({ uGroom, uSand, uSpray }: Pick<CoatUniforms, "uGroo
           polish -= 0.16 * silt;
           relief += 0.00046 * load * (bead * (1.0 - 0.51 * bead) + 0.52 * spray);
         }
-      `);
+      `
+      );
   };
   return material;
 }
@@ -77,13 +79,23 @@ export function workedLeather(color: string, roughness: number, saddle?: CoatSha
     // reserves the saddle flap's own flat cutting pattern in metres.
     // Offset 9 follows the saddle seat, with V measured from the welt.
     const varyings = "centroid varying vec3 vHide; centroid varying vec2 vStrap;\n";
-    shader.vertexShader = varyings + shader.vertexShader.replace("#include <begin_vertex>", `
+    shader.vertexShader =
+      varyings +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
       #include <begin_vertex>
       vStrap = uv;
       vHide = uv.x > 7.9 ? vec3(uv, 0.0) : uv.x > 1.9 ? vec3(uv.x, uv.y * 0.011, 0.0) : position;
-    `);
-    shader.fragmentShader = NOISE3D_GLSL + varyings + shader.fragmentShader
-      .replace("#include <color_fragment>", `
+    `
+      );
+    shader.fragmentShader =
+      NOISE3D_GLSL +
+      varyings +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
         #include <color_fragment>
         vec2 pores = noise3(vHide * 5.7).rg - 0.5;
         float wax = noise3(vHide * vec3(1.4, 2.1, 1.6)).r;
@@ -170,14 +182,26 @@ export function workedLeather(color: string, roughness: number, saddle?: CoatSha
             0.00063 * knurl + 0.00045 * cuff, grip)
             * (1.0 - keeper) + 0.00165 * max(0.0, 1.0 - rivet * rivet);
         }
-      `).replace("#include <metalnessmap_fragment>", `
+      `
+        )
+        .replace(
+          "#include <metalnessmap_fragment>",
+          `
         #include <metalnessmap_fragment>
         metalnessFactor = mix(metalnessFactor, 0.67, fastener);
-      `).replace("#include <roughnessmap_fragment>", `
+      `
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `
         #include <roughnessmap_fragment>
         roughnessFactor += 0.21 * (wax - 0.5) + 0.12 * pores.r - 0.036 - polish;
         if (vStrap.x > 8.9) roughnessFactor = max(0.56, roughnessFactor);
-      `).replace("#include <lights_physical_fragment>", `
+      `
+        )
+        .replace(
+          "#include <lights_physical_fragment>",
+          `
         #include <lights_physical_fragment>
         if (vStrap.x > 8.9) {
           // Fine fibres screen neighbouring facets at grazing angles.
@@ -187,14 +211,19 @@ export function workedLeather(color: string, roughness: number, saddle?: CoatSha
           material.specularColor *= grain;
           material.specularF90 *= 0.26 * grain + 0.12 * rolled;
         }
-      `).replace("#include <normal_fragment_maps>", `
+      `
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `
         #include <normal_fragment_maps>
         vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
         vec3 tx = cross(dy, normal), ty = cross(normal, dx);
         float det = dot(dx, tx);
         float h = ((pores.r + 0.56 * pores.g) * 0.00057 + relief) * detail;
         normal = normalize(max(abs(det), 1e-12) * normal - sign(det) * (tx * dFdx(h) + ty * dFdy(h)));
-      `);
+      `
+        );
     if (saddle) shadeSaddle(shader, saddle, false);
     shader.uniforms.uReinDye = { value: rein };
     shader.fragmentShader = "uniform vec3 uReinDye;\n" + shader.fragmentShader;
@@ -206,12 +235,14 @@ export function workedLeather(color: string, roughness: number, saddle?: CoatSha
 type Face = ReturnType<typeof headSurface>;
 function headband(face: Face, brow: boolean, inset: boolean) {
   const band = new THREE.TorusGeometry(1, 1, inset ? 6 : 8, brow ? 24 : 56);
-  const p = band.getAttribute("position"), uv = band.getAttribute("uv");
+  const p = band.getAttribute("position"),
+    uv = band.getAttribute("uv");
   for (let i = 0; i < p.count; i++) {
     // The browband ends at the two cheek pieces. Only the cavesson
     // follows a full loop through the hollow under the jaw.
-    const a = (uv.getX(i) * 2 - 1) * (brow ? 1.30 : Math.PI), b = uv.getY(i) * 2 * Math.PI;
-    const edge = (inset ? 0.010 : 0.004) + (inset ? 0.002 : 0.005) * Math.cos(b);
+    const a = (uv.getX(i) * 2 - 1) * (brow ? 1.3 : Math.PI),
+      b = uv.getY(i) * 2 * Math.PI;
+    const edge = (inset ? 0.01 : 0.004) + (inset ? 0.002 : 0.005) * Math.cos(b);
     const half = (inset ? 0.006 : 0.016) * Math.sin(b);
     const x = (brow ? 0.06 + 0.05 * Math.cos(a) : 0.478 - 0.014 * Math.cos(a)) + half;
     const { y, z } = face.rim(x, a);
@@ -224,8 +255,16 @@ function headband(face: Face, brow: boolean, inset: boolean) {
 
 /** Place the buckle in the strap's tangent plane, including the slope of
  * the cheek. A short roller and an angled tongue cross the open frame. */
-function strapBuckle(head: THREE.Group, mesh: MeshFactory, iron: THREE.Material, leather: THREE.Material,
-  points: Point[], index: number, side: number, scale: number) {
+function strapBuckle(
+  head: THREE.Group,
+  mesh: MeshFactory,
+  iron: THREE.Material,
+  leather: THREE.Material,
+  points: Point[],
+  index: number,
+  side: number,
+  scale: number
+) {
   const [x, y, z] = points[index];
   const tangent = new THREE.Vector3(...points[index + 1]).sub(new THREE.Vector3(...points[index - 1]));
   tangent.z *= side;
@@ -234,22 +273,78 @@ function strapBuckle(head: THREE.Group, mesh: MeshFactory, iron: THREE.Material,
   const frame = new THREE.Matrix4().makeBasis(tangent, cross, new THREE.Vector3().crossVectors(tangent, cross));
   frame.scale(new THREE.Vector3(scale, scale, scale)).setPosition(x, y, (z + 0.006 * scale) * side);
   const add = (g: THREE.BufferGeometry, m = iron) => head.add(mesh(g.applyMatrix4(frame), m));
-  const corners = [[-0.016, -0.008], [-0.014, -0.012], [-0.009, -0.013], [0.011, -0.013],
-    [0.015, -0.011], [0.016, -0.007], [0.016, 0.007], [0.015, 0.011], [0.011, 0.013],
-    [-0.009, 0.013], [-0.014, 0.012], [-0.016, 0.008]];
-  const shape = new THREE.CatmullRomCurve3(corners.map(([a, b]) => new THREE.Vector3(a, b, 0)), true);
+  const corners = [
+    [-0.016, -0.008],
+    [-0.014, -0.012],
+    [-0.009, -0.013],
+    [0.011, -0.013],
+    [0.015, -0.011],
+    [0.016, -0.007],
+    [0.016, 0.007],
+    [0.015, 0.011],
+    [0.011, 0.013],
+    [-0.009, 0.013],
+    [-0.014, 0.012],
+    [-0.016, 0.008],
+  ];
+  const shape = new THREE.CatmullRomCurve3(
+    corners.map(([a, b]) => new THREE.Vector3(a, b, 0)),
+    true
+  );
   add(new THREE.TubeGeometry(shape, 24, 0.00194, 6, true));
-  add(piping([[-0.016, -0.009, 0], [-0.016, 0.009, 0]], 0.00285, 8));
-  add(piping([[0.001, -0.013, 0], [0.001, 0.013, 0]], 0.0018));
-  add(piping([[0.002, 0, -0.002], [-0.003, 0, 0.002], [-0.015, 0, 0.0036], [-0.019, 0, 0.0022]], 0.00155, 6));
+  add(
+    piping(
+      [
+        [-0.016, -0.009, 0],
+        [-0.016, 0.009, 0],
+      ],
+      0.00285,
+      8
+    )
+  );
+  add(
+    piping(
+      [
+        [0.001, -0.013, 0],
+        [0.001, 0.013, 0],
+      ],
+      0.0018
+    )
+  );
+  add(
+    piping(
+      [
+        [0.002, 0, -0.002],
+        [-0.003, 0, 0.002],
+        [-0.015, 0, 0.0036],
+        [-0.019, 0, 0.0022],
+      ],
+      0.00155,
+      6
+    )
+  );
   // Folded leather keeper on the loose end, clear of the roller.
-  add(sweptForm([[0.023, 0, -0.003], [0.025, 0, -0.002], [0.032, 0, -0.002], [0.034, 0, -0.003]]
-    .map(([a, b, c]) => [a, b, c, 0.013, 0.006]), 10), leather);
+  add(
+    sweptForm(
+      [
+        [0.023, 0, -0.003],
+        [0.025, 0, -0.002],
+        [0.032, 0, -0.002],
+        [0.034, 0, -0.003],
+      ].map(([a, b, c]) => [a, b, c, 0.013, 0.006]),
+      10
+    ),
+    leather
+  );
 }
 
 function stitchedStrap(points: Point[], side: number, width: number, cheek = false) {
-  const g = sweptForm(points.map(([x, y, z]) => [x, y, z * side, width, 0.0036]), 10);
-  const uv = g.getAttribute("uv"), p = g.getAttribute("position");
+  const g = sweptForm(
+    points.map(([x, y, z]) => [x, y, z * side, width, 0.0036]),
+    10
+  );
+  const uv = g.getAttribute("uv"),
+    p = g.getAttribute("position");
   for (let i = 0; i < uv.count; i++) {
     const length = cheek ? 6 + p.getX(i) : 4 + 0.51 * uv.getY(i);
     uv.setXY(i, length, Math.cos(uv.getX(i) * Math.PI * 2));
@@ -257,56 +352,114 @@ function stitchedStrap(points: Point[], side: number, width: number, cheek = fal
   return g;
 }
 
-export function fitBridle(head: THREE.Group, face: Face, mesh: MeshFactory, leather: THREE.Material, iron: THREE.Material, trim: THREE.Material) {
+export function fitBridle(
+  head: THREE.Group,
+  face: Face,
+  mesh: MeshFactory,
+  leather: THREE.Material,
+  iron: THREE.Material,
+  trim: THREE.Material
+) {
   for (const brow of [false, true]) {
     head.add(mesh(headband(face, brow, false), leather), mesh(headband(face, brow, true), trim));
   }
   for (const side of [-1, 1]) {
     // The throatlash leaves the brow keeper, lies behind the masseter and
     // clears the moving throat. Its return meets the opposite strap below.
-    const throat: Point[] = [[0.075, 0.04], [0.038, 0.002], [0.022, -0.04], [0.021, -0.088], [0.047, -0.145]]
-      .map(([x, y]) => [x, y, face.flank(x, y) + 0.005]);
+    const throat: Point[] = [
+      [0.075, 0.04],
+      [0.038, 0.002],
+      [0.022, -0.04],
+      [0.021, -0.088],
+      [0.047, -0.145],
+    ].map(([x, y]) => [x, y, face.flank(x, y) + 0.005]);
     // Wrap under this horse's jaw rather than cutting through a deeper
     // masseter. Give the loose return clearance below the chin.
-    for (const [x, angle] of [[0.092, 2.31], [0.146, 2.48], [0.187, 2.64],
-      [0.213, 2.80], [0.223, 2.97], [0.226, Math.PI]]) {
+    for (const [x, angle] of [
+      [0.092, 2.31],
+      [0.146, 2.48],
+      [0.187, 2.64],
+      [0.213, 2.8],
+      [0.223, 2.97],
+      [0.226, Math.PI],
+    ]) {
       const { y, z } = face.rim(x, angle);
-      const lift = THREE.MathUtils.lerp(0.011, 0.020, THREE.MathUtils.smoothstep(angle, 2.31, Math.PI));
+      const lift = THREE.MathUtils.lerp(0.011, 0.02, THREE.MathUtils.smoothstep(angle, 2.31, Math.PI));
       throat.push([x, y + lift * Math.cos(angle), angle === Math.PI ? -0.002 : z + lift * Math.sin(angle)]);
     }
     head.add(mesh(stitchedStrap(throat, side, 0.008), leather));
     strapBuckle(head, mesh, iron, leather, throat, 2, side, 0.82);
 
     // The cheekpiece passes behind the eye, then follows the cheekbone to the bit.
-    const cheek: Point[] = [[-0.037, 0.111], [-0.005, 0.088], [0.035, 0.067], [0.075, 0.04],
-      [0.116, 0.016], [0.17, -0.005], [0.22, -0.018], [0.265, -0.024], [0.30, -0.028],
-      [0.346, -0.035], [0.404, -0.041], [0.449, -0.047], [0.484, -0.054]]
-      .map(([x, y]) => {
-        // Leave room for both edges of the leather as it rolls over
-        // the cheekbone. At the noseband it passes over a second strap.
-        const lift = x > 0.479 ? 0.017 : 0.006 + 0.0012 * THREE.MathUtils.smoothstep(x, 0.17, 0.22);
-        return [x, y, face.flank(x, y) + lift];
-      });
+    const cheek: Point[] = [
+      [-0.037, 0.111],
+      [-0.005, 0.088],
+      [0.035, 0.067],
+      [0.075, 0.04],
+      [0.116, 0.016],
+      [0.17, -0.005],
+      [0.22, -0.018],
+      [0.265, -0.024],
+      [0.3, -0.028],
+      [0.346, -0.035],
+      [0.404, -0.041],
+      [0.449, -0.047],
+      [0.484, -0.054],
+    ].map(([x, y]) => {
+      // Leave room for both edges of the leather as it rolls over
+      // the cheekbone. At the noseband it passes over a second strap.
+      const lift = x > 0.479 ? 0.017 : 0.006 + 0.0012 * THREE.MathUtils.smoothstep(x, 0.17, 0.22);
+      return [x, y, face.flank(x, y) + lift];
+    });
     // Wrap the cheekpiece around the upper edge of the ring. Leave the
     // bottom edge clear for either a lead rope or the two moving reins.
     cheek.push([0.503, -0.059, 0.126], [0.514, -0.062, 0.131]);
-    head.add(mesh(stitchedStrap(cheek, side, 0.010, true), leather));
+    head.add(mesh(stitchedStrap(cheek, side, 0.01, true), leather));
     // Sweep in the plane of the fold so its broad face doesn't twist
     // around the point where the tangent reverses direction.
-    const fold = sweptForm([[-0.003, 0.007], [0, 0.007], [0.005, 0.005], [0.007, 0],
-      [0.005, -0.005], [0, -0.007], [-0.011, -0.009], [-0.030, -0.021]]
-      .map(([x, y]) => [x, y, 0, 0.0032, 0.0098]), 8);
-    fold.rotateX(side * Math.PI / 2).rotateZ(-0.23).translate(0.514, -0.062, BIT_RING.z * side);
+    const fold = sweptForm(
+      [
+        [-0.003, 0.007],
+        [0, 0.007],
+        [0.005, 0.005],
+        [0.007, 0],
+        [0.005, -0.005],
+        [0, -0.007],
+        [-0.011, -0.009],
+        [-0.03, -0.021],
+      ].map(([x, y]) => [x, y, 0, 0.0032, 0.0098]),
+      8
+    );
+    fold
+      .rotateX((side * Math.PI) / 2)
+      .rotateZ(-0.23)
+      .translate(0.514, -0.062, BIT_RING.z * side);
     head.add(mesh(fold, leather));
     // Stop the team-colour inlay before the row of adjustment holes.
     for (const inlay of [cheek.slice(3, 6), cheek.slice(8, 13)]) {
-      head.add(mesh(sweptForm(inlay.map(([x, y, z]) =>
-        [x, y, (z + 0.0034) * side, 0.0033, 0.0012]), 6), trim));
+      head.add(
+        mesh(
+          sweptForm(
+            inlay.map(([x, y, z]) => [x, y, (z + 0.0034) * side, 0.0033, 0.0012]),
+            6
+          ),
+          trim
+        )
+      );
     }
     // The browband threads through a folded keeper at the temple. Raise
     // the outer skin and stud above both straps at the crossing.
-    head.add(mesh(sweptForm(cheek.slice(2, 5).map(([x, y, z], i) =>
-      [x, y, (z + (i === 1 ? 0.009 : 0.001)) * side, i === 1 ? 0.021 : 0.014, 0.007]), 10), leather));
+    head.add(
+      mesh(
+        sweptForm(
+          cheek
+            .slice(2, 5)
+            .map(([x, y, z], i) => [x, y, (z + (i === 1 ? 0.009 : 0.001)) * side, i === 1 ? 0.021 : 0.014, 0.007]),
+          10
+        ),
+        leather
+      )
+    );
     const stud = mesh(new THREE.SphereGeometry(0.0078, 14, 8), iron);
     stud.position.set(cheek[3][0], cheek[3][1], (cheek[3][2] + 0.016) * side);
     stud.scale.z = 0.42;
@@ -316,8 +469,20 @@ export function fitBridle(head: THREE.Group, face: Face, mesh: MeshFactory, leat
     strapBuckle(head, mesh, iron, leather, cheek, 7, side, 1);
     // Small retaining band and a flush rivet secure the shorter turnback.
     const [x, y, z] = cheek[11];
-    head.add(mesh(sweptForm([[-0.007, 0.003], [-0.003, 0.006], [0.004, 0.006], [0.006, 0.004]]
-      .map(([d, h]) => [x + d, y - 0.17 * d, (z + h) * side, 0.012, 0.005]), 10), leather));
+    head.add(
+      mesh(
+        sweptForm(
+          [
+            [-0.007, 0.003],
+            [-0.003, 0.006],
+            [0.004, 0.006],
+            [0.006, 0.004],
+          ].map(([d, h]) => [x + d, y - 0.17 * d, (z + h) * side, 0.012, 0.005]),
+          10
+        ),
+        leather
+      )
+    );
     const fastener = mesh(new THREE.SphereGeometry(0.0041, 10, 6), iron);
     fastener.position.set(x, y, (z + 0.011) * side);
     fastener.scale.z = 0.45;
@@ -333,13 +498,21 @@ export function fitBridle(head: THREE.Group, face: Face, mesh: MeshFactory, leat
     const corner = face.flank(0.544, BIT_RING.y);
     // Bury the mouthpiece in the lip and turn down the shank to meet
     // the near wall of the collar without plugging the hole in the ring.
-    head.add(mesh(sweptForm([
-      [0.537, BIT_RING.y, (corner - 0.024) * side, 0.0067, 0.0067],
-      [0.549, BIT_RING.y, (corner - 0.002) * side, 0.0074, 0.0074],
-      [0.556, BIT_RING.y, 0.107 * side, 0.0069, 0.0069],
-      [0.559, BIT_RING.y, 0.114 * side, 0.0047, 0.0047],
-      [BIT_RING.x + BIT_RING.radius, BIT_RING.y, 0.1177 * side, 0.0024, 0.0024],
-    ], 16), iron));
+    head.add(
+      mesh(
+        sweptForm(
+          [
+            [0.537, BIT_RING.y, (corner - 0.024) * side, 0.0067, 0.0067],
+            [0.549, BIT_RING.y, (corner - 0.002) * side, 0.0074, 0.0074],
+            [0.556, BIT_RING.y, 0.107 * side, 0.0069, 0.0069],
+            [0.559, BIT_RING.y, 0.114 * side, 0.0047, 0.0047],
+            [BIT_RING.x + BIT_RING.radius, BIT_RING.y, 0.1177 * side, 0.0024, 0.0024],
+          ],
+          16
+        ),
+        iron
+      )
+    );
   }
 }
 
@@ -347,9 +520,9 @@ export function fitBridle(head: THREE.Group, face: Face, mesh: MeshFactory, leat
  * right fittings share it, and each horse owns the copies that get batched. */
 function cutSaddle() {
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-  const left = boundPanel(-1), right = boundPanel(1);
-  const surface = [barrel(), right, left.clone().scale(1, 1, -1)]
-    .map(geometry => new THREE.Mesh(geometry, material));
+  const left = boundPanel(-1),
+    right = boundPanel(1);
+  const surface = [barrel(), right, left.clone().scale(1, 1, -1)].map(geometry => new THREE.Mesh(geometry, material));
   const ray = new THREE.Raycaster();
   const hits: THREE.Intersection[] = [];
   const across = new THREE.Vector3(0, 0, -1);
@@ -362,13 +535,22 @@ function cutSaddle() {
   }
   // Only the top profile and half-width are specified. The underside
   // is fitted below, using the same cross-section on both sides.
-  const quarter = 6, sides = quarter * 4, weltIndex = quarter - 1;
-  const seat = contour([
-    [-0.404, 1.882, 0, 0.035], [-0.370, 1.896, 0, 0.128],
-    [-0.302, 1.873, 0, 0.163], [-0.21, 1.85, 0, 0.170],
-    [-0.046, 1.839, 0, 0.165], [0.106, 1.86, 0, 0.175],
-    [0.22, 1.900, 0, 0.185], [0.29, 1.874, 0, 0.11],
-  ], sides);
+  const quarter = 6,
+    sides = quarter * 4,
+    weltIndex = quarter - 1;
+  const seat = contour(
+    [
+      [-0.404, 1.882, 0, 0.035],
+      [-0.37, 1.896, 0, 0.128],
+      [-0.302, 1.873, 0, 0.163],
+      [-0.21, 1.85, 0, 0.17],
+      [-0.046, 1.839, 0, 0.165],
+      [0.106, 1.86, 0, 0.175],
+      [0.22, 1.9, 0, 0.185],
+      [0.29, 1.874, 0, 0.11],
+    ],
+    sides
+  );
   // Bend the seat down onto the actual number panels before cutting
   // the welt. The cantle turns up at the back, with a narrow channel
   // above the spine and weight on the panels to either side.
@@ -382,7 +564,7 @@ function cutSaddle() {
   }
   for (let row = 0; row < leather.count; row += sides) {
     const x = leather.getX(row);
-    const cantle = 1 - THREE.MathUtils.smoothstep(x, -0.405, -0.350);
+    const cantle = 1 - THREE.MathUtils.smoothstep(x, -0.405, -0.35);
     const bed = (z: number) => {
       let back = backHeight(x, z);
       // Bridge the cut edge of the number cloth under the pommel.
@@ -395,14 +577,14 @@ function cutSaddle() {
     const centre = bed(0);
     const thickness = leather.getY(row) - centre;
     for (let j = 0; j <= quarter; j++) {
-      const angle = j * 2 * Math.PI / sides;
+      const angle = (j * 2 * Math.PI) / sides;
       const z = leather.getZ(row + j);
       const support = j ? bed(z) : centre;
       const round = Math.cos(angle);
       const edge = 0.008 * (1 - round) ** 2;
       const height = thickness * round * (0.63 + 0.37 * round);
       for (const side of [1, -1]) {
-        leather.setY(row + (sides + side * j) % sides, support + edge + height);
+        leather.setY(row + ((sides + side * j) % sides), support + edge + height);
         leather.setY(row + sides / 2 - side * j, support + edge);
       }
     }
@@ -430,24 +612,28 @@ function cutSaddle() {
   // The rounded edge is sewn from the same hide. Give it the seat's
   // coordinates so it shares its finish and the rider's moving shade.
   for (let i = 0; i < welt.attributes.uv.count; i++) {
-    welt.attributes.uv.setXY(i, seatOrigin + welt.attributes.position.getX(i), 0.006 * (welt.attributes.uv.getY(i) - 0.5));
+    welt.attributes.uv.setXY(
+      i,
+      seatOrigin + welt.attributes.position.getX(i),
+      0.006 * (welt.attributes.uv.getY(i) - 0.5)
+    );
   }
   // On the inside the flap lies on the number cloth; ahead of the cloth it
   // drapes onto the shoulder. Its head is tucked beneath the saddle skirt.
   const flap = new THREE.PlaneGeometry(1, 1, 14, 10);
   const p = flap.getAttribute("position");
   for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i) + 0.5, t = p.getY(i) + 0.5;
+    const u = p.getX(i) + 0.5,
+      t = p.getY(i) + 0.5;
     const base = 1.604 + 0.039 * (2 * u - 1) ** 2 + 0.011 * u;
-    const x = THREE.MathUtils.lerp(0.040 + 0.303 * u, -0.052 + 0.320 * u, t);
+    const x = THREE.MathUtils.lerp(0.04 + 0.303 * u, -0.052 + 0.32 * u, t);
     // Tuck the upper edge inside the seat, below its lowest point
     // along the spine. A sheet projecting above it reads as a black slit.
     const y = THREE.MathUtils.lerp(base, 1.809 + 0.024 * u, t);
     // Ease over the exposed edge of the cloth rather than reproducing its
     // abrupt step in a piece of leather which spans both surfaces.
-    const mantle = Math.max(width(x, y), width(x - 0.022, y) - 0.004,
-      width(x, y - 0.016) - 0.012);
-    const edge = Math.max(mantle + 0.009, (0.150 + 0.019 * Math.sin(Math.PI * u)) * t ** 2);
+    const mantle = Math.max(width(x, y), width(x - 0.022, y) - 0.004, width(x, y - 0.016) - 0.012);
+    const edge = Math.max(mantle + 0.009, (0.15 + 0.019 * Math.sin(Math.PI * u)) * t ** 2);
     const z = THREE.MathUtils.lerp(edge, 0.088, THREE.MathUtils.smoothstep(t, 0.76, 1));
     flap.attributes.uv.setXY(i, 8 + 0.31 * u, t * 0.23);
     p.setXYZ(i, x, y, z);
@@ -487,13 +673,18 @@ function cutForSide(pattern: THREE.BufferGeometry, side: number) {
 }
 
 export function fitSaddle(body: THREE.Group, mesh: MeshFactory, leather: THREE.Material, iron: THREE.Material) {
-  const pattern = saddlePattern ??= cutSaddle();
+  const pattern = (saddlePattern ??= cutSaddle());
   body.add(mesh(pattern.seat.clone(), leather));
   for (const side of [-1, 1]) {
-    body.add(mesh(cutForSide(pattern.welt, side), leather), mesh(cutForSide(pattern.flap, side), leather),
-      mesh(cutForSide(pattern.binding, side), leather), mesh(cutForSide(pattern.strap, side), leather),
-      mesh(cutForSide(pattern.branches, side), iron), mesh(cutForSide(pattern.tread, side), iron),
-      mesh(cutForSide(pattern.eye, side), iron));
+    body.add(
+      mesh(cutForSide(pattern.welt, side), leather),
+      mesh(cutForSide(pattern.flap, side), leather),
+      mesh(cutForSide(pattern.binding, side), leather),
+      mesh(cutForSide(pattern.strap, side), leather),
+      mesh(cutForSide(pattern.branches, side), iron),
+      mesh(cutForSide(pattern.tread, side), iron),
+      mesh(cutForSide(pattern.eye, side), iron)
+    );
   }
 }
 
@@ -503,18 +694,27 @@ export function batchRigidMeshes(group: THREE.Object3D, preserve: Set<THREE.Obje
   const batches = new Map<THREE.Material, THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]>();
   for (const child of group.children) {
     if (child instanceof THREE.Group || child instanceof THREE.Bone) batchRigidMeshes(child, preserve);
-    if (!(child instanceof THREE.Mesh) || child instanceof THREE.SkinnedMesh || child instanceof THREE.InstancedMesh ||
-      preserve.has(child) || !child.visible || Array.isArray(child.material)) continue;
+    if (
+      !(child instanceof THREE.Mesh) ||
+      child instanceof THREE.SkinnedMesh ||
+      child instanceof THREE.InstancedMesh ||
+      preserve.has(child) ||
+      !child.visible ||
+      Array.isArray(child.material)
+    )
+      continue;
     const batch = batches.get(child.material) ?? [];
     batch.push(child);
     batches.set(child.material, batch);
   }
   for (const [material, batch] of batches) {
     if (batch.length < 2) continue;
-    const geometry = mergeGeometries(batch.map(piece => {
-      piece.updateMatrix();
-      return piece.geometry.applyMatrix4(piece.matrix);
-    }));
+    const geometry = mergeGeometries(
+      batch.map(piece => {
+        piece.updateMatrix();
+        return piece.geometry.applyMatrix4(piece.matrix);
+      })
+    );
     if (!geometry) throw new Error("Incompatible racing tack geometry");
     const merged = new THREE.Mesh(geometry, material);
     merged.castShadow = batch.some(piece => piece.castShadow);

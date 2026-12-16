@@ -6,9 +6,17 @@ it("後列の顔と手元を各人の写真内に収め、コートの裾を靴�
   expect(standingCount).toBe(16 + 12);
   expect(spectatorCount).toBe(standingCount + 4);
   for (let i = 0; i < spectatorCount; i++) {
-    const row = Math.floor(i / 4), width = i < 16 ? 256 : 887 / 4;
-    const [top, bottom] = i < 16 ? [row * 512, row * 512 + 512]
-      : [[8, 507], [518, 1013], [1023, 1458], [1461, 1771]][row - 4];
+    const row = Math.floor(i / 4),
+      width = i < 16 ? 256 : 887 / 4;
+    const [top, bottom] =
+      i < 16
+        ? [row * 512, row * 512 + 512]
+        : [
+            [8, 507],
+            [518, 1013],
+            [1023, 1458],
+            [1461, 1771],
+          ][row - 4];
     for (const region of [uPortrait, uHands, uHeld]) {
       const { x, y, z, w } = region.value[i];
       expect(Math.floor(x / width)).toBe(i % 4);

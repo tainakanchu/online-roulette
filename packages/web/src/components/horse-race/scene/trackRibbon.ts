@@ -1,14 +1,20 @@
 import * as THREE from "three";
 import {
-  DIRT_CHUTE, DIRT_HALF_WIDTH, DIRT_1200_TURF_END, dirtEntryAt, isDirtSection,
-  NAKAYAMA_DIRT, NAKAYAMA_INNER, type CourseSection,
+  DIRT_CHUTE,
+  DIRT_HALF_WIDTH,
+  DIRT_1200_TURF_END,
+  dirtEntryAt,
+  isDirtSection,
+  NAKAYAMA_DIRT,
+  NAKAYAMA_INNER,
+  type CourseSection,
 } from "../../../utils/trackPath";
 
 /** One pair of light and dark mowing passes, in metres. */
 export const TURF_STRIPE_PERIOD = 16;
 
 /** The grass runs flush to the verge. Only the built-up sand has a raised edge. */
-export const vergeDrop = (section: CourseSection) => section.surface === "turf" ? 0 : 0.045;
+export const vergeDrop = (section: CourseSection) => (section.surface === "turf" ? 0 : 0.045);
 
 // Keep a level strip under the inner dirt rail and its kickers. An
 // immediate drop to the lower terrain hides the feet behind the sand
@@ -29,10 +35,13 @@ export function markSandVerge(geometry: THREE.BufferGeometry, sand: boolean) {
 // Both surveyed bends of the turf course overlap the outer lanes of
 // the sand oval by up to ten metres. Project each nearby turf vertex
 // onto the sand grade once, before the first race.
-const sand = Array.from({ length: Math.ceil(NAKAYAMA_DIRT.circumference / 3) },
-  (_, i) => ({ ...NAKAYAMA_DIRT.pointAt(i * 3), s: i * 3 }));
+const sand = Array.from({ length: Math.ceil(NAKAYAMA_DIRT.circumference / 3) }, (_, i) => ({
+  ...NAKAYAMA_DIRT.pointAt(i * 3),
+  s: i * 3,
+}));
 function underSand(x: number, y: number, z: number) {
-  let nearest, d2 = (DIRT_HALF_WIDTH + 8) ** 2;
+  let nearest,
+    d2 = (DIRT_HALF_WIDTH + 8) ** 2;
   for (const p of sand) {
     const distance = (x - p.x) ** 2 + (z - p.z) ** 2;
     if (distance >= d2) continue;
@@ -53,7 +62,8 @@ function underSand(x: number, y: number, z: number) {
 // layers locally and meet the regular sand oval at the end of the chute.
 function crossingProfile(x: number, y: number, z: number) {
   const { merge, mergeS, length } = DIRT_CHUTE;
-  const dx = x - merge.x, dz = z - merge.z;
+  const dx = x - merge.x,
+    dz = z - merge.z;
   const along = dx * merge.dirX + dz * merge.dirZ;
   const across = Math.abs(-dx * merge.dirZ + dz * merge.dirX);
   // A short start intersects the outer course at an angle. Across
@@ -72,7 +82,7 @@ function crossingProfile(x: number, y: number, z: number) {
 export function createTrackRibbon(
   section: CourseSection,
   verge: boolean,
-  terrainHeightAt: (x: number, z: number) => number,
+  terrainHeightAt: (x: number, z: number) => number
 ) {
   const { start, end, path, halfWidth } = section;
   const length = end - start;
@@ -81,7 +91,7 @@ export function createTrackRibbon(
   // Keep the crossing tessellation fine enough that no triangle spans an
   // entire lane and pokes through the other track between its vertices.
   const turfVerge = verge && section.surface === "turf";
-  const rows = turfVerge ? 1 : canCross ? 8 : (verge ? 2 : 1);
+  const rows = turfVerge ? 1 : canCross ? 8 : verge ? 2 : 1;
   const drop = verge ? vergeDrop(section) : 0;
   const segments = Math.ceil(length / 2);
   const shelf = verge && path === NAKAYAMA_DIRT;
@@ -101,16 +111,23 @@ export function createTrackRibbon(
   const scratch = { x: 0, y: 0, z: 0, dirX: 1, dirZ: 0 };
   const crossing: { index: number; original: number; oval: number; chute: number; cut: number }[] = [];
   const grass = !isDirtSection(section);
-  const crossCut = !verge && section.surface === "turf"
-    ? new THREE.BufferAttribute(new Uint8Array(positions.count), 1, true) : undefined;
+  const crossCut =
+    !verge && section.surface === "turf"
+      ? new THREE.BufferAttribute(new Uint8Array(positions.count), 1, true)
+      : undefined;
   if (crossCut) geometry.setAttribute("crossCut", crossCut);
   for (let i = 0; i < positions.count; i++) {
     let s = positions.getX(i);
     const row = Math.floor(i / (segments + 1)) - (verge ? 1 : 0);
     const shoulder = shelf && row === rows + 1;
     const edge = row < 0 || (row > rows && !shoulder);
-    const lateral = shoulder ? halfWidth + insideShelf :
-      edge ? (row < 0 ? -width : width) : (2 * row / rows - 1) * halfWidth;
+    const lateral = shoulder
+      ? halfWidth + insideShelf
+      : edge
+        ? row < 0
+          ? -width
+          : width
+        : ((2 * row) / rows - 1) * halfWidth;
     // Shear both adjoining edges by exactly the same amount. Sample
     // elevation *after* the shear so the hoof stays on the downhill grade.
     if (path === DIRT_CHUTE) {
@@ -124,7 +141,7 @@ export function createTrackRibbon(
       // Match the spacing of courseRails. Values beyond [0,1] in V are
       // metres outside the running surface. Ordinary terrain remains
       // entirely inside [0,1] and can share the same ground material.
-      const station = (s - start) / length * Math.ceil(length / 3);
+      const station = ((s - start) / length) * Math.ceil(length / 3);
       const v = shoulder ? 1 + insideShelf : edge ? (row < 0 ? -3 : 4) : row / rows;
       geometry.attributes.uv.setXY(i, station, v);
     } else {

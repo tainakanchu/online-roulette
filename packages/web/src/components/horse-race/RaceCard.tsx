@@ -2,12 +2,7 @@ import { type FC, memo, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { activityScore, distanceCategory } from "@tainakanchu/roulette-core";
 import type { GitHubStatus, RaceEntry } from "../../hooks/useRaceCard";
-import {
-  getOwnValue,
-  MAX_RACE_NAME_LENGTH,
-  RACE_GRADES,
-  type RaceGrade,
-} from "../../utils/horseRaceStorage";
+import { getOwnValue, MAX_RACE_NAME_LENGTH, RACE_GRADES, type RaceGrade } from "../../utils/horseRaceStorage";
 import type { TrackGoing, TrackSurface } from "../../utils/raceCourse";
 import { stretchWind, type RaceWind } from "../../utils/raceWind";
 import { FRAME_COLORS, frameNumber } from "../../utils/raceFrame";
@@ -72,7 +67,7 @@ export const RaceCard: FC<RaceCardProps> = memo(function RaceCard({
   const defaultRaceName = t("race.vision.title");
   const [draftName, setDraftName] = useState(raceName);
   useEffect(() => setDraftName(raceName), [raceName]);
-  const favorite = entries.find((e) => e.mark === "◎");
+  const favorite = entries.find(e => e.mark === "◎");
   const fieldSize = entries.length;
   const category = t(`race.categories.${distanceCategory(distance)}`);
   const loadingAny = Object.values(githubStatus).includes("loading");
@@ -93,9 +88,9 @@ export const RaceCard: FC<RaceCardProps> = memo(function RaceCard({
                 maxLength={MAX_RACE_NAME_LENGTH}
                 disabled={locked}
                 aria-label={t("race.card.raceNameLabel")}
-                onChange={(e) => setDraftName(e.target.value)}
+                onChange={e => setDraftName(e.target.value)}
                 onBlur={() => onRaceNameChange(draftName)}
-                onKeyDown={(e) => {
+                onKeyDown={e => {
                   // IME の変換確定の Enter では確定しない（Safari は keyCode 229）
                   if (e.key !== "Enter" || e.nativeEvent.isComposing || e.keyCode === 229) return;
                   e.currentTarget.blur();
@@ -113,9 +108,9 @@ export const RaceCard: FC<RaceCardProps> = memo(function RaceCard({
                 value={raceGrade}
                 disabled={locked}
                 aria-label={t("race.card.gradeLabel")}
-                onChange={(e) => onRaceGradeChange(e.target.value as RaceGrade)}
+                onChange={e => onRaceGradeChange(e.target.value as RaceGrade)}
               >
-                {RACE_GRADES.map((grade) => (
+                {RACE_GRADES.map(grade => (
                   <option key={grade || "none"} value={grade}>
                     {grade || t("race.card.gradeNone")}
                   </option>
@@ -131,18 +126,18 @@ export const RaceCard: FC<RaceCardProps> = memo(function RaceCard({
               going: t(`race.course.goings.${surface}.${going}`),
             })}{" "}
             · {t("race.card.field", { count: fieldSize })} ·{" "}
-            {wind.speedMps === 0 ? t("race.course.windOptions.calm") : t("race.card.wind", {
-              speed: wind.speedMps.toFixed(1),
-              stretch: t(`race.card.windStretch.${stretchWind(wind)}`),
-            })}
+            {wind.speedMps === 0
+              ? t("race.course.windOptions.calm")
+              : t("race.card.wind", {
+                  speed: wind.speedMps.toFixed(1),
+                  stretch: t(`race.card.windStretch.${stretchWind(wind)}`),
+                })}
           </span>
         </div>
       </header>
 
       {favorite && (
-        <p className="race-card-headline">
-          {t(`race.card.headlines.${favorite.style}`, { name: favorite.name })}
-        </p>
+        <p className="race-card-headline">{t(`race.card.headlines.${favorite.style}`, { name: favorite.name })}</p>
       )}
 
       <div className="race-card-table-wrap">
@@ -162,7 +157,7 @@ export const RaceCard: FC<RaceCardProps> = memo(function RaceCard({
             </tr>
           </thead>
           <tbody>
-            {entries.map((entry) => {
+            {entries.map(entry => {
               const frame = frameNumber(entry.number, fieldSize);
               const frameColor = FRAME_COLORS[frame - 1];
               const grade = trainingGrade(entry);
@@ -170,10 +165,7 @@ export const RaceCard: FC<RaceCardProps> = memo(function RaceCard({
               return (
                 <tr key={`${entry.index}-${entry.name}`} className={selected ? "is-bet" : ""}>
                   <td>
-                    <span
-                      className="race-card-frame"
-                      style={{ background: frameColor.bg, color: frameColor.fg }}
-                    >
+                    <span className="race-card-frame" style={{ background: frameColor.bg, color: frameColor.fg }}>
                       {frame}
                     </span>
                   </td>
@@ -187,9 +179,7 @@ export const RaceCard: FC<RaceCardProps> = memo(function RaceCard({
                     <div className="race-card-name" title={entry.name}>
                       {entry.name}
                     </div>
-                    <div className="race-card-pop">
-                      {t("race.card.popularity", { rank: entry.popularity })}
-                    </div>
+                    <div className="race-card-pop">{t("race.card.popularity", { rank: entry.popularity })}</div>
                   </td>
                   <td className="race-card-style">{t(`race.styles.${entry.style}`)}</td>
                   <td>
@@ -253,7 +243,7 @@ export const RaceCard: FC<RaceCardProps> = memo(function RaceCard({
         <button
           type="button"
           className="race-card-link"
-          onClick={() => setShowGitHub((v) => !v)}
+          onClick={() => setShowGitHub(v => !v)}
           aria-expanded={showGitHub}
         >
           🐙 {t("race.github.title")} {showGitHub ? "▲" : "▼"}
@@ -276,7 +266,7 @@ export const RaceCard: FC<RaceCardProps> = memo(function RaceCard({
         <div className="race-github">
           <p className="race-github-desc">{t("race.github.description")}</p>
           <div className="race-github-list">
-            {entries.map((entry) => {
+            {entries.map(entry => {
               const login = getOwnValue(logins, entry.name) ?? "";
               const status = login ? getOwnValue(githubStatus, login.toLowerCase()) : undefined;
               return (
@@ -293,7 +283,7 @@ export const RaceCard: FC<RaceCardProps> = memo(function RaceCard({
                     placeholder={t("race.github.placeholder")}
                     defaultValue={login}
                     disabled={locked}
-                    onBlur={(e) => onLoginChange(entry.name, e.target.value)}
+                    onBlur={e => onLoginChange(entry.name, e.target.value)}
                     autoComplete="off"
                     spellCheck={false}
                   />

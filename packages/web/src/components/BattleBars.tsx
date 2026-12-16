@@ -18,14 +18,9 @@ const medalFor = (rank: number): string => {
   return "";
 };
 
-export const BattleBars: FC<BattleBarsProps> = ({
-  options,
-  counts,
-  winner,
-  racing,
-}) => {
+export const BattleBars: FC<BattleBarsProps> = ({ options, counts, winner, racing }) => {
   const maxCount = Math.max(1, ...counts);
-  const anyCount = counts.some((c) => c > 0);
+  const anyCount = counts.some(c => c > 0);
 
   const rankByIndex = useMemo(() => {
     const entries = options.map((_, i) => ({
@@ -42,10 +37,7 @@ export const BattleBars: FC<BattleBarsProps> = ({
   }, [options, counts]);
 
   return (
-    <div
-      className="battle-bars"
-      style={{ height: `${options.length * ROW_HEIGHT_PX}px` }}
-    >
+    <div className="battle-bars" style={{ height: `${options.length * ROW_HEIGHT_PX}px` }}>
       {options.map((option, index) => {
         const count = counts[index] ?? 0;
         const widthPct = (count / maxCount) * 100;
@@ -81,10 +73,7 @@ export const BattleBars: FC<BattleBarsProps> = ({
               {option}
             </div>
             <div className="battle-bar-track">
-              <div
-                className="battle-bar-fill"
-                style={{ width: `${widthPct}%`, backgroundColor: color }}
-              />
+              <div className="battle-bar-fill" style={{ width: `${widthPct}%`, backgroundColor: color }} />
               <span className="battle-bar-count">{count}</span>
             </div>
           </div>

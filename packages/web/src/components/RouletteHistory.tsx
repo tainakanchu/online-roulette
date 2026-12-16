@@ -35,14 +35,10 @@ export const RouletteHistory = ({ history, onClear }: RouletteHistoryProps) => {
 
       {isOpen && (
         <div className="history-modal-overlay" onClick={() => setIsOpen(false)}>
-          <div className="history-modal" onClick={(e) => e.stopPropagation()}>
+          <div className="history-modal" onClick={e => e.stopPropagation()}>
             <div className="history-header">
               <h2>🏆 {t("history.title")}</h2>
-              <button
-                className="history-close-button"
-                onClick={() => setIsOpen(false)}
-                aria-label={t("history.close")}
-              >
+              <button className="history-close-button" onClick={() => setIsOpen(false)} aria-label={t("history.close")}>
                 ✕
               </button>
             </div>
@@ -66,14 +62,9 @@ export const RouletteHistory = ({ history, onClear }: RouletteHistoryProps) => {
                   </div>
                   <ul className="history-list">
                     {history.entries.map((entry, index) => (
-                      <li
-                        key={`${entry.timestamp}-${index}`}
-                        className="history-item"
-                      >
+                      <li key={`${entry.timestamp}-${index}`} className="history-item">
                         <span className="history-result">{entry.result}</span>
-                        <span className="history-date">
-                          {formatDate(entry.timestamp)}
-                        </span>
+                        <span className="history-date">{formatDate(entry.timestamp)}</span>
                       </li>
                     ))}
                   </ul>

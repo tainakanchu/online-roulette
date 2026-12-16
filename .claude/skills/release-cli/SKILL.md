@@ -18,6 +18,7 @@ CLIパッケージ（`@tainakanchu/roulette-cli`）のリリースワークフ�
 ## Arguments
 
 第1引数でバージョンバンプの種類を明示的に指定可能:
+
 - `patch`
 - `minor`
 - `major`

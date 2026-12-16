@@ -7,12 +7,16 @@ const step = 0.5;
 export class DirtSpray {
   private readonly samples: Float32Array[];
 
-  constructor(count: number, seconds: number,
+  constructor(
+    count: number,
+    seconds: number,
     sandDistance: (horse: number, time: number) => number,
-    lateral: (horse: number, time: number) => number) {
+    lateral: (horse: number, time: number) => number
+  ) {
     const intervals = Math.ceil(seconds / step);
-    this.samples = Array.from({length: count}, () => new Float32Array(intervals + 1));
-    const distance = new Float32Array(count), lane = new Float32Array(count);
+    this.samples = Array.from({ length: count }, () => new Float32Array(intervals + 1));
+    const distance = new Float32Array(count),
+      lane = new Float32Array(count);
     for (let k = 1; k <= intervals; k++) {
       const t = (k - 0.5) * step;
       for (let i = 0; i < count; i++) {
@@ -35,7 +39,7 @@ export class DirtSpray {
           const spray = MathUtils.smoothstep(gap, 1.8, 3.5) * (1 - MathUtils.smoothstep(gap, 5, 13));
           exposure = Math.max(exposure, spray * (1 - MathUtils.smoothstep(offset, 0.25, width)));
         }
-        row[k] += (1 - row[k]) * exposure * step / 19;
+        row[k] += ((1 - row[k]) * exposure * step) / 19;
       }
     }
   }

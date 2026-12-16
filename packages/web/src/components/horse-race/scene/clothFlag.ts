@@ -71,8 +71,9 @@ class ClothFlag {
       vertices,
       // 弱い風では垂れ下がるよう、せん断と曲げは柔らかめにする（伸びだけは硬く）
       { vertexRadius: 0.01, iterations: 10, cloth: { compliance: 1e-5, shearCompliance: 2e-3, bendCompliance: 2e-2 } },
-      (builder) => {
-        for (let i = 0; i < this.faces.length; i += 3) builder.face(this.faces[i], this.faces[i + 1], this.faces[i + 2]);
+      builder => {
+        for (let i = 0; i < this.faces.length; i += 3)
+          builder.face(this.faces[i], this.faces[i + 1], this.faces[i + 2]);
       }
     );
 
@@ -85,7 +86,10 @@ class ClothFlag {
         uvs[i * 2 + 1] = 1 - row / (ROWS - 1);
       }
     }
-    this.geometry.setAttribute("position", new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage));
+    this.geometry.setAttribute(
+      "position",
+      new THREE.BufferAttribute(this.positions, 3).setUsage(THREE.DynamicDrawUsage)
+    );
     this.geometry.setAttribute("aFlagUv", new THREE.BufferAttribute(uvs, 2));
     this.geometry.setIndex(this.faces);
     this.mesh = new THREE.Mesh(this.geometry, material);

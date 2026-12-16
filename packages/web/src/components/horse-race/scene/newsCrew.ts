@@ -81,14 +81,14 @@ export class NewsCrew {
     this.head.rotation.set(Math.sin(t * 0.9) * 0.03, Math.sin(t * 0.4) * 0.08, 0);
     const shake = Math.sin(this.flip * 18) * this.flip;
     this.card.rotation.set(-0.12 * this.flip + Math.sin(t * 1.3) * 0.012, 0, shake * 0.08 + Math.sin(t * 0.8) * 0.01);
-    this.card.position.y += (Math.sin(t * 1.1) * 0.004 - (this.card.userData.bob ?? 0));
+    this.card.position.y += Math.sin(t * 1.1) * 0.004 - (this.card.userData.bob ?? 0);
     this.card.userData.bob = Math.sin(t * 1.1) * 0.004;
   }
 
   dispose() {
     this.pageTexture?.dispose();
     this.page.dispose();
-    this.group.traverse((object) => {
+    this.group.traverse(object => {
       if (object instanceof THREE.Mesh) object.geometry.dispose();
     });
   }

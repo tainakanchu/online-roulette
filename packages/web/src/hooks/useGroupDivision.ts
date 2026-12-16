@@ -1,10 +1,5 @@
 import { useState, useCallback, useRef } from "react";
-import {
-  divideIntoGroups,
-  shuffleArray,
-  type GroupResult,
-  type GroupingMethod,
-} from "@tainakanchu/roulette-core";
+import { divideIntoGroups, shuffleArray, type GroupResult, type GroupingMethod } from "@tainakanchu/roulette-core";
 import { useShakeSound } from "./useShakeSound";
 
 interface UseGroupDivisionProps {
@@ -14,11 +9,7 @@ interface UseGroupDivisionProps {
   onComplete?: () => void;
 }
 
-export const useGroupDivision = ({
-  options,
-  quickMode = false,
-  onComplete,
-}: UseGroupDivisionProps) => {
+export const useGroupDivision = ({ options, quickMode = false, onComplete }: UseGroupDivisionProps) => {
   const [groupCount, setGroupCount] = useState(2);
   const [groupingMethod, setGroupingMethod] = useState<GroupingMethod>("random");
   const [groups, setGroups] = useState<GroupResult[] | null>(null);
@@ -50,7 +41,7 @@ export const useGroupDivision = ({
     const animate = () => {
       step += 1;
       setAnimationStep(step);
-      setAnimationItems((prev) => shuffleArray(prev));
+      setAnimationItems(prev => shuffleArray(prev));
 
       if (step < totalAnimationSteps) {
         // 徐々にゆっくりに
@@ -66,15 +57,7 @@ export const useGroupDivision = ({
     };
 
     animationRef.current = setTimeout(animate, 50);
-  }, [
-    options,
-    groupCount,
-    groupingMethod,
-    quickMode,
-    shakeSound,
-    totalAnimationSteps,
-    onComplete,
-  ]);
+  }, [options, groupCount, groupingMethod, quickMode, shakeSound, totalAnimationSteps, onComplete]);
 
   const reset = useCallback(() => {
     if (animationRef.current) {

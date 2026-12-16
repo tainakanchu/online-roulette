@@ -1,11 +1,29 @@
 import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { planBroadcast } from "../../../../utils/raceCamera";
-import { DIRT_HALF_WIDTH, FINISH_S, NAKAYAMA_DIRT, nearestCoursePoint, racePathFor, tracksideOffset } from "../../../../utils/trackPath";
+import {
+  DIRT_HALF_WIDTH,
+  FINISH_S,
+  NAKAYAMA_DIRT,
+  nearestCoursePoint,
+  racePathFor,
+  tracksideOffset,
+} from "../../../../utils/trackPath";
 import { createInfield } from "../infield";
 import {
-  chaseBeamHeight, chaseOffset, dirtHedgeOffset, dirtHedgeStations, infieldMap, mapArea, PATROL_TOWER_X, racePlantings, serviceBuildings,
-  serviceOffset, serviceSpurs, vergeCoverOffset, vergeCoverRuns,
+  chaseBeamHeight,
+  chaseOffset,
+  dirtHedgeOffset,
+  dirtHedgeStations,
+  infieldMap,
+  mapArea,
+  PATROL_TOWER_X,
+  racePlantings,
+  serviceBuildings,
+  serviceOffset,
+  serviceSpurs,
+  vergeCoverOffset,
+  vergeCoverRuns,
 } from "../infieldLayout";
 import { createCourseUniforms } from "../surfaceCommon";
 
@@ -26,17 +44,21 @@ it("grounds the white return rail on both straights and bends, leaving all turno
   try {
     const rail = infield.group.getObjectByName("Chase course return rail") as THREE.InstancedMesh;
     const m = new THREE.Matrix4();
-    const ends: THREE.Vector3[] = [], sleeves: THREE.Vector3[] = [];
-    let feet = 0, posts = 0, beams = 0;
+    const ends: THREE.Vector3[] = [],
+      sleeves: THREE.Vector3[] = [];
+    let feet = 0,
+      posts = 0,
+      beams = 0;
     for (let i = 0; i < rail.count; i++) {
       rail.getMatrixAt(i, m);
-      const {x, y, z} = new THREE.Vector3().setFromMatrixPosition(m);
+      const { x, y, z } = new THREE.Vector3().setFromMatrixPosition(m);
       const size = new THREE.Vector3().setFromMatrixScale(m);
       // Cylinders use local Y for the axis, including along each chord.
       if (size.y > 1) {
         beams++;
         expect(shade(x - sun.x * chaseBeamHeight, z - sun.z * chaseBeamHeight)).toBeGreaterThan(0);
-        for (const spur of serviceSpurs) expect(Math.abs(x - spur) - 0.5 * Math.abs(m.elements[4])).toBeGreaterThan(3.4);
+        for (const spur of serviceSpurs)
+          expect(Math.abs(x - spur) - 0.5 * Math.abs(m.elements[4])).toBeGreaterThan(3.4);
         for (const end of [-0.5, 0.5]) {
           const tip = new THREE.Vector3(0, end, 0).applyMatrix4(m);
           expect(tip.y - ground(tip.x, tip.z)).toBeCloseTo(chaseBeamHeight, 4);
@@ -45,10 +67,10 @@ it("grounds the white return rail on both straights and bends, leaving all turno
       } else if (size.y > 0.8) {
         posts++;
         expect(shade(x, z)).toBeGreaterThan(145);
-      } else if (y - ground(x,z) < 0.2) {
+      } else if (y - ground(x, z) < 0.2) {
         feet++;
-        expect(y - size.y / 2).toBeLessThan(ground(x,z));
-        expect(y + size.y / 2).toBeGreaterThan(ground(x,z));
+        expect(y - size.y / 2).toBeLessThan(ground(x, z));
+        expect(y + size.y / 2).toBeGreaterThan(ground(x, z));
       } else {
         sleeves.push(new THREE.Vector3(x, y, z));
       }
@@ -64,7 +86,7 @@ it("grounds the white return rail on both straights and bends, leaving all turno
     expect(rail.geometry.index!.count / 3).toBeLessThanOrEqual(32);
     // Sample the four road crossings, both ends of the pond and the
     // recurring openings all the way around the course.
-    for (const s of [50, 288, 758, 996, 167, 45, ...Array.from({length: 13}, (_, i) => 6 + i * 120)]) {
+    for (const s of [50, 288, 758, 996, 167, 45, ...Array.from({ length: 13 }, (_, i) => 6 + i * 120)]) {
       const p = NAKAYAMA_DIRT.pointAt(s, chaseOffset);
       expect(shade(p.x, p.z)).toBe(0);
     }
@@ -80,13 +102,17 @@ it("keeps the folded covers low on a slope and leaves the course crossings clear
     const covers = infield.group.getObjectByName("Dirt verge") as THREE.Mesh;
     const { position, normal } = covers.geometry.attributes;
     const index = covers.geometry.getIndex()!;
-    let bottom = Infinity, top = -Infinity, longest = 0;
+    let bottom = Infinity,
+      top = -Infinity,
+      longest = 0;
     for (let i = 0; i < position.count; i++) {
       const height = position.getY(i) - ground(position.getX(i), position.getZ(i));
       bottom = Math.min(bottom, height);
       top = Math.max(top, height);
     }
-    const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+    const a = new THREE.Vector3(),
+      b = new THREE.Vector3(),
+      c = new THREE.Vector3();
     for (let i = 0; i < index.count; i += 3) {
       a.fromBufferAttribute(position, index.getX(i));
       b.fromBufferAttribute(position, index.getX(i + 1));
@@ -95,7 +121,7 @@ it("keeps the folded covers low on a slope and leaves the course crossings clear
     }
     expect(normal.array.every(Number.isFinite)).toBe(true);
     expect(bottom).toBeLessThan(-0.05);
-    expect(top).toBeGreaterThan(0.10);
+    expect(top).toBeGreaterThan(0.1);
     expect(top).toBeLessThan(0.17);
     expect(longest).toBeLessThan(0.8);
   } finally {
@@ -120,7 +146,8 @@ it("bridges the three-metre survey steps under the rolled covers on the home cli
     const profile = [...crest].sort(([a], [b]) => a - b);
     expect(profile.length).toBeGreaterThan(40);
     for (let i = 1; i < profile.length; i++) {
-      const [x, y] = profile[i], [lastX, lastY] = profile[i - 1];
+      const [x, y] = profile[i],
+        [lastX, lastY] = profile[i - 1];
       expect(y - ground(x)).toBeGreaterThan(0.02);
       expect(y - ground(x)).toBeLessThan(0.17);
       // Leave room for the ties to pinch the roll, without reproducing
@@ -199,7 +226,7 @@ it("leaves the service road and every loading apron clear of tree and shrub root
 
 it("keeps a root contact while projecting the canopy away from the sun", () => {
   const { width, x, z, scale } = mapArea;
-  const pixels = infieldMap([{x: 220, z: 450, height: 12}], { x: 1, y: 1, z: 0 });
+  const pixels = infieldMap([{ x: 220, z: 450, height: 12 }], { x: 1, y: 1, z: 0 });
   function shade(px: number) {
     const col = Math.floor((px - x) * scale);
     const row = Math.floor((450 - z) * scale);
@@ -212,7 +239,7 @@ it("keeps a root contact while projecting the canopy away from the sun", () => {
 
 it("lets light reach the verge below a pruned street tree while keeping its crown in shadow", () => {
   const { width, x, z, scale } = mapArea;
-  const pixels = infieldMap([{x: 220, z: 450, height: 12, roadside: true}], { x: 1, y: 1, z: 0 });
+  const pixels = infieldMap([{ x: 220, z: 450, height: 12, roadside: true }], { x: 1, y: 1, z: 0 });
   const shade = (px: number) => pixels[2 * (Math.floor((450 - z) * scale) * width + Math.floor((px - x) * scale)) + 1];
   expect(shade(220)).toBeGreaterThan(180);
   expect(shade(210)).toBeGreaterThan(130);
@@ -223,10 +250,10 @@ it("grounds both eaves of the service buildings and leaves their loading bays cl
   const { width, x, z, scale } = mapArea;
   const pixels = infieldMap([], { x: 1, y: 1, z: 0 });
   for (const [cx, cz, span] of serviceBuildings) {
-    const blocked = trees.some(tree => Math.abs(tree.x - cx) < span/2 + 1 && Math.abs(tree.z - cz) < 5);
+    const blocked = trees.some(tree => Math.abs(tree.x - cx) < span / 2 + 1 && Math.abs(tree.z - cz) < 5);
     expect(blocked).toBe(false);
     for (const side of [-1, 1]) {
-      const row = Math.floor((cz + side*4 - z) * scale);
+      const row = Math.floor((cz + side * 4 - z) * scale);
       const col = Math.floor((cx - x) * scale);
       expect(pixels[(row * width + col) * 2 + 1]).toBeGreaterThan(180);
     }
@@ -271,7 +298,8 @@ it.each(["turf", "dirt"] as const)("keeps the %s turns and run-out in view past 
 
 it("keeps trees clear of the backstretch and bend cameras", () => {
   const foliage = trees.map(tree => ({
-    ...tree, top: tree.height + Math.max(0, nearestCoursePoint(tree.x, tree.z).y),
+    ...tree,
+    top: tree.height + Math.max(0, nearestCoursePoint(tree.x, tree.z).y),
   }));
   expect(foliage.length).toBeGreaterThan(0);
   for (const surface of ["turf", "dirt"] as const) {
@@ -282,9 +310,11 @@ it("keeps trees clear of the backstretch and bend cameras", () => {
       for (let s = from - 18; s < end; s += 6) {
         for (const lateral of [-9, 0, 11]) {
           const horse = path.pointAt(s, lateral);
-          const dx = horse.x - camera.x, dz = horse.z - camera.z;
+          const dx = horse.x - camera.x,
+            dz = horse.z - camera.z;
           const blocker = foliage.find(tree => {
-            const x = tree.x - camera.x, z = tree.z - camera.z;
+            const x = tree.x - camera.x,
+              z = tree.z - camera.z;
             const t = (x * dx + z * dz) / (dx * dx + dz * dz);
             if (t <= 0 || t >= 1 || tree.top < camera.y + (horse.y + 1 - camera.y) * t) return false;
             return (x - dx * t) ** 2 + (z - dz * t) ** 2 < (tree.height * 0.65) ** 2;

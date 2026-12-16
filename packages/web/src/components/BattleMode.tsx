@@ -17,11 +17,7 @@ interface BattleModeProps {
   onNotify?: (message: string) => void;
 }
 
-export const BattleMode: FC<BattleModeProps> = ({
-  options,
-  onFinish,
-  onNotify,
-}) => {
+export const BattleMode: FC<BattleModeProps> = ({ options, onFinish, onNotify }) => {
   const { t, i18n } = useTranslation();
 
   const [drawCount, setDrawCount] = useState(() => {
@@ -65,7 +61,7 @@ export const BattleMode: FC<BattleModeProps> = ({
   const racing = isRunning || isSuddenDeath;
 
   // 現在の首位（同数の場合は先に登場した方）
-  const anyCount = counts.some((c) => c > 0);
+  const anyCount = counts.some(c => c > 0);
   let leaderIdx = -1;
   let leaderMax = -1;
   counts.forEach((count, i) => {
@@ -93,12 +89,7 @@ export const BattleMode: FC<BattleModeProps> = ({
     });
   }, [i18n.language, options, result, t]);
 
-  const countdownDisplay =
-    countdownValue === 0
-      ? t("ui.go")
-      : countdownValue != null
-        ? String(countdownValue)
-        : "";
+  const countdownDisplay = countdownValue === 0 ? t("ui.go") : countdownValue != null ? String(countdownValue) : "";
 
   return (
     <div className="battle-mode">
@@ -127,20 +118,13 @@ export const BattleMode: FC<BattleModeProps> = ({
       )}
 
       {isSuddenDeath && (
-        <div className="battle-sudden-death">
-          ⚡ {t("battle.suddenDeath", { count: suddenDeathCount })}
-        </div>
+        <div className="battle-sudden-death">⚡ {t("battle.suddenDeath", { count: suddenDeathCount })}</div>
       )}
 
       {options.length === 0 ? (
         <p className="battle-empty">{t("battle.empty")}</p>
       ) : (
-        <BattleBars
-          options={options}
-          counts={counts}
-          winner={winner}
-          racing={racing}
-        />
+        <BattleBars options={options} counts={counts} winner={winner} racing={racing} />
       )}
 
       {result && (

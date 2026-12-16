@@ -49,7 +49,11 @@ function surround() {
     return rail;
   });
   const geometry = new THREE.ExtrudeGeometry([profile, bead, ...rails], {
-    depth: 0.32, bevelThickness: 0.025, bevelSize: 0.022, bevelSegments: 3, curveSegments: 18,
+    depth: 0.32,
+    bevelThickness: 0.025,
+    bevelSize: 0.022,
+    bevelSegments: 3,
+    curveSegments: 18,
   });
   const { position, uv } = geometry.attributes;
   // ExtrudeGeometry emits two groups per shape (ends and sides).
@@ -74,8 +78,12 @@ function paint(ctx: CanvasRenderingContext2D, title: string) {
   ctx.translate(width / 2, 382);
   // Graduated foil bands sweep behind the opening and around the sides.
   for (const [radius, thickness, tint] of [
-    [520, 195, top], [433, 4, "#f0cd78"], [346, 108, centre],
-    [284, 4, "#fff4b3"], [236, 54, low], [178, 15, "#eee1a7"],
+    [520, 195, top],
+    [433, 4, "#f0cd78"],
+    [346, 108, centre],
+    [284, 4, "#fff4b3"],
+    [236, 54, low],
+    [178, 15, "#eee1a7"],
   ] as const) {
     ctx.strokeStyle = tint;
     ctx.lineWidth = thickness;
@@ -87,8 +95,11 @@ function paint(ctx: CanvasRenderingContext2D, title: string) {
   // Raised edging follows the cutout. The inner lip turns into the
   // recess, catching less skylight than the rolled edge of the face.
   for (const [radius, tint, weight] of [
-    [172, "rgba(9,21,37,0.76)", 26], [169, "#715c36", 18], [168, "#e4c884", 13],
-    [171, "#fff2bd", 4], [164, "#927856", 3],
+    [172, "rgba(9,21,37,0.76)", 26],
+    [169, "#715c36", 18],
+    [168, "#e4c884", 13],
+    [171, "#fff2bd", 4],
+    [164, "#927856", 3],
   ] as const) {
     ctx.strokeStyle = tint;
     ctx.lineWidth = weight;
@@ -165,7 +176,9 @@ export function createEventPost() {
   const material = new THREE.MeshStandardMaterial({ map: texture, roughness: 0.38, metalness: 0.24 });
   material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <roughnessmap_fragment>", `
+      .replace(
+        "#include <roughnessmap_fragment>",
+        `
         #include <roughnessmap_fragment>
         // Roll the bead around the opening in the same coordinates as
         // the printed trim. Its highlight stays attached on angled pans.
@@ -178,10 +191,18 @@ export function createEventPost() {
         diffuseColor.rgb *= 1.0 - 0.53 * lip;
         beading = max(beading,rail*smoothstep(68.0,89.0,art.y));
         roughnessFactor = mix(roughnessFactor,0.23,beading);
-      `).replace("#include <metalnessmap_fragment>", `
+      `
+      )
+      .replace(
+        "#include <metalnessmap_fragment>",
+        `
         #include <metalnessmap_fragment>
         metalnessFactor = mix(metalnessFactor,0.41,beading);
-      `).replace("#include <normal_fragment_maps>", `
+      `
+      )
+      .replace(
+        "#include <normal_fragment_maps>",
+        `
         #include <normal_fragment_maps>
         float fine = 1.0 - smoothstep(1.0,5.0,fwidth(arch));
         // Break up the broad reflection with shallow ripples in the
@@ -193,7 +214,8 @@ export function createEventPost() {
         float det = dot(dx,u);
         vec3 slope = (relief.x*u + relief.y*v)/max(abs(det),1.e-10);
         normal = normalize(normal - sign(det)*slope*inversesqrt(1.0+dot(slope,slope)));
-      `);
+      `
+      );
   };
   const mesh = new THREE.Mesh(surround(), material);
   mesh.position.z = 0.24;
@@ -218,7 +240,8 @@ export function createEventPost() {
     printed = title;
   }
   return {
-    mesh, update,
+    mesh,
+    update,
     dispose() {
       backing.dispose();
       recess.dispose();

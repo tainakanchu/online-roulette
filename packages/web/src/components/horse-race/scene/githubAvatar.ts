@@ -106,6 +106,8 @@ export const extractAvatarColors = (image: CanvasImageSource): [THREE.Color, THR
   ctx.drawImage(image, 0, 0, size, size);
   const palette = extractAvatarPalette(ctx.getImageData(0, 0, size, size).data);
   if (!palette) return null;
-  const [a, b] = palette.map(({ r, g, b }) => new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace));
+  const [a, b] = palette.map(({ r, g, b }) =>
+    new THREE.Color().setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpace)
+  );
   return [a, b];
 };

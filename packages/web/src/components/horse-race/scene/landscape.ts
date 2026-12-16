@@ -45,9 +45,10 @@ const HILL_COLOR = /* glsl */ `
 /** 遠くの丘（なめらかな球をつぶした形）。山肌は 3D テクスチャ（createMountainDetail）で描く */
 export const createHillMaterial = (detail: THREE.Data3DTexture) => {
   const material = new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 1 });
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, noise3DUniform(), { uMountainDetail: { value: detail } });
-    shader.vertexShader = "varying vec3 vLandWorld;\n" + shader.vertexShader.replace("#include <begin_vertex>", WORLD_VERTEX);
+    shader.vertexShader =
+      "varying vec3 vLandWorld;\n" + shader.vertexShader.replace("#include <begin_vertex>", WORLD_VERTEX);
     shader.fragmentShader =
       "varying vec3 vLandWorld;\nuniform sampler3D uMountainDetail;\n" +
       NOISE3D_GLSL +
@@ -168,31 +169,49 @@ export const createFarGroundMaterial = (
   map: THREE.Texture,
   paddockFloor: THREE.IUniform<THREE.Vector4>,
   uniforms: CourseUniforms,
-  board: { x: number; z: number },
+  board: { x: number; z: number }
 ) => {
   const material = new THREE.MeshStandardMaterial({ map, roughness: 0.95 });
-  const {x, z, width, height, scale} = mapArea;
-  const plan = new THREE.DataTexture(infieldMap(racePlantings(), uniforms.uSunDir.value), width, height, THREE.RGFormat);
+  const { x, z, width, height, scale } = mapArea;
+  const plan = new THREE.DataTexture(
+    infieldMap(racePlantings(), uniforms.uSunDir.value),
+    width,
+    height,
+    THREE.RGFormat
+  );
   plan.minFilter = plan.magFilter = THREE.LinearFilter;
   plan.needsUpdate = true;
   material.addEventListener("dispose", () => plan.dispose());
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, noise3DUniform(), uniforms, {
-      uPaddockFloor: paddockFloor, uGroundPlan: { value: plan },
+      uPaddockFloor: paddockFloor,
+      uGroundPlan: { value: plan },
       uVisionBase: { value: new THREE.Vector2(board.x, board.z) },
       uStripePeriod: { value: TURF_STRIPE_PERIOD },
       uPlanArea: { value: new THREE.Vector4(x, z, width / scale, height / scale) },
     });
     const groundVaryings = "varying vec3 vLandWorld;\nvarying float vSandVerge;\n";
-    shader.vertexShader = "attribute float sandVerge;\n" + groundVaryings +
+    shader.vertexShader =
+      "attribute float sandVerge;\n" +
+      groundVaryings +
       shader.vertexShader.replace("#include <begin_vertex>", WORLD_VERTEX + "vSandVerge = sandVerge;\n");
     shader.fragmentShader =
-      groundVaryings + "uniform vec4 uPaddockFloor;\nuniform sampler2D uGroundPlan;\nuniform vec4 uPlanArea;\nuniform vec2 uVisionBase;\n" +
-      NOISE3D_GLSL + SURFACE_GLSL + SAND_VERGE_GLSL + TURF_COVER_GLSL +
-      surfaceShadow(shader.fragmentShader).replace("#include <map_fragment>", GROUND_COLOR)
-        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-          roughnessFactor = mix(roughnessFactor - 0.57 * laneFilm, mix(0.84, 0.54 + 0.20 * (1.0 - lawnSky), uWetness), grassMask);`)
-        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+      groundVaryings +
+      "uniform vec4 uPaddockFloor;\nuniform sampler2D uGroundPlan;\nuniform vec4 uPlanArea;\nuniform vec2 uVisionBase;\n" +
+      NOISE3D_GLSL +
+      SURFACE_GLSL +
+      SAND_VERGE_GLSL +
+      TURF_COVER_GLSL +
+      surfaceShadow(shader.fragmentShader)
+        .replace("#include <map_fragment>", GROUND_COLOR)
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+          roughnessFactor = mix(roughnessFactor - 0.57 * laneFilm, mix(0.84, 0.54 + 0.20 * (1.0 - lawnSky), uWetness), grassMask);`
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `#include <normal_fragment_maps>
           vec3 grassNormal = vec3(0.0, 1.0, 0.0);
           if (uPaddockFloor.z == 0.0) {
             vec3 up = normalize(cross(dFdx(vLandWorld), dFdy(vLandWorld)));
@@ -204,8 +223,11 @@ export const createFarGroundMaterial = (
             float detail = 1.0 - smoothstep(0.085, 0.30, length(fwidth(vLandWorld.xz)));
             grassNormal = normalize(mix(up, bumpNormal(vLandWorld, up, grassHeight), detail * 0.66));
             normal = normalize(mix(normal, mat3(viewMatrix) * grassNormal, grassMask));
-          }`)
-        .replace("#include <opaque_fragment>", `
+          }`
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `
           outgoingLight = mix(outgoingLight,
             canopyLight(outgoingLight, totalSpecular, reflectedLight.indirectDiffuse, vLandWorld, 0.0), grassMask);
           if (uWetness > 0.0 && grassMask + laneFilm > 0.0) {
@@ -213,7 +235,8 @@ export const createFarGroundMaterial = (
             float gloss = uWetness * 0.13 * grassMask * lawnSky + 0.32 * laneFilm;
             outgoingLight = wetReflection(outgoingLight, vLandWorld, wetUp, gloss);
           }
-          #include <opaque_fragment>`);
+          #include <opaque_fragment>`
+        );
   };
   return material;
 };

@@ -10,8 +10,15 @@ export function jockeyShade(rig: JockeyArticulation, jacket: Mesh) {
     uShell: { value: jacket.matrix },
     uSkull: { value: rig.head.matrix },
     uCrest: { value: rig.crest },
-    uLimbs: { value: rig.sides.flatMap(({ hip, knee, shoulder, elbow, grip }) =>
-      [hip.position, knee.position, shoulder.position, elbow.position, grip.position]) },
+    uLimbs: {
+      value: rig.sides.flatMap(({ hip, knee, shoulder, elbow, grip }) => [
+        hip.position,
+        knee.position,
+        shoulder.position,
+        elbow.position,
+        grip.position,
+      ]),
+    },
   };
 }
 
@@ -98,10 +105,16 @@ const garmentShade = /* glsl */ `
   }
 `;
 
-export function shadeClothes(rig: JockeyArticulation, jacket: Mesh, silk: Material, breeches: Material, pack: PackLight) {
+export function shadeClothes(
+  rig: JockeyArticulation,
+  jacket: Mesh,
+  silk: Material,
+  breeches: Material,
+  pack: PackLight
+) {
   const volumes = jockeyShade(rig, jacket);
   const { lobes } = pack;
-  const flanks = { value: [lobes[0],lobes[1],lobes[4],lobes[5]] };
+  const flanks = { value: [lobes[0], lobes[1], lobes[4], lobes[5]] };
   const knees = kneeCompression(rig);
   for (const cloth of [silk, breeches]) {
     const weave = cloth.onBeforeCompile;
@@ -111,21 +124,31 @@ export function shadeClothes(rig: JockeyArticulation, jacket: Mesh, silk: Materi
       shader.uniforms.uFlanks = flanks;
       if (cloth === breeches) shader.uniforms.uStrain = knees;
       const cut = cloth === breeches ? "#define JOCKEY_TROUSERS\n" : "";
-      shader.vertexShader = cut + garmentShade + shader.vertexShader.replace("#include <project_vertex>", `
+      shader.vertexShader =
+        cut +
+        garmentShade +
+        shader.vertexShader.replace(
+          "#include <project_vertex>",
+          `
         #include <project_vertex>
         vGarmentSky = garmentSky(transformed, objectNormal, inverseTransformDirection(transformedNormal,viewMatrix));
-      `);
+      `
+        );
       // Only ambient light is lost. The moving sun shadow already falls
       // across the shirt; reflected fill from the horse is slightly warm.
-      shader.fragmentShader = "centroid varying float vGarmentSky;\n" +
-        shader.fragmentShader.replace("#include <aomap_fragment>", `
+      shader.fragmentShader =
+        "centroid varying float vGarmentSky;\n" +
+        shader.fragmentShader.replace(
+          "#include <aomap_fragment>",
+          `
           #include <aomap_fragment>
           reflectedLight.indirectDiffuse *= mix(vec3(0.071,0.046,0.035), vec3(1.0), vGarmentSky);
           reflectedLight.indirectSpecular *= vGarmentSky;
           #ifdef USE_SHEEN
             sheenSpecularIndirect *= vGarmentSky;
           #endif
-        `);
+        `
+        );
     };
   }
   return knees;

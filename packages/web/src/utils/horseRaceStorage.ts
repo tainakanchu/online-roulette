@@ -1,9 +1,4 @@
-import {
-  DEFAULT_DISTANCE,
-  parseDistance,
-  type GitHubActivity,
-  type RaceRecord,
-} from "@tainakanchu/roulette-core";
+import { DEFAULT_DISTANCE, parseDistance, type GitHubActivity, type RaceRecord } from "@tainakanchu/roulette-core";
 import { readLocalStorage, writeLocalStorage } from "./localStorage";
 
 const HISTORY_KEY = "roulette-horse-race-history";
@@ -39,7 +34,7 @@ const toRaceRecord = (value: unknown): RaceRecord | null => {
     typeof record.timestamp !== "number" ||
     distance === null ||
     !Array.isArray(record.order) ||
-    !record.order.every((name) => typeof name === "string")
+    !record.order.every(name => typeof name === "string")
   ) {
     return null;
   }
@@ -58,8 +53,7 @@ export const saveRaceHistory = (history: RaceRecord[]) => {
 
 // ----- 距離 -----
 
-export const loadDistance = (): number =>
-  parseDistance(readLocalStorage(DISTANCE_KEY)) ?? DEFAULT_DISTANCE;
+export const loadDistance = (): number => parseDistance(readLocalStorage(DISTANCE_KEY)) ?? DEFAULT_DISTANCE;
 
 export const saveDistance = (meters: number) => {
   writeLocalStorage(DISTANCE_KEY, String(meters));
@@ -69,8 +63,7 @@ export const saveDistance = (meters: number) => {
 
 export const MAX_RACE_NAME_LENGTH = 30;
 
-export const normalizeRaceName = (value: string): string =>
-  value.trim().slice(0, MAX_RACE_NAME_LENGTH).trim();
+export const normalizeRaceName = (value: string): string => value.trim().slice(0, MAX_RACE_NAME_LENGTH).trim();
 
 export const loadRaceName = (): string => normalizeRaceName(readLocalStorage(RACE_NAME_KEY) ?? "");
 
@@ -82,8 +75,7 @@ export const saveRaceName = (name: string) => {
 export const RACE_GRADES = ["G1", "G2", "G3", "OP", ""] as const;
 export type RaceGrade = (typeof RACE_GRADES)[number];
 
-export const parseRaceGrade = (value: unknown): RaceGrade | null =>
-  RACE_GRADES.find((grade) => grade === value) ?? null;
+export const parseRaceGrade = (value: unknown): RaceGrade | null => RACE_GRADES.find(grade => grade === value) ?? null;
 
 export const loadRaceGrade = (): RaceGrade => parseRaceGrade(readLocalStorage(RACE_GRADE_KEY)) ?? "G1";
 
@@ -105,9 +97,7 @@ export const loadGitHubLogins = (): Record<string, string> => {
   const value = readJson<unknown>(LOGINS_KEY, {});
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return Object.fromEntries(
-    Object.entries(value).filter(
-      (entry): entry is [string, string] => typeof entry[1] === "string"
-    )
+    Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string")
   );
 };
 
@@ -125,12 +115,15 @@ const isCachedActivity = (value: unknown): value is CachedActivity => {
   const record = value as Record<string, unknown>;
   if (
     typeof record.fetchedAt !== "number" ||
-    !Number.isFinite(record.fetchedAt) || record.fetchedAt < 0 ||
-    !record.activity || typeof record.activity !== "object"
-  ) return false;
+    !Number.isFinite(record.fetchedAt) ||
+    record.fetchedAt < 0 ||
+    !record.activity ||
+    typeof record.activity !== "object"
+  )
+    return false;
   const activity = record.activity as Record<string, unknown>;
   return [activity.commits, activity.pullRequests, activity.reviews, activity.issues].every(
-    (counter) => typeof counter === "number" && Number.isFinite(counter) && counter >= 0
+    counter => typeof counter === "number" && Number.isFinite(counter) && counter >= 0
   );
 };
 
@@ -138,9 +131,7 @@ export const loadActivityCache = (): Record<string, CachedActivity> => {
   const value = readJson<unknown>(ACTIVITY_KEY, {});
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   return Object.fromEntries(
-    Object.entries(value).filter(
-      (entry): entry is [string, CachedActivity] => isCachedActivity(entry[1])
-    )
+    Object.entries(value).filter((entry): entry is [string, CachedActivity] => isCachedActivity(entry[1]))
   );
 };
 

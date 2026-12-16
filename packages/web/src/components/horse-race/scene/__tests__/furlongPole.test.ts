@@ -16,9 +16,13 @@ it.each(["turf", "outer", "dirt"] as const)("keeps the rim on the pole and both 
   const geometry = furlongGeometry(face, cell);
   const { position, uv, normal } = geometry.attributes;
   const count = [0, 0];
-  let highest = 0, widest = 0, foot = 0, corner = 0;
+  let highest = 0,
+    widest = 0,
+    foot = 0,
+    corner = 0;
   for (let i = 0; i < position.count; i++) {
-    const x = position.getX(i), y = position.getY(i);
+    const x = position.getX(i),
+      y = position.getY(i);
     highest = Math.max(highest, y);
     if (y < 0.5) foot = Math.max(foot, Math.abs(x));
     if (y > 3.1) widest = Math.max(widest, Math.abs(x));
@@ -27,8 +31,8 @@ it.each(["turf", "outer", "dirt"] as const)("keeps the rim on the pole and both 
     count[Number(side > 0)]++;
     corner = Math.max(corner, Math.min(Math.abs(x), Math.abs(y - 3.66)));
     expect(normal.getZ(i) * side).toBeCloseTo(1);
-    expect(uv.getX(i)).toBeCloseTo(0.3125 + side * x * 0.47 * 0.125 / 0.549, 5);
-    expect(uv.getY(i)).toBeCloseTo(0.6875 + (y - 3.66) * 0.47 * 0.125 / 0.549, 5);
+    expect(uv.getX(i)).toBeCloseTo(0.3125 + (side * x * 0.47 * 0.125) / 0.549, 5);
+    expect(uv.getY(i)).toBeCloseTo(0.6875 + ((y - 3.66) * 0.47 * 0.125) / 0.549, 5);
   }
   expect(Math.min(...count)).toBeGreaterThan(12);
   expect(highest).toBeGreaterThan(4.2);

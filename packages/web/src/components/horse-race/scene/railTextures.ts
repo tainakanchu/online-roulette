@@ -68,12 +68,7 @@ const torusDelta = (val: number, center: number, period: number) => {
  * ボクセルごとに関数呼び出しを行って格子点を参照する方式では関数呼び出しオーバーヘッドが大きいため、
  * Z・Y の外側ループで補間係数を事前計算して内側ループを単純化し、高速に展開する。
  */
-const createPeriodicNoise3D = (
-  gridX: number,
-  gridY: number,
-  gridZ: number,
-  random: () => number
-): Float32Array => {
+const createPeriodicNoise3D = (gridX: number, gridY: number, gridZ: number, random: () => number): Float32Array => {
   const lattice = Float32Array.from({ length: gridX * gridY * gridZ }, () => random());
   const at = (gx: number, gy: number, gz: number) =>
     lattice[(wrap(gz, gridZ) * gridY + wrap(gy, gridY)) * gridX + wrap(gx, gridX)];
@@ -239,7 +234,7 @@ export const createRailDetail = (): RailDetail => {
     const dropletsInCluster = 14 + Math.floor(random() * 13);
     for (let d = 0; d < dropletsInCluster; d += 1) {
       // クラスタ中心から放射状に飛び散るオフセット
-      const sprayDist = (random() ** 1.8) * 6.5;
+      const sprayDist = random() ** 1.8 * 6.5;
       const theta = random() * Math.PI * 2;
       const phi = (random() - 0.5) * Math.PI;
       const cosPhi = Math.cos(phi);

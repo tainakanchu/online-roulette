@@ -20,8 +20,8 @@ describe("runPlain", () => {
   it("group splits everyone into the requested groups", () => {
     const { json, text } = runPlain("group", ITEMS, settingsFor({ groups: 3 }));
     const groups = (json as { groups: { items: string[] }[] }).groups;
-    expect(groups.map((g) => g.items.length)).toEqual([3, 2, 2]);
-    expect(groups.flatMap((g) => g.items).sort()).toEqual([...ITEMS].sort());
+    expect(groups.map(g => g.items.length)).toEqual([3, 2, 2]);
+    expect(groups.flatMap(g => g.items).sort()).toEqual([...ITEMS].sort());
     expect(text).toContain("Group 1 (3)");
   });
 
@@ -29,7 +29,7 @@ describe("runPlain", () => {
     const { json } = runPlain("group", ITEMS, settingsFor({ size: 3, theme: "color" }));
     const groups = (json as { groups: { label: string }[] }).groups;
     expect(groups).toHaveLength(3);
-    groups.forEach((g) => expect(g.label).toMatch(/Team/));
+    groups.forEach(g => expect(g.label).toMatch(/Team/));
   });
 
   it("battle reports counts per item and a winner", () => {
