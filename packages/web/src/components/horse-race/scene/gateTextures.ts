@@ -352,7 +352,7 @@ export const createGateDetail = (): GateDetail => {
 
     // --- A: 塗膜の高さ ---
     // 健全な塗装面は 0.6、剥がれた箇所は 0.2 に凹み、剥がれの境界エッジは塗膜の厚みで 0.7 に盛り上がる。
-    let aVal = 0.6;
+    let aVal: number;
     const isFullyPeeled = rVal > 0.5;
     const isEdge = !isFullyPeeled && rVal > 0.05;
     if (isFullyPeeled) {

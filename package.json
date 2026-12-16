@@ -14,8 +14,8 @@
     "publish:cli": "pnpm --filter @tainakanchu/roulette-cli build && lerna publish"
   },
   "devDependencies": {
-    "@lerna-lite/cli": "^4.11.3",
-    "@lerna-lite/publish": "^4.11.3",
-    "tsx": "^4.19.0"
+    "@lerna-lite/cli": "^4.11.5",
+    "@lerna-lite/publish": "^4.11.5",
+    "tsx": "^4.23.16"
   }
 }

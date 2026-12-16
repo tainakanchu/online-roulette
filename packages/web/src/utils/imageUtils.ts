@@ -14,7 +14,7 @@ export const copyImageToClipboard = async (blob: Blob): Promise<void> => {
     await navigator.clipboard.write([clipboardItem]);
   } catch (error) {
     console.error("Failed to copy image to clipboard:", error);
-    throw new Error("Failed to copy to clipboard");
+    throw new Error("Failed to copy to clipboard", { cause: error });
   }
 };
 

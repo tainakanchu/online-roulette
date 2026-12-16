@@ -30,7 +30,7 @@
   },
   "devDependencies": {
     "@tainakanchu/roulette-core": "workspace:*",
-    "@types/node": "^22.10.9",
+    "@types/node": "^22.20.8",
     "@types/react": "^19.3.4",
     "ink-testing-library": "^4.0.0",
     "tsup": "^9.0.0",

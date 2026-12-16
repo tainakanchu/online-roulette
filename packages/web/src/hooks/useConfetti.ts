@@ -24,7 +24,7 @@ interface Particle {
  */
 export const useConfetti = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const rafRef = useRef<number>();
+  const rafRef = useRef<number | undefined>(undefined);
 
   const fire = useCallback(() => {
     const canvas = canvasRef.current;

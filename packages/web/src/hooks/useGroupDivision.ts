@@ -25,7 +25,7 @@ export const useGroupDivision = ({
   const [isDividing, setIsDividing] = useState(false);
   const [animationStep, setAnimationStep] = useState(0);
   const [animationItems, setAnimationItems] = useState<string[]>([]);
-  const animationRef = useRef<ReturnType<typeof setTimeout>>();
+  const animationRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const shakeSound = useShakeSound();
 
   const totalAnimationSteps = quickMode ? 8 : 20;
