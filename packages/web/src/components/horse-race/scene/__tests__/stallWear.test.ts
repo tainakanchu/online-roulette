@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { DIRT_CHUTE, FINISH_S, NAKAYAMA_OUTER } from "../../../../utils/trackPath";
 import { createCourseUniforms } from "../surfaceCommon";
@@ -9,7 +10,10 @@ it.each([DIRT_CHUTE, NAKAYAMA_OUTER])("anchors hoof wear to the offset stalls on
   const p = path.pointAt(FINISH_S - 1200);
   gate.position.set(p.x, p.y, p.z);
   gate.rotation.y = Math.atan2(-p.dirZ, p.dirX);
-  for (const [count, spacing] of [[8, 1.7], [17, 1.14]]) {
+  for (const [count, spacing] of [
+    [8, 1.7],
+    [17, 1.14],
+  ]) {
     const lanes = Array.from({ length: count }, (_, i) => ((count - 1) / 2 - i) * spacing + 0.5);
     placeStallWear(u, gate, lanes, spacing);
     const { x, y: z, z: dx, w: dz } = u.uStallFrame.value;

@@ -6,7 +6,8 @@ import { ROOF, STANDS } from "./standCanopy";
  * of the rail in world space. The tangent approximation is local to
  * each horse, including on a bend and during a passing manoeuvre. */
 export function reflectionTrackPlane(out: THREE.Vector4, p: TrackPoint, lateral: number, halfWidth: number) {
-  const x = -p.dirZ / halfWidth, z = p.dirX / halfWidth;
+  const x = -p.dirZ / halfWidth,
+    z = p.dirX / halfWidth;
   return out.set(x, z, lateral / halfWidth - x * p.x - z * p.z, p.y + 1.04);
 }
 

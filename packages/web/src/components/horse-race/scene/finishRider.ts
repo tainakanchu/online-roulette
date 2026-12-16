@@ -12,9 +12,14 @@ export class FinishRider {
   private readonly local = new THREE.Vector3();
   private readonly reinHands: [THREE.Vector3, THREE.Vector3] = [new THREE.Vector3(), new THREE.Vector3()];
 
-  constructor(private readonly rider: JockeyRig, private readonly seat: THREE.Group,
-    private readonly neck: THREE.Group, private readonly horseHead: THREE.Group, private readonly reins: Reins,
-    private readonly mane: ManeContact) {}
+  constructor(
+    private readonly rider: JockeyRig,
+    private readonly seat: THREE.Group,
+    private readonly neck: THREE.Group,
+    private readonly horseHead: THREE.Group,
+    private readonly reins: Reins,
+    private readonly mane: ManeContact
+  ) {}
 
   private reach(side: HandSide, world: THREE.Vector3, amount: number, elbowLift = 0) {
     this.seat.updateWorldMatrix(true, false);
@@ -34,9 +39,9 @@ export class FinishRider {
     const pet = smooth(seconds, 0.48, 1.38) * (1 - smooth(seconds, 2.97, 3.47));
     const fist = smooth(seconds, 3.28, 3.91) * (1 - smooth(seconds, 4.98, 5.57));
     if (pet + fist === 0) return;
-    const stroke = 0.5 - 0.5 * Math.cos((seconds - 1.38) * Math.PI * 2 / 0.79);
+    const stroke = 0.5 - 0.5 * Math.cos(((seconds - 1.38) * Math.PI * 2) / 0.79);
     const rig = this.rider.articulation;
-    rig.bendTorso(-0.06 * pet, 0, 0.34 * fist + 0.10 * pet);
+    rig.bendTorso(-0.06 * pet, 0, 0.34 * fist + 0.1 * pet);
     rig.turnHead(0, -0.12 * pet - 0.08 * fist);
     if (pet > fist) {
       // Follow the near side of the crest in the animated neck's own frame.
@@ -53,7 +58,7 @@ export class FinishRider {
 
   turnToPartner(side: HandSide, weight: number) {
     const rig = this.rider.articulation;
-    rig.bendTorso(side * 0.20 * weight, -side * 0.34 * weight, 0.23 * weight);
+    rig.bendTorso(side * 0.2 * weight, -side * 0.34 * weight, 0.23 * weight);
     rig.turnHead(-side * 0.49 * weight, 0);
   }
 

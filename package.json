@@ -7,7 +7,9 @@
     "dev": "pnpm --filter @tainakanchu/roulette-web dev",
     "build": "pnpm --filter @tainakanchu/roulette-web build",
     "type-check": "pnpm -r type-check",
-    "lint": "pnpm --filter @tainakanchu/roulette-web lint",
+    "lint": "oxlint --deny-warnings --report-unused-disable-directives",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
     "preview": "pnpm --filter @tainakanchu/roulette-web preview",
     "test": "pnpm -r test",
     "cli": "tsx --tsconfig packages/cli/tsconfig.json packages/cli/src/index.tsx",
@@ -16,6 +18,8 @@
   "devDependencies": {
     "@lerna-lite/cli": "^4.11.5",
     "@lerna-lite/publish": "^4.11.5",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
     "tsx": "^4.23.16"
   }
 }

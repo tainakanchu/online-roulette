@@ -44,8 +44,7 @@ import * as THREE from "three";
 //    - 描画内容: スタジオ放送画面の縮図。暗めの青い画面、上部の「LIVE」バッジと
 //      時刻表示「21:00」、中央のプレビューワイプ枠、下部の白く明瞭なテロップ帯。
 
-const SYSTEM_FONT_FAMILY =
-  '"Hiragino Sans", "Noto Sans JP", system-ui, -apple-system, sans-serif';
+const SYSTEM_FONT_FAMILY = '"Hiragino Sans", "Noto Sans JP", system-ui, -apple-system, sans-serif';
 
 /**
  * 2D Canvas 要素とそのコンテキストを初期化して返す。
@@ -58,10 +57,7 @@ const SYSTEM_FONT_FAMILY =
  * DOM 上に Canvas を追加配置する方式ではテスト実行やメモリリークの原因となりうるため、
  * 完全なインメモリ要素として完結させる。
  */
-const makeCanvas = (
-  width: number,
-  height: number
-): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } => {
+const makeCanvas = (width: number, height: number): { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } => {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -228,10 +224,7 @@ export const createCityNightBackdrop = (): THREE.CanvasTexture => {
         if (isWindowLit) {
           const wx = bx + c * 8 + 2;
           const wy = by + r * 10 + 3;
-          ctx.fillStyle =
-            random() < 0.5
-              ? "rgba(255, 225, 160, 0.5)"
-              : "rgba(200, 230, 255, 0.5)";
+          ctx.fillStyle = random() < 0.5 ? "rgba(255, 225, 160, 0.5)" : "rgba(200, 230, 255, 0.5)";
           ctx.fillRect(wx, wy, 2.5, 2);
         }
       }
@@ -263,12 +256,7 @@ export const createCityNightBackdrop = (): THREE.CanvasTexture => {
   ctx.fill();
 
   // 温かいオレンジ〜アンバーの投光器ライトアップ
-  const tower1Glow = ctx.createLinearGradient(
-    0,
-    tower1BaseY,
-    0,
-    tower1TopY
-  );
+  const tower1Glow = ctx.createLinearGradient(0, tower1BaseY, 0, tower1TopY);
   tower1Glow.addColorStop(0.0, "rgba(255, 120, 20, 0.85)");
   tower1Glow.addColorStop(0.4, "rgba(255, 160, 50, 0.9)");
   tower1Glow.addColorStop(0.7, "rgba(255, 200, 90, 0.85)");
@@ -300,14 +288,7 @@ export const createCityNightBackdrop = (): THREE.CanvasTexture => {
   ctx.stroke();
 
   // 頂点赤色灯とグロー
-  const tower1Beacon = ctx.createRadialGradient(
-    tower1X,
-    tower1TopY,
-    0,
-    tower1X,
-    tower1TopY,
-    14
-  );
+  const tower1Beacon = ctx.createRadialGradient(tower1X, tower1TopY, 0, tower1X, tower1TopY, 14);
   tower1Beacon.addColorStop(0.0, "#ffffff");
   tower1Beacon.addColorStop(0.3, "rgba(255, 40, 40, 0.95)");
   tower1Beacon.addColorStop(1.0, "rgba(255, 30, 30, 0)");
@@ -342,12 +323,7 @@ export const createCityNightBackdrop = (): THREE.CanvasTexture => {
   ctx.fill();
 
   // クールブルー〜ホワイトの LED ライティング
-  const tower2Glow = ctx.createLinearGradient(
-    0,
-    tower2BaseY,
-    0,
-    tower2TopY
-  );
+  const tower2Glow = ctx.createLinearGradient(0, tower2BaseY, 0, tower2TopY);
   tower2Glow.addColorStop(0.0, "rgba(0, 180, 255, 0.75)");
   tower2Glow.addColorStop(0.5, "rgba(100, 220, 255, 0.85)");
   tower2Glow.addColorStop(1.0, "rgba(220, 245, 255, 0.95)");
@@ -377,14 +353,7 @@ export const createCityNightBackdrop = (): THREE.CanvasTexture => {
   ctx.lineTo(tower2X, tower2TopY);
   ctx.stroke();
 
-  const tower2Beacon = ctx.createRadialGradient(
-    tower2X,
-    tower2TopY,
-    0,
-    tower2X,
-    tower2TopY,
-    14
-  );
+  const tower2Beacon = ctx.createRadialGradient(tower2X, tower2TopY, 0, tower2X, tower2TopY, 14);
   tower2Beacon.addColorStop(0.0, "#ffffff");
   tower2Beacon.addColorStop(0.3, "rgba(255, 45, 45, 0.95)");
   tower2Beacon.addColorStop(1.0, "rgba(255, 30, 30, 0)");
@@ -468,14 +437,7 @@ export const createCityNightBackdrop = (): THREE.CanvasTexture => {
       ctx.fill();
 
       // 赤色グロー
-      const bGlow = ctx.createRadialGradient(
-        antX,
-        by - antH,
-        0,
-        antX,
-        by - antH,
-        7
-      );
+      const bGlow = ctx.createRadialGradient(antX, by - antH, 0, antX, by - antH, 7);
       bGlow.addColorStop(0.0, "rgba(255, 40, 40, 0.8)");
       bGlow.addColorStop(1.0, "rgba(255, 30, 30, 0)");
       ctx.fillStyle = bGlow;
@@ -496,23 +458,12 @@ export const createCityNightBackdrop = (): THREE.CanvasTexture => {
   // ---------------------------------------------------------------------------
   // 8. 高速道路の光の帯（ビル群の足元を流れる車のライト）
   // ---------------------------------------------------------------------------
-  const drawHighway = (
-    baseY: number,
-    colorHeadlight: string,
-    colorTaillight: string
-  ) => {
+  const drawHighway = (baseY: number, colorHeadlight: string, colorTaillight: string) => {
     ctx.save();
     // 下り線: ヘッドライト（白〜暖白の連なり）
     ctx.beginPath();
     ctx.moveTo(0, baseY);
-    ctx.bezierCurveTo(
-      width * 0.25,
-      baseY - 18,
-      width * 0.65,
-      baseY + 24,
-      width,
-      baseY - 8
-    );
+    ctx.bezierCurveTo(width * 0.25, baseY - 18, width * 0.65, baseY + 24, width, baseY - 8);
     ctx.strokeStyle = colorHeadlight;
     ctx.lineWidth = 4.5;
     ctx.shadowColor = colorHeadlight;
@@ -522,14 +473,7 @@ export const createCityNightBackdrop = (): THREE.CanvasTexture => {
     // 上り線: テールランプ（鮮やかな赤の連なり）
     ctx.beginPath();
     ctx.moveTo(0, baseY + 9);
-    ctx.bezierCurveTo(
-      width * 0.25,
-      baseY - 9,
-      width * 0.65,
-      baseY + 33,
-      width,
-      baseY + 1
-    );
+    ctx.bezierCurveTo(width * 0.25, baseY - 9, width * 0.65, baseY + 33, width, baseY + 1);
     ctx.strokeStyle = colorTaillight;
     ctx.lineWidth = 4;
     ctx.shadowColor = colorTaillight;
@@ -545,32 +489,19 @@ export const createCityNightBackdrop = (): THREE.CanvasTexture => {
       // 3次ベジェ曲線上の Y 座標補間
       const u = 1 - t;
       const cy1 =
-        u * u * u * baseY +
-        3 * u * u * t * (baseY - 18) +
-        3 * u * t * t * (baseY + 24) +
-        t * t * t * (baseY - 8);
+        u * u * u * baseY + 3 * u * u * t * (baseY - 18) + 3 * u * t * t * (baseY + 24) + t * t * t * (baseY - 8);
       const isHeadlight = random() < 0.52;
       const carY = isHeadlight ? cy1 : cy1 + 9;
-      const carCol = isHeadlight
-        ? "rgba(255, 255, 230, 0.95)"
-        : "rgba(255, 45, 45, 0.95)";
+      const carCol = isHeadlight ? "rgba(255, 255, 230, 0.95)" : "rgba(255, 45, 45, 0.95)";
       ctx.fillStyle = carCol;
       ctx.fillRect(cx, carY - 1.5, 3.5, 3);
     }
   };
 
   // 高架 1（主要高速道路）
-  drawHighway(
-    height * 0.9,
-    "rgba(255, 245, 210, 0.75)",
-    "rgba(255, 40, 40, 0.85)"
-  );
+  drawHighway(height * 0.9, "rgba(255, 245, 210, 0.75)", "rgba(255, 40, 40, 0.85)");
   // 高架 2（手前の別ルート）
-  drawHighway(
-    height * 0.94,
-    "rgba(240, 250, 255, 0.7)",
-    "rgba(255, 30, 30, 0.8)"
-  );
+  drawHighway(height * 0.94, "rgba(240, 250, 255, 0.7)", "rgba(255, 30, 30, 0.8)");
 
   return toNewsTexture(canvas);
 };
@@ -612,14 +543,7 @@ export const createProgramLogo = (): THREE.CanvasTexture => {
   // ---------------------------------------------------------------------------
   // 1. 濃紺の地（グラデーションと光沢フレーム）
   // ---------------------------------------------------------------------------
-  const bgGrad = ctx.createRadialGradient(
-    width * 0.5,
-    height * 0.5,
-    50,
-    width * 0.5,
-    height * 0.5,
-    width * 0.6
-  );
+  const bgGrad = ctx.createRadialGradient(width * 0.5, height * 0.5, 50, width * 0.5, height * 0.5, width * 0.6);
   bgGrad.addColorStop(0.0, "#081b40");
   bgGrad.addColorStop(0.5, "#04112c");
   bgGrad.addColorStop(1.0, "#010714");
@@ -745,12 +669,7 @@ export const createProgramLogo = (): THREE.CanvasTexture => {
   ctx.fillText(subText, width * 0.5, subY);
 
   // サブタイトルの両脇を飾る水平グラデーションライン
-  const leftLineGrad = ctx.createLinearGradient(
-    width * 0.15,
-    subY,
-    width * 0.32,
-    subY
-  );
+  const leftLineGrad = ctx.createLinearGradient(width * 0.15, subY, width * 0.32, subY);
   leftLineGrad.addColorStop(0.0, "rgba(0, 180, 255, 0)");
   leftLineGrad.addColorStop(1.0, "rgba(0, 210, 255, 0.8)");
   ctx.strokeStyle = leftLineGrad;
@@ -760,12 +679,7 @@ export const createProgramLogo = (): THREE.CanvasTexture => {
   ctx.lineTo(width * 0.32, subY);
   ctx.stroke();
 
-  const rightLineGrad = ctx.createLinearGradient(
-    width * 0.68,
-    subY,
-    width * 0.85,
-    subY
-  );
+  const rightLineGrad = ctx.createLinearGradient(width * 0.68, subY, width * 0.85, subY);
   rightLineGrad.addColorStop(0.0, "rgba(0, 210, 255, 0.8)");
   rightLineGrad.addColorStop(1.0, "rgba(0, 180, 255, 0)");
   ctx.strokeStyle = rightLineGrad;
@@ -814,14 +728,7 @@ export const createVideoWallBackground = (): THREE.CanvasTexture => {
   // ---------------------------------------------------------------------------
   // 1. 深い青〜濃紺のグラデーション
   // ---------------------------------------------------------------------------
-  const bgGrad = ctx.createRadialGradient(
-    width * 0.58,
-    height * 0.42,
-    100,
-    width * 0.5,
-    height * 0.5,
-    width * 0.72
-  );
+  const bgGrad = ctx.createRadialGradient(width * 0.58, height * 0.42, 100, width * 0.5, height * 0.5, width * 0.72);
   bgGrad.addColorStop(0.0, "#08214a");
   bgGrad.addColorStop(0.45, "#041434");
   bgGrad.addColorStop(0.8, "#02091c");
@@ -886,13 +793,7 @@ export const createVideoWallBackground = (): THREE.CanvasTexture => {
 
   // 破線アーク
   ctx.beginPath();
-  ctx.arc(
-    circleCenterX,
-    circleCenterY,
-    320,
-    -Math.PI * 0.3,
-    Math.PI * 0.4
-  );
+  ctx.arc(circleCenterX, circleCenterY, 320, -Math.PI * 0.3, Math.PI * 0.4);
   ctx.setLineDash([8, 12]);
   ctx.strokeStyle = "rgba(0, 210, 255, 0.08)";
   ctx.lineWidth = 1.5;
@@ -1098,9 +999,7 @@ export const createSideScreenBackground = (): THREE.CanvasTexture => {
       ctx.beginPath();
       ctx.moveTo(x, y);
       ctx.lineTo(x2, y);
-      ctx.strokeStyle = isMajor
-        ? "rgba(0, 220, 255, 0.3)"
-        : "rgba(0, 180, 255, 0.12)";
+      ctx.strokeStyle = isMajor ? "rgba(0, 220, 255, 0.3)" : "rgba(0, 180, 255, 0.12)";
       ctx.stroke();
     }
   };
@@ -1126,14 +1025,7 @@ export const createSideScreenBackground = (): THREE.CanvasTexture => {
   const startX = (width - totalLogoWidth) * 0.5;
 
   // ロゴ背景のソフトな青白い光芒
-  const logoBackdrop = ctx.createRadialGradient(
-    width * 0.5,
-    logoCenterY,
-    10,
-    width * 0.5,
-    logoCenterY,
-    180
-  );
+  const logoBackdrop = ctx.createRadialGradient(width * 0.5, logoCenterY, 10, width * 0.5, logoCenterY, 180);
   logoBackdrop.addColorStop(0.0, "rgba(0, 160, 255, 0.25)");
   logoBackdrop.addColorStop(1.0, "rgba(0, 160, 255, 0)");
   ctx.fillStyle = logoBackdrop;
@@ -1150,12 +1042,7 @@ export const createSideScreenBackground = (): THREE.CanvasTexture => {
 
   // 「R」
   const rX = startX + newsMetrics.width + letterGap;
-  const rGrad = ctx.createLinearGradient(
-    rX,
-    logoCenterY - 30,
-    rX + rMetrics.width,
-    logoCenterY + 30
-  );
+  const rGrad = ctx.createLinearGradient(rX, logoCenterY - 30, rX + rMetrics.width, logoCenterY + 30);
   rGrad.addColorStop(0.0, "#ffffff");
   rGrad.addColorStop(0.5, "#00d4ff");
   rGrad.addColorStop(1.0, "#0077b6");
@@ -1163,12 +1050,7 @@ export const createSideScreenBackground = (): THREE.CanvasTexture => {
   ctx.fillText(rText, rX, logoCenterY);
 
   // 水平セパレーターライン
-  const sepGrad = ctx.createLinearGradient(
-    width * 0.2,
-    logoCenterY + 52,
-    width * 0.8,
-    logoCenterY + 52
-  );
+  const sepGrad = ctx.createLinearGradient(width * 0.2, logoCenterY + 52, width * 0.8, logoCenterY + 52);
   sepGrad.addColorStop(0.0, "rgba(0, 180, 255, 0)");
   sepGrad.addColorStop(0.5, "rgba(0, 220, 255, 0.8)");
   sepGrad.addColorStop(1.0, "rgba(0, 180, 255, 0)");
@@ -1357,12 +1239,7 @@ export const createFloorMonitorScreen = (): THREE.CanvasTexture => {
 
   // テロップベース帯（白〜淡いブルーの明るい帯）
   ctx.save();
-  const telopGrad = ctx.createLinearGradient(
-    marginX,
-    telopY,
-    width - marginX,
-    telopY
-  );
+  const telopGrad = ctx.createLinearGradient(marginX, telopY, width - marginX, telopY);
   telopGrad.addColorStop(0.0, "#ffffff");
   telopGrad.addColorStop(0.85, "#f0f6ff");
   telopGrad.addColorStop(1.0, "#d8e8ff");

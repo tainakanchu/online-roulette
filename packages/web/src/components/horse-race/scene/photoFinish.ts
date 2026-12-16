@@ -23,7 +23,7 @@ const VIEW_BOTTOM = 0.76;
 const VIEW_TOP = 2.92;
 const PIXELS_PER_METER = PHOTO_VIEW_HEIGHT / (VIEW_TOP - VIEW_BOTTOM);
 /** 20 m/s の馬が 1/24 秒で通過する幅を収める。 */
-const STRIP_WIDTH = Math.ceil(PIXELS_PER_METER * 20 / 24);
+const STRIP_WIDTH = Math.ceil((PIXELS_PER_METER * 20) / 24);
 /** 写真の空の部分の色（平行投影では空のドームが写らないので、明るい空色で塗る。トーンマッピング前の明るさ） */
 const SKY_COLOR = new THREE.Color(0.75, 0.85, 0.95);
 
@@ -80,8 +80,12 @@ export class PhotoFinish {
   static readonly pixelsPerMeter = PIXELS_PER_METER;
   private readonly mainCamera = new THREE.OrthographicCamera(-1, 0, VIEW_TOP, VIEW_BOTTOM, 0.1, 220);
   private readonly mirrorCamera = new THREE.OrthographicCamera(0, 1, VIEW_TOP, VIEW_BOTTOM, 0.1, 220);
-  private readonly mainStrip = new THREE.WebGLRenderTarget(STRIP_WIDTH, PHOTO_VIEW_HEIGHT, { type: THREE.HalfFloatType });
-  private readonly mirrorStrip = new THREE.WebGLRenderTarget(STRIP_WIDTH, PHOTO_VIEW_HEIGHT, { type: THREE.HalfFloatType });
+  private readonly mainStrip = new THREE.WebGLRenderTarget(STRIP_WIDTH, PHOTO_VIEW_HEIGHT, {
+    type: THREE.HalfFloatType,
+  });
+  private readonly mirrorStrip = new THREE.WebGLRenderTarget(STRIP_WIDTH, PHOTO_VIEW_HEIGHT, {
+    type: THREE.HalfFloatType,
+  });
   private readonly mainBackdrop = new THREE.WebGLRenderTarget(1, PHOTO_VIEW_HEIGHT, { type: THREE.HalfFloatType });
   private readonly mirrorBackdrop = new THREE.WebGLRenderTarget(1, PHOTO_VIEW_HEIGHT, { type: THREE.HalfFloatType });
   private readonly target = new THREE.WebGLRenderTarget(PHOTO_WIDTH, PHOTO_HEIGHT);
@@ -145,11 +149,16 @@ export class PhotoFinish {
     const clearColor = renderer.getClearColor(this.clearColor);
     const clearAlpha = renderer.getClearAlpha();
     const visible = hidden.map(object => object.visible);
-    hidden.forEach(object => { object.visible = false; });
+    hidden.forEach(object => {
+      object.visible = false;
+    });
     renderer.setClearColor(SKY_COLOR, 1);
     // A stationary object forms one horizontal stripe in a line-scan photo. Record both sightlines
     // once while the track is empty instead of rendering the stands and scenery at every finish frame.
-    for (const [camera, backdrop] of [[this.mainCamera, this.mainBackdrop], [this.mirrorCamera, this.mirrorBackdrop]] as const) {
+    for (const [camera, backdrop] of [
+      [this.mainCamera, this.mainBackdrop],
+      [this.mirrorCamera, this.mirrorBackdrop],
+    ] as const) {
       camera.layers.set(0);
       camera.left = -0.005;
       camera.right = 0.005;
@@ -158,7 +167,9 @@ export class PhotoFinish {
       renderer.render(scene, camera);
       camera.layers.set(FINISH_RUNNER_LAYER);
     }
-    hidden.forEach((object, i) => { object.visible = visible[i]; });
+    hidden.forEach((object, i) => {
+      object.visible = visible[i];
+    });
     renderer.setClearColor(clearColor, clearAlpha);
     renderer.setRenderTarget(previous);
     // A test exposure of the empty finish line would skip the skinned/alpha-tested
@@ -166,8 +177,11 @@ export class PhotoFinish {
     // capture() exposes the band from the camera's world X toward increasing X.
     const testWidth = 6;
     const gate = setup.gateRunner;
-    const moveToGate = new THREE.Vector3(gate.x - testWidth / 2 - setup.finishX,
-      gate.y - setup.groundY, gate.z - setup.finishZ);
+    const moveToGate = new THREE.Vector3(
+      gate.x - testWidth / 2 - setup.finishX,
+      gate.y - setup.groundY,
+      gate.z - setup.finishZ
+    );
     this.mainCamera.position.add(moveToGate);
     this.mirrorCamera.position.add(moveToGate);
     this.capture(renderer, scene, setup.startTime + testWidth / setup.speed);

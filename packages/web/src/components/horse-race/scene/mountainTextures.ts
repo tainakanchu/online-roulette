@@ -71,12 +71,7 @@ const torusDelta = (val: number, center: number, period: number) => {
  * ボクセルごとに関数呼び出しを行って格子点を参照・補間する方式では呼び出しコストで
  * 100ms 以上消費してしまうが、行ポインタ展開と補間係数事前計算により数ミリ秒で全格子展開が完了するため。
  */
-const createPeriodicNoise3D = (
-  gridX: number,
-  gridY: number,
-  gridZ: number,
-  random: () => number
-): Float32Array => {
+const createPeriodicNoise3D = (gridX: number, gridY: number, gridZ: number, random: () => number): Float32Array => {
   const lattice = Float32Array.from({ length: gridX * gridY * gridZ }, () => random());
   const output = new Float32Array(VOXELS);
 
@@ -229,45 +224,180 @@ const createPeriodicWorley = (cells: number, random: () => number): Float32Array
 
         // Z-1 平面 (dz0)
         {
-          g = baseG00 + gx0; px = dx0 + ox[g] * cellSize; py = dy0 + oy[g] * cellSize; pz = dz0 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG00 + gx1; px = dx1 + ox[g] * cellSize; py = dy0 + oy[g] * cellSize; pz = dz0 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG00 + gx2; px = dx2 + ox[g] * cellSize; py = dy0 + oy[g] * cellSize; pz = dz0 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
+          g = baseG00 + gx0;
+          px = dx0 + ox[g] * cellSize;
+          py = dy0 + oy[g] * cellSize;
+          pz = dz0 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG00 + gx1;
+          px = dx1 + ox[g] * cellSize;
+          py = dy0 + oy[g] * cellSize;
+          pz = dz0 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG00 + gx2;
+          px = dx2 + ox[g] * cellSize;
+          py = dy0 + oy[g] * cellSize;
+          pz = dz0 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
 
-          g = baseG01 + gx0; px = dx0 + ox[g] * cellSize; py = dy1 + oy[g] * cellSize; pz = dz0 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG01 + gx1; px = dx1 + ox[g] * cellSize; py = dy1 + oy[g] * cellSize; pz = dz0 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG01 + gx2; px = dx2 + ox[g] * cellSize; py = dy1 + oy[g] * cellSize; pz = dz0 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
+          g = baseG01 + gx0;
+          px = dx0 + ox[g] * cellSize;
+          py = dy1 + oy[g] * cellSize;
+          pz = dz0 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG01 + gx1;
+          px = dx1 + ox[g] * cellSize;
+          py = dy1 + oy[g] * cellSize;
+          pz = dz0 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG01 + gx2;
+          px = dx2 + ox[g] * cellSize;
+          py = dy1 + oy[g] * cellSize;
+          pz = dz0 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
 
-          g = baseG02 + gx0; px = dx0 + ox[g] * cellSize; py = dy2 + oy[g] * cellSize; pz = dz0 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG02 + gx1; px = dx1 + ox[g] * cellSize; py = dy2 + oy[g] * cellSize; pz = dz0 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG02 + gx2; px = dx2 + ox[g] * cellSize; py = dy2 + oy[g] * cellSize; pz = dz0 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
+          g = baseG02 + gx0;
+          px = dx0 + ox[g] * cellSize;
+          py = dy2 + oy[g] * cellSize;
+          pz = dz0 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG02 + gx1;
+          px = dx1 + ox[g] * cellSize;
+          py = dy2 + oy[g] * cellSize;
+          pz = dz0 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG02 + gx2;
+          px = dx2 + ox[g] * cellSize;
+          py = dy2 + oy[g] * cellSize;
+          pz = dz0 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
         }
         // Z+0 平面 (dz1)
         {
-          g = baseG10 + gx0; px = dx0 + ox[g] * cellSize; py = dy0 + oy[g] * cellSize; pz = dz1 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG10 + gx1; px = dx1 + ox[g] * cellSize; py = dy0 + oy[g] * cellSize; pz = dz1 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG10 + gx2; px = dx2 + ox[g] * cellSize; py = dy0 + oy[g] * cellSize; pz = dz1 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
+          g = baseG10 + gx0;
+          px = dx0 + ox[g] * cellSize;
+          py = dy0 + oy[g] * cellSize;
+          pz = dz1 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG10 + gx1;
+          px = dx1 + ox[g] * cellSize;
+          py = dy0 + oy[g] * cellSize;
+          pz = dz1 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG10 + gx2;
+          px = dx2 + ox[g] * cellSize;
+          py = dy0 + oy[g] * cellSize;
+          pz = dz1 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
 
-          g = baseG11 + gx0; px = dx0 + ox[g] * cellSize; py = dy1 + oy[g] * cellSize; pz = dz1 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG11 + gx1; px = dx1 + ox[g] * cellSize; py = dy1 + oy[g] * cellSize; pz = dz1 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG11 + gx2; px = dx2 + ox[g] * cellSize; py = dy1 + oy[g] * cellSize; pz = dz1 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
+          g = baseG11 + gx0;
+          px = dx0 + ox[g] * cellSize;
+          py = dy1 + oy[g] * cellSize;
+          pz = dz1 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG11 + gx1;
+          px = dx1 + ox[g] * cellSize;
+          py = dy1 + oy[g] * cellSize;
+          pz = dz1 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG11 + gx2;
+          px = dx2 + ox[g] * cellSize;
+          py = dy1 + oy[g] * cellSize;
+          pz = dz1 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
 
-          g = baseG12 + gx0; px = dx0 + ox[g] * cellSize; py = dy2 + oy[g] * cellSize; pz = dz1 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG12 + gx1; px = dx1 + ox[g] * cellSize; py = dy2 + oy[g] * cellSize; pz = dz1 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG12 + gx2; px = dx2 + ox[g] * cellSize; py = dy2 + oy[g] * cellSize; pz = dz1 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
+          g = baseG12 + gx0;
+          px = dx0 + ox[g] * cellSize;
+          py = dy2 + oy[g] * cellSize;
+          pz = dz1 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG12 + gx1;
+          px = dx1 + ox[g] * cellSize;
+          py = dy2 + oy[g] * cellSize;
+          pz = dz1 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG12 + gx2;
+          px = dx2 + ox[g] * cellSize;
+          py = dy2 + oy[g] * cellSize;
+          pz = dz1 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
         }
         // Z+1 平面 (dz2)
         {
-          g = baseG20 + gx0; px = dx0 + ox[g] * cellSize; py = dy0 + oy[g] * cellSize; pz = dz2 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG20 + gx1; px = dx1 + ox[g] * cellSize; py = dy0 + oy[g] * cellSize; pz = dz2 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG20 + gx2; px = dx2 + ox[g] * cellSize; py = dy0 + oy[g] * cellSize; pz = dz2 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
+          g = baseG20 + gx0;
+          px = dx0 + ox[g] * cellSize;
+          py = dy0 + oy[g] * cellSize;
+          pz = dz2 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG20 + gx1;
+          px = dx1 + ox[g] * cellSize;
+          py = dy0 + oy[g] * cellSize;
+          pz = dz2 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG20 + gx2;
+          px = dx2 + ox[g] * cellSize;
+          py = dy0 + oy[g] * cellSize;
+          pz = dz2 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
 
-          g = baseG21 + gx0; px = dx0 + ox[g] * cellSize; py = dy1 + oy[g] * cellSize; pz = dz2 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG21 + gx1; px = dx1 + ox[g] * cellSize; py = dy1 + oy[g] * cellSize; pz = dz2 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG21 + gx2; px = dx2 + ox[g] * cellSize; py = dy1 + oy[g] * cellSize; pz = dz2 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
+          g = baseG21 + gx0;
+          px = dx0 + ox[g] * cellSize;
+          py = dy1 + oy[g] * cellSize;
+          pz = dz2 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG21 + gx1;
+          px = dx1 + ox[g] * cellSize;
+          py = dy1 + oy[g] * cellSize;
+          pz = dz2 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG21 + gx2;
+          px = dx2 + ox[g] * cellSize;
+          py = dy1 + oy[g] * cellSize;
+          pz = dz2 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
 
-          g = baseG22 + gx0; px = dx0 + ox[g] * cellSize; py = dy2 + oy[g] * cellSize; pz = dz2 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG22 + gx1; px = dx1 + ox[g] * cellSize; py = dy2 + oy[g] * cellSize; pz = dz2 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
-          g = baseG22 + gx2; px = dx2 + ox[g] * cellSize; py = dy2 + oy[g] * cellSize; pz = dz2 + oz[g] * cellSize; d = px * px + py * py + pz * pz; if (d < minDistSq) minDistSq = d;
+          g = baseG22 + gx0;
+          px = dx0 + ox[g] * cellSize;
+          py = dy2 + oy[g] * cellSize;
+          pz = dz2 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG22 + gx1;
+          px = dx1 + ox[g] * cellSize;
+          py = dy2 + oy[g] * cellSize;
+          pz = dz2 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
+          g = baseG22 + gx2;
+          px = dx2 + ox[g] * cellSize;
+          py = dy2 + oy[g] * cellSize;
+          pz = dz2 + oz[g] * cellSize;
+          d = px * px + py * py + pz * pz;
+          if (d < minDistSq) minDistSq = d;
         }
 
         output[yOffset + x] = Math.sqrt(minDistSq) * invCellSize;
@@ -414,7 +544,7 @@ export const createMountainDetail = (): MountainDetail => {
 
     // --- B: 尾根と谷の筋（0=谷筋・沢、1=尾根） ---
     // Y 方向に長く X/Z 方向に細かく枝分かれする異方性ノイズから沢筋（谷）を形成
-    const rFbm = ridgeNoiseY1[i] * 0.50 + ridgeNoiseY2[i] * 0.32 + ridgeNoiseFine[i] * 0.18;
+    const rFbm = ridgeNoiseY1[i] * 0.5 + ridgeNoiseY2[i] * 0.32 + ridgeNoiseFine[i] * 0.18;
     const valleyDist = Math.abs(rFbm - 0.5) * 4.0;
     let bVal = smooth(Math.min(1.0, valleyDist));
     bVal = Math.min(1.0, Math.max(0.0, bVal));

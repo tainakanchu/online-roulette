@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { NECK_ANGLE, NECK_LENGTH, NECK_ROOT, neckShape } from "../horseAnatomy";
 import { addBuildTargets } from "../horseBuild";
@@ -8,18 +9,21 @@ import { CoatShade } from "../coatShade";
 function makeRig() {
   const material = new THREE.MeshBasicMaterial();
   const reins = new Reins(material);
-  const neck = new THREE.Group(), head = new THREE.Group();
+  const neck = new THREE.Group(),
+    head = new THREE.Group();
   neck.position.set(...NECK_ROOT);
   neck.rotation.z = 0.62;
   head.position.x = NECK_LENGTH;
   head.rotation.z = -1.42;
   const hands = [new THREE.Vector3(0.81, 2, -0.124), new THREE.Vector3(0.81, 2, 0.124)] as const;
   const g = reins.mesh.geometry;
-  const p = g.getAttribute("position"), uv = g.getAttribute("uv");
+  const p = g.getAttribute("position"),
+    uv = g.getAttribute("uv");
   // U measures the length of the strap from the bit. Use the centre of
   // the section to avoid confusing a change in twist with a change in sag.
   const centre = (u: number, side = 0) => {
-    const bounds = new THREE.Box3(), v = new THREE.Vector3();
+    const bounds = new THREE.Box3(),
+      v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
       if (Math.abs(uv.getX(i) - u) < 0.0001 && (!side || side * p.getZ(i) > 0)) {
         bounds.expandByPoint(v.fromBufferAttribute(p, i));
@@ -35,12 +39,22 @@ function makeRig() {
       return (centre(2, side).y + hand.y) / 2 - centre(2.61, side).y;
     });
   };
-  return { hands, pose, centre, geometry: g, dispose: () => { g.dispose(); material.dispose(); } };
+  return {
+    hands,
+    pose,
+    centre,
+    geometry: g,
+    dispose: () => {
+      g.dispose();
+      material.dispose();
+    },
+  };
 }
 
 it("keeps both rubber sockets wider than the grips and the folded ends inside their keepers", () => {
   const { hands, geometry, pose, centre, dispose } = makeRig();
-  const p = geometry.getAttribute("position"), uv = geometry.getAttribute("uv");
+  const p = geometry.getAttribute("position"),
+    uv = geometry.getAttribute("uv");
   const point = new THREE.Vector3();
   const radius = (u: number, side: number) => {
     const c = centre(u, side);
@@ -69,7 +83,11 @@ it("keeps both rubber sockets wider than the grips and the folded ends inside th
 });
 
 it("keeps the drawn rein taut while the opposite hand gives, even on the run-out", () => {
-  const { hands: [left, right], pose, dispose } = makeRig();
+  const {
+    hands: [left, right],
+    pose,
+    dispose,
+  } = makeRig();
   left.x = 0.68;
   right.x = 0.85;
   const [drawn, given] = pose();
@@ -94,31 +112,41 @@ it("takes up the inside rein as the bend reverses", () => {
 });
 
 it("carries the bridge inside both gloves and off the crest as the jockey sits up", () => {
-  const { hands: [left, right], pose, centre, dispose } = makeRig();
+  const {
+    hands: [left, right],
+    pose,
+    centre,
+    dispose,
+  } = makeRig();
   left.set(0.56, 2.21, -0.175);
   right.set(0.61, 2.23, 0.175);
   pose(0, 0.8);
-  const from = centre(3.23), mid = centre(3.35), to = centre(3.47);
+  const from = centre(3.23),
+    mid = centre(3.35),
+    to = centre(3.47);
   expect(from.distanceTo(left)).toBeLessThan(0.03);
   expect(to.distanceTo(right)).toBeLessThan(0.03);
   expect(mid.z).toBeCloseTo(0, 4);
   expect(mid.y).toBeLessThan((from.y + to.y) / 2 - 0.01);
-  expect(mid.y).toBeGreaterThan(2.20);
+  expect(mid.y).toBeGreaterThan(2.2);
   dispose();
 });
 
 it("clears the actual jugular ridge of a broad neck on both sides while keeping each grip fixed", () => {
-  const shape = neckShape().rotateZ(NECK_ANGLE).translate(...NECK_ROOT);
+  const shape = neckShape()
+    .rotateZ(NECK_ANGLE)
+    .translate(...NECK_ROOT);
   const count = shape.getAttribute("position").count;
   shape.setAttribute("skinIndex", new THREE.Uint8BufferAttribute(count * 4, 4));
   shape.setAttribute("skinWeight", new THREE.Float32BufferAttribute(count * 4, 4));
   const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const skin = new THREE.SkinnedMesh(addBuildTargets(shapeRacehorse(shape)), material);
-  const neck = new THREE.Group(), head = new THREE.Group();
+  const neck = new THREE.Group(),
+    head = new THREE.Group();
   neck.position.set(...NECK_ROOT);
   head.position.x = NECK_LENGTH;
   neck.rotation.z = 0.55;
-  head.rotation.z = -1.30;
+  head.rotation.z = -1.3;
   const hands = [new THREE.Vector3(0.77, 2, -0.12), new THREE.Vector3(0.77, 2, 0.12)] as const;
   const shade = new CoatShade();
   const reins = new Reins(material, skin, shade.uReins.value);
@@ -127,7 +155,8 @@ it("clears the actual jugular ridge of a broad neck on both sides while keeping 
   const surface = new THREE.Mesh(shape, material);
   const p = reins.mesh.geometry.getAttribute("position");
   const uv = reins.mesh.geometry.getAttribute("uv");
-  const ray = new THREE.Raycaster(), point = new THREE.Vector3();
+  const ray = new THREE.Raycaster(),
+    point = new THREE.Vector3();
   const atWidth = (width: number, reach = 0) => {
     for (const mesh of [skin, surface]) {
       mesh.morphTargetInfluences![mesh.morphTargetDictionary!.volume] = width;
@@ -155,7 +184,9 @@ it("clears the actual jugular ridge of a broad neck on both sides while keeping 
       const turns = tangents.slice(1).map((v, i) => THREE.MathUtils.radToDeg(v.angleTo(tangents[i])));
       expect(Math.max(...turns)).toBeLessThan(8);
     }
-    let clearance = Infinity, extent = 0, samples = 0;
+    let clearance = Infinity,
+      extent = 0,
+      samples = 0;
     for (let i = 0; i < p.count; i++) {
       if (uv.getX(i) < 2.62 || uv.getX(i) > 3.08) continue;
       point.fromBufferAttribute(p, i);

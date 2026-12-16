@@ -1,7 +1,27 @@
 import * as THREE from "three";
-import { COURSE_SECTIONS, DIRT_HALF_WIDTH, NAKAYAMA_DIRT, NAKAYAMA_INNER, NAKAYAMA_OUTER, nearestCoursePoint, tracksideOffset, type CoursePath } from "../../../utils/trackPath";
+import {
+  COURSE_SECTIONS,
+  DIRT_HALF_WIDTH,
+  NAKAYAMA_DIRT,
+  NAKAYAMA_INNER,
+  NAKAYAMA_OUTER,
+  nearestCoursePoint,
+  tracksideOffset,
+  type CoursePath,
+} from "../../../utils/trackPath";
 import { patrolTowerShade } from "./sceneryShade";
-import { TRACK, COURSE_END, COURSE_START, FINISH_X, POND, STANDS, TRACK_HALF_WIDTH, sceneryGroundY, trackMatrix, VISION_BASE } from "./environment";
+import {
+  TRACK,
+  COURSE_END,
+  COURSE_START,
+  FINISH_X,
+  POND,
+  STANDS,
+  TRACK_HALF_WIDTH,
+  sceneryGroundY,
+  trackMatrix,
+  VISION_BASE,
+} from "./environment";
 import { createExtrasTextures } from "./extrasTextures";
 import { ambulanceContacts, courseAmbulance, seatAmbulance } from "./courseAmbulance";
 import type { ClothFlags } from "./clothFlag";
@@ -9,7 +29,14 @@ import { createFlagDepthMaterial, createFlagMaterial, createFlagUniforms, type F
 import { createFlowerBed, createLeafTips } from "./paddockFlowers";
 import { centroidColors } from "./centroidColors";
 import { hedgeBatches, seatHedge, seatPlanting, shadePlanter, softenCanopy } from "./coursePlanting";
-import { planterFringe, planterJoints, planterOffset, planterShade, trimVisionHedge, visionPlanting } from "./visionBeds";
+import {
+  planterFringe,
+  planterJoints,
+  planterOffset,
+  planterShade,
+  trimVisionHedge,
+  visionPlanting,
+} from "./visionBeds";
 import { hedgeShade, jumpShade, staggerHedgeJoints } from "./hedgeProfile";
 import { createInfield } from "./infield";
 import { dirtHedgeOffset, dirtHedgeStations, PATROL_TOWER_X, serviceSpurs } from "./infieldLayout";
@@ -86,7 +113,10 @@ export function needsInnerHedge(station: number) {
 // Park just beyond the steep section, on the level shoulder by the hedge.
 // The rear loading ramp points away from the dirt course.
 export const horseboxParking = {
-  node: "HorseAmbulance", x: serviceSpurs[0] - 0.78, z: INFIELD.hedgeZ + 1.5, angle: FACE.stands,
+  node: "HorseAmbulance",
+  x: serviceSpurs[0] - 0.78,
+  z: INFIELD.hedgeZ + 1.5,
+  angle: FACE.stands,
 } as const;
 
 // 入線後に勝ち馬を追う内馬場のカメラより奥に停める。幅6.6mのハローを
@@ -408,17 +438,21 @@ const createDetailMaterial = (
 ) => {
   const material = new THREE.MeshStandardMaterial(parameters);
   // onBeforeCompile closes over three distinct surface shaders.
-  material.customProgramCacheKey = () => chunks === FOLIAGE ? "course-foliage" : chunks === BAMBOO ? "course-bamboo" : "course-pavement";
-  material.onBeforeCompile = (shader) => {
+  material.customProgramCacheKey = () =>
+    chunks === FOLIAGE ? "course-foliage" : chunks === BAMBOO ? "course-bamboo" : "course-pavement";
+  material.onBeforeCompile = shader => {
     if (material.vertexColors) centroidColors(shader);
     Object.assign(shader.uniforms, uniforms, { uDetail: { value: detail } });
-    const varyings = "varying vec3 vExtraWorld;\nvarying vec3 vExtraNormal;\nvarying float vExtraHeight;\n" +
+    const varyings =
+      "varying vec3 vExtraWorld;\nvarying vec3 vExtraNormal;\nvarying float vExtraHeight;\n" +
       "#ifdef USE_COLOR\nvarying float vTallHedge; varying float vOpenEnd;\n#endif\n";
     shader.vertexShader =
-      "#ifdef USE_COLOR\nattribute vec4 hedgeSites; attribute vec2 hedgeEnds;\n#endif\n" + varyings +
+      "#ifdef USE_COLOR\nattribute vec4 hedgeSites; attribute vec2 hedgeEnds;\n#endif\n" +
+      varyings +
       shader.vertexShader.replace("#include <begin_vertex>", DETAIL_VERTEX);
     shader.fragmentShader =
-      varyings + "uniform sampler3D uDetail;\n" +
+      varyings +
+      "uniform sampler3D uDetail;\n" +
       COURSE_UNIFORMS_GLSL +
       BUMP_GLSL +
       shader.fragmentShader
@@ -428,9 +462,12 @@ const createDetailMaterial = (
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + NORMAL_FROM_DETAIL);
     if (material.vertexColors) {
       // Finish the derivative-based normal before trimming the outline.
-      shader.fragmentShader = shader.fragmentShader.replace("#include <opaque_fragment>", `
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `
         if (diffuseColor.a < 0.23) discard;
-        #include <opaque_fragment>`);
+        #include <opaque_fragment>`
+      );
     }
   };
   return material;
@@ -448,10 +485,16 @@ function reflectVehicleSky(material: THREE.Material, uniforms: CourseUniforms, g
   material.onBeforeCompile = (shader, renderer) => {
     base(shader, renderer);
     Object.assign(shader.uniforms, uniforms, { uGlass: { value: glass } });
-    shader.vertexShader = "varying float vPanelHeight;\n" + shader.vertexShader.replace("#include <begin_vertex>",
-      "#include <begin_vertex>\n vPanelHeight = position.y;");
-    shader.fragmentShader = "varying float vPanelHeight;\nuniform float uGlass;\n" + COURSE_UNIFORMS_GLSL + SKY_GLSL +
-      shader.fragmentShader.replace("#include <opaque_fragment>", /* glsl */ `
+    shader.vertexShader =
+      "varying float vPanelHeight;\n" +
+      shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vPanelHeight = position.y;");
+    shader.fragmentShader =
+      "varying float vPanelHeight;\nuniform float uGlass;\n" +
+      COURSE_UNIFORMS_GLSL +
+      SKY_GLSL +
+      shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        /* glsl */ `
         vec3 view = normalize(vViewPosition);
         vec3 reflected = inverseTransformDirection(reflect(-view, normal), viewMatrix);
         float rim = pow(1.0 - clamp(dot(view, normal), 0.0, 1.0), 4.0);
@@ -461,25 +504,37 @@ function reflectVehicleSky(material: THREE.Material, uniforms: CourseUniforms, g
         outgoingLight *= 0.57 + 0.43 * smoothstep(0.22, 2.55, vPanelHeight);
         outgoingLight += landscape * gloss * (1.0 - roughnessFactor);
         #include <opaque_fragment>
-      `);
+      `
+      );
   };
 }
 
 /** Keep vehicles and plantings grounded beyond the sun's shadow map.
  * Bake the patches into one mesh per layout, following the terrain. */
 function createCourseShadows() {
-  const positions: number[] = [], patches: number[] = [], indices: number[] = [];
+  const positions: number[] = [],
+    patches: number[] = [],
+    indices: number[] = [];
   const vertex = new THREE.Vector3();
-  function patch(matrix: THREE.Matrix4, center: THREE.Vector3, length: number, width: number, strength: number, steps: number) {
+  function patch(
+    matrix: THREE.Matrix4,
+    center: THREE.Vector3,
+    length: number,
+    width: number,
+    strength: number,
+    steps: number
+  ) {
     const base = positions.length / 3;
     for (let j = 0; j <= steps; j++) {
       for (let i = 0; i <= steps; i++) {
-        const u = 2 * i / steps - 1, v = 2 * j / steps - 1;
-        vertex.set(center.x + u * length / 2, 0, center.z + v * width / 2).applyMatrix4(matrix);
+        const u = (2 * i) / steps - 1,
+          v = (2 * j) / steps - 1;
+        vertex.set(center.x + (u * length) / 2, 0, center.z + (v * width) / 2).applyMatrix4(matrix);
         positions.push(vertex.x, sceneryGroundY(vertex.x, vertex.z) + 0.012, vertex.z);
         patches.push(u, v, strength);
         if (i === steps || j === steps) continue;
-        const a = base + j * (steps + 1) + i, b = a + steps + 1;
+        const a = base + j * (steps + 1) + i,
+          b = a + steps + 1;
         indices.push(a, b, a + 1, a + 1, b, b + 1);
       }
     }
@@ -511,7 +566,8 @@ function createCourseShadows() {
     },
     vehicles(tires: THREE.BufferGeometry, transforms: THREE.Matrix4[], name: ExtraNode, sun: THREE.Vector3) {
       const bounds = tires.boundingBox!;
-      const size = bounds.getSize(new THREE.Vector3()), center = bounds.getCenter(new THREE.Vector3());
+      const size = bounds.getSize(new THREE.Vector3()),
+        center = bounds.getCenter(new THREE.Vector3());
       if (name === "HorseAmbulance") {
         // The long loading box shades the pavement well beyond the axle
         // centres. Follow the crest with cells shorter than 60 cm to
@@ -584,7 +640,10 @@ function createCourseShadows() {
       geometry.setAttribute("patchData", new THREE.Float32BufferAttribute(patches, 3));
       geometry.setIndex(indices);
       const material = new THREE.ShaderMaterial({
-        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetUnits: -2,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetUnits: -2,
         vertexShader: `
           attribute vec3 patchData;
           varying vec3 vPatch;
@@ -631,8 +690,10 @@ export class CourseExtras {
 
   private readonly crew = createGateCrew();
   private gateAttendants?: ReturnType<typeof this.crew.attendants>;
-  private readonly flowers = [[4, 1, 4, 0, 1, 6, 4], [2, 0, 6, 3, 0, 2, 3]]
-    .map((palette, i) => createFlowerBed([...visionPlanting(palette), ...planterFringe(i)]));
+  private readonly flowers = [
+    [4, 1, 4, 0, 1, 6, 4],
+    [2, 0, 6, 3, 0, 2, 3],
+  ].map((palette, i) => createFlowerBed([...visionPlanting(palette), ...planterFringe(i)]));
 
   constructor(
     private readonly models: CourseExtraModels,
@@ -644,7 +705,7 @@ export class CourseExtras {
     this.flagDepth = this.track(createFlagDepthMaterial(this.flagUniforms));
     for (const [name, node] of models.nodes) {
       const bounds = new THREE.Box3();
-      for (const {geometry} of node.parts) {
+      for (const { geometry } of node.parts) {
         geometry.computeBoundingBox();
         if (geometry.boundingBox) bounds.union(geometry.boundingBox);
       }
@@ -696,7 +757,7 @@ export class CourseExtras {
 
   /** 発走地点に合わせて、ゲート車・係員・カンパイ係員・救急車を置き直す */
   layout(startX: number, path: CoursePath = TRACK) {
-    this.layoutDisposables.forEach((d) => d.dispose());
+    this.layoutDisposables.forEach(d => d.dispose());
     this.layoutDisposables = [];
     this.layoutGroup.clear();
 
@@ -714,7 +775,13 @@ export class CourseExtras {
       { node: "StaffPerson", x: startX + 0.9, z: outside + 2.5, angle: FACE.stands - 0.3 }
     );
     // カンパイ係員はゲートの 200m 先で、走路の方を向いて白旗を持って立つ（やり直しのときに旗を振る）
-    const flagPerson: Placement = { node: "FlagPerson", x: startX + 200, z: -(outside + 1.8), angle: FACE.infield, scale: 0.67 };
+    const flagPerson: Placement = {
+      node: "FlagPerson",
+      x: startX + 200,
+      z: -(outside + 1.8),
+      angle: FACE.infield,
+      scale: 0.67,
+    };
     placements.push(flagPerson);
 
     for (const x of this.ambulanceXs(startX)) {
@@ -750,11 +817,11 @@ export class CourseExtras {
     for (const candidate of candidates) {
       let x = candidate;
       for (let i = 0; i < 4; i += 1) {
-        const blocked = avoid.some((a) => Math.abs(a - x) < 9);
+        const blocked = avoid.some(a => Math.abs(a - x) < 9);
         if (!blocked) break;
         x += 10;
       }
-      const tooClose = kept.some((k) => Math.abs(k - x) < 30);
+      const tooClose = kept.some(k => Math.abs(k - x) < 30);
       if (!tooClose) kept.push(x);
     }
     return kept;
@@ -765,10 +832,7 @@ export class CourseExtras {
     const placements: Placement[] = [];
     const inside = TRACK_HALF_WIDTH;
     // 馬運車・ハロー車・散水車は内馬場の直線側で待機（ハロー車と散水車はレースの合間に馬場を整える）
-    placements.push(
-      horseboxParking,
-      ...maintenanceParking
-    );
+    placements.push(horseboxParking, ...maintenanceParking);
     // 写真判定のカメラはゴール線の延長上から、ゴール線に沿って走路を写す
     placements.push({ node: "PhotoFinishTower", x: FINISH_X, z: INFIELD.serviceZ + 0.5, angle: FACE.stands });
     // 地下馬道はスタンドの先。地下から坂を上がった馬が、ゴール側へ向かって走路に出る
@@ -805,7 +869,7 @@ export class CourseExtras {
       const a = NAKAYAMA_OUTER.pointAt(s, verge);
       const b = NAKAYAMA_OUTER.pointAt(s + 1, verge);
       if (s % 158 > 9) {
-        placements.push({ node: "HedgeSegment", path: NAKAYAMA_OUTER, x: s, z: verge, heightScale: 2.10 });
+        placements.push({ node: "HedgeSegment", path: NAKAYAMA_OUTER, x: s, z: verge, heightScale: 2.1 });
       }
       s += 5.88 / Math.max(0.65, Math.hypot(b.x - a.x, b.z - a.z));
     }
@@ -817,7 +881,8 @@ export class CourseExtras {
     // 植え込み: 池のほとり、ターフビジョンの両脇、ゴールの先の内馬場、地下馬道の両脇
     const random = seededRandom(17);
     const shrub = (x: number, z: number, size = 1) => {
-      const angle = random() * Math.PI * 2, scale = (0.8 + random() * 0.5) * size;
+      const angle = random() * Math.PI * 2,
+        scale = (0.8 + random() * 0.5) * size;
       // Keep the curved base buried by the same fraction on squat and
       // upright plants. Use the existing heading so the layout seed holds.
       const heightScale = 0.87 + 0.18 * Math.sin(angle + x);
@@ -836,7 +901,7 @@ export class CourseExtras {
       for (let j = 0; j < 3; j++) {
         const angle = side + 2 * j + saplings() * 0.54;
         const r = 1.34 + 0.69 * saplings();
-        shrub(tree.x + Math.cos(angle) * r, tree.z + Math.sin(angle) * r, 0.34 + 0.40 * saplings());
+        shrub(tree.x + Math.cos(angle) * r, tree.z + Math.sin(angle) * r, 0.34 + 0.4 * saplings());
       }
     }
     shrub(VISION_BASE.x - 24, VISION_BASE.z - 1);
@@ -854,7 +919,7 @@ export class CourseExtras {
 
   /** 親のノードのローカル座標 offset に、子のノードを載せる（救急車の屋根の回転灯など） */
   private attach(parent: Placement, node: ExtraNode, offset: THREE.Vector3): Placement {
-    return {node, x: parent.x, z: parent.z, parent: {at: parent, offset}};
+    return { node, x: parent.x, z: parent.z, parent: { at: parent, offset } };
   }
 
   private overPond(x: number, z: number, radius: number) {
@@ -866,7 +931,7 @@ export class CourseExtras {
   /** 置き場所はコース上の位置（x = s、z = 横位置）。周回コースの形に沿って、位置と向きをワールドへ写す */
   private placementMatrix(placement: Placement, path: CoursePath): THREE.Matrix4 {
     if (placement.parent) {
-      const {at, offset} = placement.parent;
+      const { at, offset } = placement.parent;
       const relative = new THREE.Matrix4().makeTranslation(offset.x, offset.y, offset.z);
       return this.placementMatrix(at, path).multiply(relative);
     }
@@ -876,7 +941,8 @@ export class CourseExtras {
       placement.y ?? 0,
       placement.angle ?? 0,
       placement.scale ?? 1,
-      new THREE.Matrix4(), placement.path ?? path
+      new THREE.Matrix4(),
+      placement.path ?? path
     );
     if (placement.heightScale) matrix.elements[5] *= placement.heightScale;
     if (placement.node === "HedgeSegment") {
@@ -891,7 +957,8 @@ export class CourseExtras {
       matrix.elements[13] -= 0.05; // Bury the footing below the clipped grass.
     }
     if (placement.node === "ShrubCluster") seatPlanting(matrix, 1.9, 1.45, sceneryGroundY);
-    if (placement.node === "SteepleHedge" || placement.node === "SteepleFence") seatPlanting(matrix, 1, 3, sceneryGroundY);
+    if (placement.node === "SteepleHedge" || placement.node === "SteepleFence")
+      seatPlanting(matrix, 1, 3, sceneryGroundY);
     if (placement.node === "HorseAmbulance") seatHorseTransport(matrix, sceneryGroundY);
     if (placement.node === "Ambulance") seatAmbulance(matrix, sceneryGroundY);
     return matrix;
@@ -904,7 +971,8 @@ export class CourseExtras {
       const list = byNode.get(placement.node) ?? [];
       const matrix = this.placementMatrix(placement, path);
       if (!placement.parent) {
-        const x = matrix.elements[12], z = matrix.elements[14];
+        const x = matrix.elements[12],
+          z = matrix.elements[14];
         const radius = (this.radii.get(placement.node) ?? 0) * (placement.scale ?? 1);
         if (nearestCoursePoint(x, z).clearance < radius || this.overPond(x, z, radius)) continue;
       }
@@ -924,7 +992,13 @@ export class CourseExtras {
           trimVisionHedge(matrix, VISION_BASE);
         }
       }
-      if (name === "ShrubCluster" || name === "HedgeSegment" || name === "SteepleHedge" || name === "SteepleFence" || name === "FlowerBed") {
+      if (
+        name === "ShrubCluster" ||
+        name === "HedgeSegment" ||
+        name === "SteepleHedge" ||
+        name === "SteepleFence" ||
+        name === "FlowerBed"
+      ) {
         contact.plantings(matrices, name, this.uniforms.uSunDir.value);
       }
       const isCrew = name === "StaffPerson" || name === "FlagPerson";
@@ -951,8 +1025,12 @@ export class CourseExtras {
         if (name === "FlowerBed" && (part.materialName === "Flower" || part.materialName === "Foliage")) continue;
         if (part.materialName === "Foliage" && (name === "HedgeSegment" || name === "SteepleHedge")) {
           const batches = hedgeBatches(
-            part.geometry, matrices, this.material(name, part), this.flowers[0].material,
-            name === "SteepleHedge", seededRandom(731)
+            part.geometry,
+            matrices,
+            this.material(name, part),
+            this.flowers[0].material,
+            name === "SteepleHedge",
+            seededRandom(731)
           );
           for (const batch of batches) {
             cullStaticBatch(batch, 0.8);
@@ -1022,13 +1100,16 @@ export class CourseExtras {
     cloth.customProgramCacheKey = () => key + "-marshal";
     cloth.onBeforeCompile = (shader, renderer) => {
       compile.call(cloth, shader, renderer);
-      shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", `
+      shader.fragmentShader = shader.fragmentShader.replace(
+        "#include <color_fragment>",
+        `
         #include <color_fragment>
         float border = min(min(vFlagUv.x, 1.0 - vFlagUv.x), min(vFlagUv.y, 1.0 - vFlagUv.y));
         float seam = 1.0 - smoothstep(0.015, 0.051, border);
         float folds = sin(13.7 * vFlagUv.y + 2.5 * sin(3.2 * vFlagUv.x));
         diffuseColor.rgb *= (0.82 + 0.15 * folds) * (1.0 - 0.31 * seam);
-      `);
+      `
+      );
     };
     return cloth;
   }
@@ -1055,33 +1136,71 @@ export class CourseExtras {
     const ambulanceGlass = node === "Ambulance" && name === "Glass";
     const coach = isHorseAmbulance || node === "Ambulance";
     const waterGlass = node === "WaterTruck" && name === "Glass";
-    const specific = name.startsWith("Livery") || coach || waterGlass || node === "HedgeSegment"
-      || (node === "FlowerBed" && name === "Concrete");
+    const specific =
+      name.startsWith("Livery") ||
+      coach ||
+      waterGlass ||
+      node === "HedgeSegment" ||
+      (node === "FlowerBed" && name === "Concrete");
     const key = specific ? `${node}:${name}` : vehicle ? `vehicle:${name}` : name;
     const cached = this.materials.get(key);
     if (cached) return cached;
     let material: THREE.Material;
     switch (name) {
       case "PaintWhite":
-        material = createRustyMetalMaterial({ paint: "#f1f2ef", rust: 0.04, scale: 1.6, roughness: 0.32, metalness: 0.12 });
+        material = createRustyMetalMaterial({
+          paint: "#f1f2ef",
+          rust: 0.04,
+          scale: 1.6,
+          roughness: 0.32,
+          metalness: 0.12,
+        });
         break;
       case "PaintRed":
-        material = createRustyMetalMaterial({ paint: "#c62828", rust: 0.04, scale: 1.6, roughness: 0.32, metalness: 0.12 });
+        material = createRustyMetalMaterial({
+          paint: "#c62828",
+          rust: 0.04,
+          scale: 1.6,
+          roughness: 0.32,
+          metalness: 0.12,
+        });
         break;
       case "PaintGreen":
-        material = createRustyMetalMaterial({ paint: "#1f6b2e", rust: 0.06, scale: 1.6, roughness: 0.35, metalness: 0.12 });
+        material = createRustyMetalMaterial({
+          paint: "#1f6b2e",
+          rust: 0.06,
+          scale: 1.6,
+          roughness: 0.35,
+          metalness: 0.12,
+        });
         break;
       case "PaintYellow":
-        material = createRustyMetalMaterial({ paint: "#e2a019", rust: 0.08, scale: 1.6, roughness: 0.38, metalness: 0.12 });
+        material = createRustyMetalMaterial({
+          paint: "#e2a019",
+          rust: 0.08,
+          scale: 1.6,
+          roughness: 0.38,
+          metalness: 0.12,
+        });
         break;
       case "SteelGrey":
-        material = createRustyMetalMaterial({ paint: "#9ea3a8", rust: 0.2, scale: 1.2, roughness: 0.5, metalness: 0.4 });
+        material = createRustyMetalMaterial({
+          paint: "#9ea3a8",
+          rust: 0.2,
+          scale: 1.2,
+          roughness: 0.5,
+          metalness: 0.4,
+        });
         break;
       case "Glass":
-        material = waterGlass ? tankerGlass() : new THREE.MeshStandardMaterial({
-          color: ambulanceGlass ? "#ffffff" : vehicle ? "#293d48" : "#3e5266",
-          map: ambulanceGlass ? this.textures.ambulanceLivery : null, roughness: 0.12, metalness: 0.1,
-        });
+        material = waterGlass
+          ? tankerGlass()
+          : new THREE.MeshStandardMaterial({
+              color: ambulanceGlass ? "#ffffff" : vehicle ? "#293d48" : "#3e5266",
+              map: ambulanceGlass ? this.textures.ambulanceLivery : null,
+              roughness: 0.12,
+              metalness: 0.1,
+            });
         break;
       case "Coachwork":
         material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.39, metalness: 0.09 });
@@ -1090,12 +1209,21 @@ export class CourseExtras {
         material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.22, metalness: 0.34 });
         break;
       case "CabGlass":
-        material = new THREE.MeshStandardMaterial({ color: "#1c3137", roughness: 0.14, metalness: 0.12,
-          transparent: true, opacity: 0.63, depthWrite: false, side: THREE.DoubleSide });
+        material = new THREE.MeshStandardMaterial({
+          color: "#1c3137",
+          roughness: 0.14,
+          metalness: 0.12,
+          transparent: true,
+          opacity: 0.63,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        });
         break;
       case "Tire":
         material = new THREE.MeshStandardMaterial({
-          color: coach ? "#ffffff" : "#1c1c1e", vertexColors: coach, roughness: 0.92,
+          color: coach ? "#ffffff" : "#1c1c1e",
+          vertexColors: coach,
+          roughness: 0.92,
         });
         break;
       case "Dark":
@@ -1151,7 +1279,9 @@ export class CourseExtras {
       case "LiveryFrontU1":
         // +Z 側の側面（前が u = 1）。マークと文字の並びを左右反転させた絵（文字は読める向き）
         material = new THREE.MeshStandardMaterial({
-          map: isHorseAmbulance ? this.textures.horseAmbulanceLiveryFrontRight : this.textures.ambulanceLiveryFrontRight,
+          map: isHorseAmbulance
+            ? this.textures.horseAmbulanceLiveryFrontRight
+            : this.textures.ambulanceLiveryFrontRight,
           roughness: 0.32,
           metalness: 0.1,
         });
@@ -1173,10 +1303,10 @@ export class CourseExtras {
 
   dispose() {
     this.gateAttendants?.dispose();
-    this.layoutDisposables.forEach((d) => d.dispose());
-    this.disposables.forEach((d) => d.dispose());
+    this.layoutDisposables.forEach(d => d.dispose());
+    this.disposables.forEach(d => d.dispose());
     for (const node of this.models.nodes.values()) {
-      node.parts.forEach((part) => part.geometry.dispose());
+      node.parts.forEach(part => part.geometry.dispose());
     }
   }
 }

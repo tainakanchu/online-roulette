@@ -61,7 +61,7 @@ export const extractAvatarPalette = (pixels: ArrayLike<number>): [Rgb, Rgb] | nu
     coloredWeight += weight;
   }
   if (pixelCount === 0 || coloredWeight < pixelCount * MIN_COLORED_SHARE) return null;
-  const ranked = bins.filter((bin) => bin.weight > 0).sort((a, b) => b.weight - a.weight);
+  const ranked = bins.filter(bin => bin.weight > 0).sort((a, b) => b.weight - a.weight);
   const average = (bin: (typeof bins)[number]): Rgb => ({
     r: Math.round(bin.r / bin.weight),
     g: Math.round(bin.g / bin.weight),

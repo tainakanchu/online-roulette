@@ -83,28 +83,32 @@ class SurveyLine {
     const count = Math.ceil(length / 4);
     let j = 1;
     for (let i = 0; i < count; i++) {
-      const distance = length * i / count;
+      const distance = (length * i) / count;
       while (arc[j] < distance) j++;
       const t = (distance - arc[j - 1]) / (arc[j] - arc[j - 1]);
-      const a = vertices[j - 1], b = vertices[j];
+      const a = vertices[j - 1],
+        b = vertices[j];
       this.knots.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
     }
     // Smoothing a bend slightly shortens it. Measure the finished spline so the
     // stopwatch, distance poles and the rendered lap all use the same metres.
     const p = emptyPoint();
     this.sample(0, p);
-    let px = p.x, pz = p.z;
+    let px = p.x,
+      pz = p.z;
     for (let i = 1; i <= count * 4; i++) {
       this.sample(i / 4, p);
       this.arc.push(this.arc[i - 1] + Math.hypot(p.x - px, p.z - pz));
-      px = p.x; pz = p.z;
+      px = p.x;
+      pz = p.z;
     }
     this.length = this.arc[this.arc.length - 1];
   }
 
   atFraction(fraction: number, out: TrackPoint) {
     const measure = fraction * this.length;
-    let left = 0, right = this.arc.length - 1;
+    let left = 0,
+      right = this.arc.length - 1;
     while (right - left > 1) {
       const mid = (left + right) >>> 1;
       if (this.arc[mid] <= measure) left = mid;
@@ -118,13 +122,18 @@ class SurveyLine {
     const knots = this.knots;
     const n = knots.length;
     const index = Math.floor(sample);
-    const t = sample - index, u = 1 - t;
-    const a = knots[(index + n - 1) % n], b = knots[index % n];
-    const c = knots[(index + 1) % n], d = knots[(index + 2) % n];
+    const t = sample - index,
+      u = 1 - t;
+    const a = knots[(index + n - 1) % n],
+      b = knots[index % n];
+    const c = knots[(index + 1) % n],
+      d = knots[(index + 2) % n];
     // Position and tangent share a periodic cubic B-spline. A discontinuous
     // normal moves a horse on the rail sideways even if its lane never changes.
-    const k0 = u ** 3 / 6, k1 = (4 - 6 * t * t + 3 * t ** 3) / 6;
-    const k2 = (1 + 3 * t + 3 * t * t - 3 * t ** 3) / 6, k3 = t ** 3 / 6;
+    const k0 = u ** 3 / 6,
+      k1 = (4 - 6 * t * t + 3 * t ** 3) / 6;
+    const k2 = (1 + 3 * t + 3 * t * t - 3 * t ** 3) / 6,
+      k3 = t ** 3 / 6;
     const x = a[0] * k0 + b[0] * k1 + c[0] * k2 + d[0] * k3;
     const z = a[1] * k0 + b[1] * k1 + c[1] * k2 + d[1] * k3;
     const tx = (b[0] - a[0]) * u * u + (c[0] - b[0]) * (1 + 2 * u * t) + (d[0] - c[0]) * t * t;
@@ -156,7 +165,7 @@ export class TrackPath implements CoursePath {
   constructor(
     readonly circumference: number,
     private readonly line: SurveyLine,
-    dirt = false,
+    dirt = false
   ) {
     this.straightStart = FINISH_S - (dirt ? 308 : 310);
     // Elevation is relative to the finish. The last climb gains 2.2 m in 110 m;
@@ -203,7 +212,7 @@ class StartChute implements CoursePath {
   constructor(
     readonly oval: TrackPath,
     readonly mergeS: number,
-    readonly length: number,
+    readonly length: number
   ) {
     this.circumference = oval.circumference;
     this.merge = oval.pointAt(mergeS);
@@ -269,8 +278,7 @@ export function racePathFor(surface: TrackSurface, meters: number): CoursePath {
 
 /** Only the branch between the two junctions needs a second turf surface. */
 const branchStart = FINISH_S + new SurveyLine(finish, firstTurn).length * imageScale;
-const branchEnd =
-  FINISH_S + NAKAYAMA_OUTER.circumference - new SurveyLine([432, 125], finalTurn).length * imageScale;
+const branchEnd = FINISH_S + NAKAYAMA_OUTER.circumference - new SurveyLine([432, 125], finalTurn).length * imageScale;
 // The surveyed junction follows the edge of a taper. Offsetting its tight S bend
 // by a full lane can change ground speed by almost 50%. Run across the opening
 // on a tangent-matched cubic, leaving the actual grass, markers and rails alone.
@@ -280,16 +288,21 @@ const exit = junction + 40;
 function mergeEdge(entry: number, lateral: number) {
   const at = (s: number) => NAKAYAMA_OUTER.pointAt(s, lateral);
   const tangent = (s: number) => {
-    const a = at(s - 0.5), b = at(s + 0.5);
+    const a = at(s - 0.5),
+      b = at(s + 0.5);
     return { x: (b.x - a.x) * (exit - entry), z: (b.z - a.z) * (exit - entry) };
   };
-  const a = at(entry), b = at(exit), da = tangent(entry), db = tangent(exit);
+  const a = at(entry),
+    b = at(exit),
+    da = tangent(entry),
+    db = tangent(exit);
   return (t: number, out: TrackPoint) => {
     const u = 1 - t;
     const h = t * t * (1 + 2 * u);
     out.x = a.x + h * (b.x - a.x) + t * u * (u * da.x - t * db.x);
     out.z = a.z + h * (b.z - a.z) + t * u * (u * da.z - t * db.z);
-    const left = u * (1 - 3 * t), right = t * (3 * t - 2);
+    const left = u * (1 - 3 * t),
+      right = t * (3 * t - 2);
     out.dirX = 6 * t * u * (b.x - a.x) + left * da.x + right * db.x;
     out.dirZ = 6 * t * u * (b.z - a.z) + left * da.z + right * db.z;
   };
@@ -304,12 +317,17 @@ const fullMerge = mergeSpan(junction - 65);
 const startMerge = mergeSpan(FINISH_S - 2600 + NAKAYAMA_OUTER.circumference + 2);
 
 /** Use the same path for bodies, hoof contact and spray. Never move a starting stall. */
-export function runningPathFor(surface: TrackSurface, meters: number, course = racePathFor(surface, meters)): CoursePath {
+export function runningPathFor(
+  surface: TrackSurface,
+  meters: number,
+  course = racePathFor(surface, meters)
+): CoursePath {
   if (surface !== "turf") return course;
   // 2500 and 3200 pass through this junction on the approach to their first stand pass.
   const lastLap = outerFinish(meters);
   if (!lastLap && meters !== 2500 && meters !== 3200) return course;
-  const centre = emptyPoint(), inner = emptyPoint();
+  const centre = emptyPoint(),
+    inner = emptyPoint();
   return {
     circumference: course.circumference,
     pointAt(s, lateral = 0, out = emptyPoint()) {
@@ -326,11 +344,12 @@ export function runningPathFor(surface: TrackSurface, meters: number, course = r
       span.centre(t, centre);
       span.inside(t, inner);
       const lane = lateral / TURF_HALF_WIDTH;
-      const x = out.x, z = out.z;
+      const x = out.x,
+        z = out.z;
       out.x += room * (centre.x + lane * (inner.x - centre.x) - out.x);
       out.z += room * (centre.z + lane * (inner.z - centre.z) - out.z);
-      const dx = (1 - room) * out.dirX + room * (centre.dirX + lane * (inner.dirX - centre.dirX)) / span.length;
-      const dz = (1 - room) * out.dirZ + room * (centre.dirZ + lane * (inner.dirZ - centre.dirZ)) / span.length;
+      const dx = (1 - room) * out.dirX + (room * (centre.dirX + lane * (inner.dirX - centre.dirX))) / span.length;
+      const dz = (1 - room) * out.dirZ + (room * (centre.dirZ + lane * (inner.dirZ - centre.dirZ))) / span.length;
       // Crossing the slope obliquely also moves the foot of the normal
       // along the surveyed ribbon. Sample the height under the new line.
       const along = (out.x - x) * out.dirX + (out.z - z) * out.dirZ;
@@ -387,7 +406,7 @@ export const COURSE_SECTIONS: CourseSection[] = [
   { ...chuteSection(DIRT_CHUTE, "turf", DIRT_HALF_WIDTH), end: DIRT_1200_TURF_END },
 ];
 
-const sampledSections = COURSE_SECTIONS.map((section) => {
+const sampledSections = COURSE_SECTIONS.map(section => {
   const count = Math.ceil((section.end - section.start) / 3);
   return Array.from({ length: count + 1 }, (_, i) => {
     const s = section.start + ((section.end - section.start) * i) / count;

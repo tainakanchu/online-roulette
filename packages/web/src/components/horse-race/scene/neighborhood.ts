@@ -25,12 +25,15 @@ const groundUV = "vMapUv = (instanceMatrix * vec4(position, 1.)).xz / 6.;";
 function instanceMaterial(map: THREE.Texture, uv: string, gain = 1, roughness = 0.84) {
   const material = new THREE.MeshStandardMaterial({ map, roughness });
   material.color.setScalar(gain);
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader.replace("#include <uv_vertex>", `
+  material.onBeforeCompile = shader => {
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <uv_vertex>",
+      `
       #include <uv_vertex>
       vec3 dims = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
       ${uv}
-    `);
+    `
+    );
   };
   material.customProgramCacheKey = () => uv;
   return material;
@@ -61,13 +64,19 @@ export function createNeighborhood(textures: NakayamaTextures) {
   // The paddock slab and paths are full size. Check the oriented bounds
   // of mapped buildings and road segments before placing their geometry.
   function occupied(x: number, z: number, width: number, depth: number, yaw: number) {
-    const c = Math.cos(yaw), s = Math.sin(yaw);
-    const w = width / 2, d = depth / 2;
+    const c = Math.cos(yaw),
+      s = Math.sin(yaw);
+    const w = width / 2,
+      d = depth / 2;
     const pad = PADDOCK_AREA;
-    if (Math.abs(x - pad.x) < pad.halfX + Math.abs(c * w) + Math.abs(s * d) &&
-        Math.abs(z - pad.z) < pad.halfZ + Math.abs(s * w) + Math.abs(c * d)) return true;
+    if (
+      Math.abs(x - pad.x) < pad.halfX + Math.abs(c * w) + Math.abs(s * d) &&
+      Math.abs(z - pad.z) < pad.halfZ + Math.abs(s * w) + Math.abs(c * d)
+    )
+      return true;
     return reserved.some(p => {
-      const dx = p.x - x, dz = p.z - z;
+      const dx = p.x - x,
+        dz = p.z - z;
       const a = Math.max(0, Math.abs(c * dx - s * dz) - w);
       const b = Math.max(0, Math.abs(s * dx + c * dz) - d);
       return a * a + b * b < p.radius * p.radius;
@@ -82,7 +91,9 @@ export function createNeighborhood(textures: NakayamaTextures) {
   const concrete = instanceMaterial(textures.concrete, groundUV, 1.4);
   const box = new THREE.BoxGeometry(1, 1, 1);
   const roofMaterial = addDetail(new THREE.MeshStandardMaterial({ roughness: 0.87 }), {
-    texture: getNoise3D(), period: 8, space: "world",
+    texture: getNoise3D(),
+    period: 8,
+    space: "world",
     color: "diffuseColor.rgb *= 0.68 + 0.58 * detail.r + 0.10 * detail.g;",
     roughness: "roughnessFactor -= 0.14 * detail.r;",
   });
@@ -95,8 +106,24 @@ export function createNeighborhood(textures: NakayamaTextures) {
   roofShape.translate(0, 0, -0.5);
   // 地図の長辺がローカル X。切妻の棟も同じ向きに通す。
   roofShape.rotateY(Math.PI / 2);
-  const resources: { dispose(): void }[] = [blocks, housing, material, map, box, roofShape, house, apartment, tile, metal, asphalt, paving, concrete, roofMaterial];
-  const pose = new THREE.Object3D(), color = new THREE.Color();
+  const resources: { dispose(): void }[] = [
+    blocks,
+    housing,
+    material,
+    map,
+    box,
+    roofShape,
+    house,
+    apartment,
+    tile,
+    metal,
+    asphalt,
+    paving,
+    concrete,
+    roofMaterial,
+  ];
+  const pose = new THREE.Object3D(),
+    color = new THREE.Color();
   function batch(geometry: THREE.BufferGeometry, material: THREE.Material, capacity: number, cast = true) {
     const mesh = new THREE.InstancedMesh(geometry, material, capacity);
     mesh.count = 0;
@@ -104,7 +131,16 @@ export function createNeighborhood(textures: NakayamaTextures) {
     mesh.castShadow = cast;
     group.add(mesh);
     resources.push(mesh);
-    return (x: number, y: number, z: number, width: number, height: number, depth: number, yaw: number, paint: string) => {
+    return (
+      x: number,
+      y: number,
+      z: number,
+      width: number,
+      height: number,
+      depth: number,
+      yaw: number,
+      paint: string
+    ) => {
       pose.position.set(x, y, z);
       pose.scale.set(width, height, depth);
       pose.rotation.y = yaw;
@@ -115,7 +151,8 @@ export function createNeighborhood(textures: NakayamaTextures) {
   }
 
   const count = district.buildings.length;
-  const home = batch(box, house, count), flats = batch(box, apartment, count);
+  const home = batch(box, house, count),
+    flats = batch(box, apartment, count);
   const tileRoof = batch(roofShape, tile, count);
   const metalRoof = batch(roofShape, metal, count);
   const trim = batch(box, roofMaterial, count * 2);
@@ -129,7 +166,7 @@ export function createNeighborhood(textures: NakayamaTextures) {
     const canopy = code === 3111 || code === 3112;
     const multi = code === 3102;
     const stable = z < -260 && z > -430 && x > -190 && x < 92 && width > 23 && depth < 12;
-    const floors = multi ? 3 + key % 4 : stable || width * depth < 45 || canopy ? 1 : 2;
+    const floors = multi ? 3 + (key % 4) : stable || width * depth < 45 || canopy ? 1 : 2;
     const height = canopy ? 4 : floors * 3;
     // 路地との境に土間を少し残す。道路面より低く、隣の敷地と重なっても同色にする。
     lot(x, -0.05, z, width + 3.6, 0.1, depth + 2.8, yaw, "#a29f92");
@@ -138,15 +175,32 @@ export function createNeighborhood(textures: NakayamaTextures) {
     const pitched = !multi && !canopy && depth < 17;
     if (pitched) {
       const gableRoof = stable || width > 23 ? metalRoof : tileRoof;
-      gableRoof(x, height, z, width + 0.7, Math.min(depth * 0.25, 3), depth + 0.8, yaw, stable ? "#898982" : tiles[key % tiles.length]);
+      gableRoof(
+        x,
+        height,
+        z,
+        width + 0.7,
+        Math.min(depth * 0.25, 3),
+        depth + 0.8,
+        yaw,
+        stable ? "#898982" : tiles[key % tiles.length]
+      );
       trim(x, height, z, width + 0.75, 0.22, depth + 0.84, yaw, "#474a47");
       continue;
     }
     trim(x, height, z, width + 0.45, 0.42, depth + 0.55, yaw, "#a6aaa7");
     if (multi) {
       const shift = width * 0.24;
-      trim(x + Math.cos(yaw) * shift, height + 1.1, z - Math.sin(yaw) * shift,
-        width * 0.24, 2.2, depth * 0.38, yaw, "#bfbcb5");
+      trim(
+        x + Math.cos(yaw) * shift,
+        height + 1.1,
+        z - Math.sin(yaw) * shift,
+        width * 0.24,
+        2.2,
+        depth * 0.38,
+        yaw,
+        "#bfbcb5"
+      );
     }
   }
 
@@ -156,17 +210,20 @@ export function createNeighborhood(textures: NakayamaTextures) {
   const spaces = parking.reduce((sum, [, , w, d]) => sum + Math.ceil(w / 3) * Math.ceil(d / 14), 0);
   const park = batch(box, roofMaterial, spaces * 4, false);
   for (const [x, z, w, d, angle] of parking) {
-    const c = Math.cos(angle), s = Math.sin(angle);
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
     road(x, -0.04, z, w, 0.15, d, angle, "#ffffff");
     for (let u = -w / 2 + 1; u < w / 2 - 2; u += 3) {
       for (let v = -d / 2 + 5; v < d / 2 - 2; v += 14) {
-        const px = x + c * u + s * v, pz = z - s * u + c * v;
+        const px = x + c * u + s * v,
+          pz = z - s * u + c * v;
         park(px, 0.05, pz, 0.13, 0.025, 5, angle, "#e1e2da");
         const occupied = Math.sin(u * 53 + v) > 0.33;
         if (!occupied) continue;
         const paint = tiles[Math.abs(Math.round(px)) % tiles.length];
         const body = Math.cos(pz) > 0 ? paint : "#e1e2da";
-        const cx = px + c * 1.5, cz = pz - s * 1.5;
+        const cx = px + c * 1.5,
+          cz = pz - s * 1.5;
         park(cx, 0.51, cz, 1.78, 0.86, 4.3, angle, body);
         park(cx, 1.14, cz, 1.68, 0.64, 2.8, angle, "#304242");
         park(cx, 1.5, cz, 1.65, 0.1, 2.45, angle, body);
@@ -177,9 +234,12 @@ export function createNeighborhood(textures: NakayamaTextures) {
   const street = batch(box, roofMaterial, segments, false);
   for (const [width, ...points] of district.roads) {
     for (let i = 2; i < points.length; i += 2) {
-      const dx = points[i] - points[i - 2], dz = points[i + 1] - points[i - 1];
-      const x = points[i] - dx / 2, z = points[i + 1] - dz / 2;
-      const len = Math.hypot(dx, dz), angle = Math.atan2(-dz, dx);
+      const dx = points[i] - points[i - 2],
+        dz = points[i + 1] - points[i - 1];
+      const x = points[i] - dx / 2,
+        z = points[i + 1] - dz / 2;
+      const len = Math.hypot(dx, dz),
+        angle = Math.atan2(-dz, dx);
       if (occupied(x, z, len + 1, width, angle)) continue;
       road(x, -0.08, z, len + 1, 0.2, width, angle, "#ffffff");
       const mainRoad = width >= 10;
@@ -187,7 +247,16 @@ export function createNeighborhood(textures: NakayamaTextures) {
       street(x, 0.03, z, len, 0.015, 0.15, angle, "#d9994a");
       for (const side of [-1, 1]) {
         const offset = side * (width / 2 - 0.85);
-        sidewalk(x + Math.sin(angle) * offset, 0.072, z + Math.cos(angle) * offset, len + 0.5, 0.14, 1.7, angle, "#ffffff");
+        sidewalk(
+          x + Math.sin(angle) * offset,
+          0.072,
+          z + Math.cos(angle) * offset,
+          len + 0.5,
+          0.14,
+          1.7,
+          angle,
+          "#ffffff"
+        );
       }
     }
   }

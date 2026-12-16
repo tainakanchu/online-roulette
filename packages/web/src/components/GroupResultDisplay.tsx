@@ -10,10 +10,7 @@ interface GroupResultDisplayProps {
   onNotify?: (message: string) => void;
 }
 
-export const GroupResultDisplay: FC<GroupResultDisplayProps> = ({
-  groups,
-  onNotify,
-}) => {
+export const GroupResultDisplay: FC<GroupResultDisplayProps> = ({ groups, onNotify }) => {
   const { t, i18n } = useTranslation();
 
   const getResultBlob = useCallback(
@@ -43,22 +40,12 @@ export const GroupResultDisplay: FC<GroupResultDisplayProps> = ({
       <h3 className="group-result-title">🎊 {t("grouping.resultTitle")}</h3>
       <div className="group-result-grid">
         {groups.map((group, index) => {
-          const textColor =
-            getColorBrightness(group.color) > 128 ? "#1a1330" : "#ffffff";
+          const textColor = getColorBrightness(group.color) > 128 ? "#1a1330" : "#ffffff";
           return (
-            <div
-              key={index}
-              className="group-card"
-              style={{ animationDelay: `${index * 0.05}s` }}
-            >
-              <div
-                className="group-card-header"
-                style={{ backgroundColor: group.color, color: textColor }}
-              >
+            <div key={index} className="group-card" style={{ animationDelay: `${index * 0.05}s` }}>
+              <div className="group-card-header" style={{ backgroundColor: group.color, color: textColor }}>
                 <span className="group-card-label">{group.label}</span>
-                <span className="group-card-count">
-                  {t("grouping.members", { count: group.items.length })}
-                </span>
+                <span className="group-card-count">{t("grouping.members", { count: group.items.length })}</span>
               </div>
               <ul className="group-card-members">
                 {group.items.map((item, i) => (

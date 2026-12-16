@@ -7,21 +7,38 @@ import { jointCover } from "./jockeyShade";
 
 /** A single palm, fingers and fastening share this material and the grip
  * joint. Sample the leather before wrist rotation, like the jacket. */
-export function gloveLeather({ uSand, uSpray }: Pick<CoatUniforms, "uSand" | "uSpray">,
-  rig: JockeyArticulation, rider: THREE.Group) {
+export function gloveLeather(
+  { uSand, uSpray }: Pick<CoatUniforms, "uSand" | "uSpray">,
+  rig: JockeyArticulation,
+  rider: THREE.Group
+) {
   const leather = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.64 });
   leather.onBeforeCompile = shader => {
     centroidColors(shader);
-    Object.assign(shader.uniforms, noise3DUniform(), { uSand, uSpray,
-      uRiderFrame: { value: rider.matrixWorld }, uCrest: { value: rig.crest }, uSkull: { value: rig.head.matrix },
+    Object.assign(shader.uniforms, noise3DUniform(), {
+      uSand,
+      uSpray,
+      uRiderFrame: { value: rider.matrixWorld },
+      uCrest: { value: rig.crest },
+      uSkull: { value: rig.head.matrix },
     });
     const panel = "centroid varying vec3 vPalm; centroid varying vec3 vPiece; centroid varying float vGloveSky;\n";
-    shader.vertexShader = panel + jointCover + "uniform mat4 uRiderFrame, uSkull; uniform vec3 uCrest;\n"
-      + shader.vertexShader.replace("#include <begin_vertex>", `
+    shader.vertexShader =
+      panel +
+      jointCover +
+      "uniform mat4 uRiderFrame, uSkull; uniform vec3 uCrest;\n" +
+      shader.vertexShader
+        .replace(
+          "#include <begin_vertex>",
+          `
       #include <begin_vertex>
       vPalm = position;
       vPiece = vec3(uv, 1.0 - morphTargetInfluences[0]);
-    `).replace("#include <project_vertex>", `
+    `
+        )
+        .replace(
+          "#include <project_vertex>",
+          `
       #include <project_vertex>
       // The two gloves share a material. Transform each flexed finger
       // back through its own grip into the frame of the horse's neck.
@@ -31,9 +48,16 @@ export function gloveLeather({ uSand, uSpray }: Pick<CoatUniforms, "uSand" | "uS
       float maneShade = cover(finger,outward,vec3(0.77,1.62,0.0),uCrest,0.223);
       float chinShade = cover(finger,outward,jaw,jaw + vec3(-0.069,0.042,0.0),0.118);
       vGloveSky = 0.19 + 0.81 / (1.0 + 3.4 * maneShade + 2.5 * chinShade);
-    `);
-    shader.fragmentShader = panel + NOISE3D_GLSL + "uniform vec2 uSand; uniform float uSpray;\n" +
-      shader.fragmentShader.replace("#include <color_fragment>", `
+    `
+        );
+    shader.fragmentShader =
+      panel +
+      NOISE3D_GLSL +
+      "uniform vec2 uSand; uniform float uSpray;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
         #include <color_fragment>
         float size = length(fwidth(vPalm));
         float fine = 1.0 - smoothstep(0.00075, 0.0031, size);
@@ -95,14 +119,26 @@ export function gloveLeather({ uSand, uSpray }: Pick<CoatUniforms, "uSand" | "uS
           vec3 tint = mix(vec3(0.31,0.21,0.12), vec3(0.071,0.039,0.021), uSand.y);
           diffuseColor.rgb = mix(diffuseColor.rgb, tint * (0.56 + mud.g), soil);
         }
-      `).replace("#include <aomap_fragment>", `
+      `
+        )
+        .replace(
+          "#include <aomap_fragment>",
+          `
         #include <aomap_fragment>
         reflectedLight.indirectDiffuse *= vGloveSky;
         reflectedLight.indirectSpecular *= vGloveSky;
-      `).replace("#include <roughnessmap_fragment>", `
+      `
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `
         #include <roughnessmap_fragment>
         roughnessFactor += 0.13 * grain.r + 0.14 * seam - 0.11 * binding - 0.19 * soil * uSand.y;
-      `).replace("#include <normal_fragment_maps>", `
+      `
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `
         #include <normal_fragment_maps>
         float height = (0.00013 * grain.g + 0.00022 * binding - 0.00018 * seam
           + 0.00023 * stitch - 0.00051 * fold + 0.00042 * soil) * near;
@@ -110,12 +146,17 @@ export function gloveLeather({ uSand, uSpray }: Pick<CoatUniforms, "uSand" | "uS
         vec3 tx = cross(dy, normal), ty = cross(normal, dx);
         vec3 slope = (tx * dFdx(height) + ty * dFdy(height)) / max(1e-10, abs(dot(tx, dx)));
         normal = normalize(normal - slope * inversesqrt(1.0 + 8.0 * dot(slope, slope)));
-      `).replace("#include <opaque_fragment>", `
+      `
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `
         // Keep the white knuckles out of clipping under direct sunlight.
         float gloveLight = dot(outgoingLight, vec3(0.21, 0.72, 0.07));
         outgoingLight *= 1.0 - 0.58 * max(0.0, 1.0 - 0.36 / max(gloveLight, 0.001));
         #include <opaque_fragment>
-      `);
+      `
+        );
   };
   return leather;
 }

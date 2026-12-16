@@ -1,15 +1,14 @@
+import { describe, expect, it } from "vitest";
 import { frameNumber } from "../raceFrame";
 import { isValidLogin, normalizeLogin } from "../githubLogin";
 
 describe("frameNumber", () => {
   it("8 頭以下は馬番 = 枠番", () => {
-    expect([1, 2, 3, 4, 5].map((n) => frameNumber(n, 5))).toEqual([1, 2, 3, 4, 5]);
+    expect([1, 2, 3, 4, 5].map(n => frameNumber(n, 5))).toEqual([1, 2, 3, 4, 5]);
   });
 
   it("10 頭立ては 7・8 枠に 2 頭ずつ", () => {
-    expect(Array.from({ length: 10 }, (_, i) => frameNumber(i + 1, 10))).toEqual([
-      1, 2, 3, 4, 5, 6, 7, 7, 8, 8,
-    ]);
+    expect(Array.from({ length: 10 }, (_, i) => frameNumber(i + 1, 10))).toEqual([1, 2, 3, 4, 5, 6, 7, 7, 8, 8]);
   });
 
   it("18 頭立ては 7・8 枠に 3 頭ずつ", () => {

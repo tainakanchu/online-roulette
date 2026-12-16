@@ -10,11 +10,7 @@ import { loadModel, takeNode, type ModelPart } from "./models";
 import { NewsAnchor, type AnchorRole } from "./newsAnchors";
 import { NewsCrew } from "./newsCrew";
 import { addDetail, addFloorReflection, PlanarReflection } from "./newsMaterials";
-import {
-  createFloorMonitorScreen,
-  createProgramLogo,
-  createSideScreenBackground,
-} from "./newsGraphicsTextures";
+import { createFloorMonitorScreen, createProgramLogo, createSideScreenBackground } from "./newsGraphicsTextures";
 import {
   createDeskStoneDetail,
   createHairStrandDetail,
@@ -28,9 +24,18 @@ import { NewsScreens, type NewsWallInfo } from "./newsScreens";
 // レースの後に流すニュース番組のスタジオ。競馬場とは別のシーン（単位はメートル）で、同じレンダラーで描く。
 // セット（news-studio.glb）とキャスター（news-anchors.glb）は Blender で作り、材質・照明・カメラワーク・画面の中身はここで付ける。
 
-export type NewsModels = [studio: GLTF, anchors: GLTF, crew: GLTF | null, portraits: HTMLImageElement, wall: HTMLImageElement, skyline: HTMLImageElement, director: HTMLImageElement];
+export type NewsModels = [
+  studio: GLTF,
+  anchors: GLTF,
+  crew: GLTF | null,
+  portraits: HTMLImageElement,
+  wall: HTMLImageElement,
+  skyline: HTMLImageElement,
+  director: HTMLImageElement,
+];
 
-const loadPlate = (name: string) => new THREE.ImageLoader().loadAsync(`${import.meta.env.BASE_URL}models/news/${name}.webp`);
+const loadPlate = (name: string) =>
+  new THREE.ImageLoader().loadAsync(`${import.meta.env.BASE_URL}models/news/${name}.webp`);
 
 const plateTexture = (image: HTMLImageElement) => {
   const texture = new THREE.Texture(image);
@@ -45,11 +50,14 @@ export const loadNewsModels = (): Promise<NewsModels> =>
   Promise.all([
     loadModel("news-studio.glb"),
     loadModel("news-anchors.glb"),
-    loadModel("news-ad.glb").catch((error) => {
+    loadModel("news-ad.glb").catch(error => {
       console.warn("Failed to load news crew", error);
       return null;
     }),
-    loadPlate("presenters"), loadPlate("editorial-wall"), loadPlate("skyline"), loadPlate("floor-director"),
+    loadPlate("presenters"),
+    loadPlate("editorial-wall"),
+    loadPlate("skyline"),
+    loadPlate("floor-director"),
   ]);
 
 /** ステージ（円形の床）の上面の高さ */
@@ -106,9 +114,13 @@ const easeInOut = (t: number) => {
  */
 const SHOTS: Record<Exclude<NewsShot, "vtr">, [CameraPose, CameraPose, number]> = {
   // 番組の頭: クレーンで高い所から降りてくる
-  opening: [pose([0.14, 1.93, 4.72], [0, 1.36, -1.10], 40), pose([0, 1.57, 4.32], [0, 1.27, -0.92], 36), 3],
+  opening: [pose([0.14, 1.93, 4.72], [0, 1.36, -1.1], 40), pose([0, 1.57, 4.32], [0, 1.27, -0.92], 36), 3],
   // メインキャスターを画面の左 1/3 に置き、右の空いた所に肩のパネル（HTML）を出す
-  mainSingle: [pose([-0.92, 1.38, 3.95], [-0.60, 1.26, -0.32], 12.8), pose([-0.92, 1.38, 3.8], [-0.60, 1.26, -0.32], 12.5), 6],
+  mainSingle: [
+    pose([-0.92, 1.38, 3.95], [-0.6, 1.26, -0.32], 12.8),
+    pose([-0.92, 1.38, 3.8], [-0.6, 1.26, -0.32], 12.5),
+    6,
+  ],
   subSingle: [pose([1.08, 1.3, 3.95], [0.6, 1.14, -0.55], 12.5), pose([1.06, 1.29, 3.75], [0.6, 1.14, -0.55], 12), 6],
   // 2 人の頭が画面の上 1/3 に来るよう、少し上から
   twoShot: [pose([0, 1.5, 4.5], [0, 1.18, -0.6], 24), pose([0, 1.48, 4.2], [0, 1.18, -0.6], 23), 5],
@@ -122,7 +134,14 @@ const SHOTS: Record<Exclude<NewsShot, "vtr">, [CameraPose, CameraPose, number]> 
 };
 
 /** 画面ごとのノード名 */
-const SCREEN_NODES = new Set(["VideoWallScreen", "SideScreenL", "SideScreenR", "FloorMonitorL", "FloorMonitorR", "TabletScreen"]);
+const SCREEN_NODES = new Set([
+  "VideoWallScreen",
+  "SideScreenL",
+  "SideScreenR",
+  "FloorMonitorL",
+  "FloorMonitorR",
+  "TabletScreen",
+]);
 
 export class NewsStudio {
   readonly scene = new THREE.Scene();
@@ -162,7 +181,8 @@ export class NewsStudio {
     const city = this.track(plateTexture(skyline));
     const atlas = this.track(plateTexture(portraits));
     const art = {
-      wall, director,
+      wall,
+      director,
       logo: this.track(createProgramLogo()).image as CanvasImageSource,
       side: this.track(createSideScreenBackground()).image as CanvasImageSource,
       floor: this.track(createFloorMonitorScreen()).image as CanvasImageSource,
@@ -179,11 +199,11 @@ export class NewsStudio {
 
     this.buildSet(studio, city);
     this.anchors = {
-      main: new NewsAnchor(anchors, "main", atlas, (part) => this.material(part)),
-      sub: new NewsAnchor(anchors, "sub", atlas, (part) => this.material(part)),
+      main: new NewsAnchor(anchors, "main", atlas, part => this.material(part)),
+      sub: new NewsAnchor(anchors, "sub", atlas, part => this.material(part)),
     };
     this.scene.add(this.anchors.main.group, this.anchors.sub.group);
-    this.crew = crew ? new NewsCrew(crew, (part) => this.material(part)) : null;
+    this.crew = crew ? new NewsCrew(crew, part => this.material(part)) : null;
     if (this.crew) {
       this.crew.group.position.copy(CREW_POSITION);
       // モデルは +Z を向いているので、キャスター（-Z）の方へ回す
@@ -283,7 +303,8 @@ export class NewsStudio {
     // Fullscreen and the compact player use different sampling densities.
     // Do not retain the pixel ratio in effect when the studio was loaded.
     const ratio = Math.min(this.renderer.getPixelRatio(), Math.sqrt(3_686_400 / (width * height)));
-    const w = Math.floor(width * ratio), h = Math.floor(height * ratio);
+    const w = Math.floor(width * ratio),
+      h = Math.floor(height * ratio);
     this.composer.setSize(w, h);
     this.reflection.setSize(w, h);
     this.camera.aspect = width / height;
@@ -296,12 +317,12 @@ export class NewsStudio {
     this.anchors.main.dispose();
     this.anchors.sub.dispose();
     this.crew?.dispose();
-    this.scene.traverse((object) => {
+    this.scene.traverse(object => {
       if (object instanceof THREE.Mesh) object.geometry.dispose();
       if (object instanceof THREE.SpotLight) object.dispose();
     });
-    this.materials.forEach((material) => material.dispose());
-    this.disposables.forEach((item) => item.dispose());
+    this.materials.forEach(material => material.dispose());
+    this.disposables.forEach(item => item.dispose());
     this.reflection.dispose();
     this.bloom.dispose();
     this.environment.dispose();
@@ -338,7 +359,7 @@ export class NewsStudio {
       FloorMonitorR: this.screens.floor,
       TabletScreen: this.screens.floor,
     };
-    for (const child of [...gltf.scene.children]) {
+    for (const child of gltf.scene.children) {
       const node = takeNode(gltf, child.name);
       if (!node) continue;
       const group = new THREE.Group();
@@ -405,7 +426,8 @@ export class NewsStudio {
       m.color.multiplyScalar(intensity);
       return m;
     };
-    const physical = (params: THREE.MeshPhysicalMaterialParameters) => new THREE.MeshPhysicalMaterial({ color, ...params });
+    const physical = (params: THREE.MeshPhysicalMaterialParameters) =>
+      new THREE.MeshPhysicalMaterial({ color, ...params });
     const detail = this.detailTextures();
     switch (name) {
       // ----- 床 -----
@@ -439,25 +461,34 @@ export class NewsStudio {
       case "DeskWood":
       case "Hinoki":
         // 腰板は横に張った板（木目は横向き）、縦格子は縦の角材（木目は縦向き）
-        return addDetail(physical({
-          color: name === "DeskWood" ? "#925a37" : "#bc8651",
-          roughness: 0.46, sheen: 0.09, sheenColor: new THREE.Color("#ffe2b8"),
-        }), {
-          texture: detail.wood,
-          period: 0.5,
-          space: "world",
-          swizzle: name === "DeskWood" ? "yxz" : "xyz",
-          color: `diffuseColor.rgb *= 0.8 + 0.36 * detail.r;
+        return addDetail(
+          physical({
+            color: name === "DeskWood" ? "#925a37" : "#bc8651",
+            roughness: 0.46,
+            sheen: 0.09,
+            sheenColor: new THREE.Color("#ffe2b8"),
+          }),
+          {
+            texture: detail.wood,
+            period: 0.5,
+            space: "world",
+            swizzle: name === "DeskWood" ? "yxz" : "xyz",
+            color: `diffuseColor.rgb *= 0.8 + 0.36 * detail.r;
             diffuseColor.rgb *= 1.0 - 0.1 * detail.g;
             diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.72, 0.6, 0.48), detail.b);
-            ${name === "DeskWood" ? `
+            ${
+              name === "DeskWood"
+                ? `
               float flutes = 0.5 + 0.5 * cos(vDetailPos.y * 71.4);
               diffuseColor.rgb *= (0.58 + 0.42 * smoothstep(0.03, 0.31, flutes));
               diffuseColor.rgb *= 1.0 - 0.37 * smoothstep(1.36, 1.53, vDetailPos.x);
-              detail.a += 0.78 * flutes;` : ""}`,
-          roughness: `roughnessFactor *= 0.85 + 0.3 * detail.g;`,
-          bump: 0.0015,
-        });
+              detail.a += 0.78 * flutes;`
+                : ""
+            }`,
+            roughness: `roughnessFactor *= 0.85 + 0.3 * detail.g;`,
+            bump: 0.0015,
+          }
+        );
       case "DeskNavy":
       case "ScreenFrame":
       case "Mullion":
@@ -518,13 +549,16 @@ export class NewsStudio {
         });
       case "StaffShirt":
       case "StaffPants":
-        return addDetail(physical({ roughness: 0.85, sheen: 0.4, sheenColor: color.clone().lerp(new THREE.Color("#ffffff"), 0.3) }), {
-          texture: detail.wool,
-          period: 0.04,
-          space: "object",
-          color: `diffuseColor.rgb *= 0.9 + 0.2 * detail.r;`,
-          bump: 0.0008,
-        });
+        return addDetail(
+          physical({ roughness: 0.85, sheen: 0.4, sheenColor: color.clone().lerp(new THREE.Color("#ffffff"), 0.3) }),
+          {
+            texture: detail.wool,
+            period: 0.04,
+            space: "object",
+            color: `diffuseColor.rgb *= 0.9 + 0.2 * detail.r;`,
+            bump: 0.0008,
+          }
+        );
       case "Sneakers":
       case "Headset":
       case "Radio":
@@ -542,7 +576,10 @@ export class NewsStudio {
         return physical({ roughness: 0.15, metalness: 1 });
       case "Paper":
         return addDetail(physical({ roughness: 0.85, side: THREE.DoubleSide }), {
-          texture: detail.stone, period: 1, space: "world", declarations: DESK_CONTACT,
+          texture: detail.stone,
+          period: 1,
+          space: "world",
+          declarations: DESK_CONTACT,
           color: `vec2 sheet = vDetailPos.xz;
             float line = abs(fract(sheet.y * 120.0) - 0.5);
             float ink = (1.0 - smoothstep(0.07, 0.23, line)) * (1.0 - smoothstep(0.3, 0.8, fwidth(sheet.y) * 120.0));
@@ -551,27 +588,33 @@ export class NewsStudio {
         });
       // ----- キャスター -----
       case "Skin":
-        return addDetail(physical({ roughness: 0.55, sheen: 0.25, sheenColor: new THREE.Color("#ffc6a8"), sheenRoughness: 0.6 }), {
-          texture: detail.skin,
-          period: 0.04,
-          space: "object",
-          color: `diffuseColor.rgb *= 0.95 + 0.1 * detail.r;`,
-          roughness: `roughnessFactor = clamp(roughnessFactor + (detail.b - 0.5) * 0.2 + (0.5 - detail.g) * 0.3, 0.3, 0.9);`,
-          bump: 0.0012,
-        });
+        return addDetail(
+          physical({ roughness: 0.55, sheen: 0.25, sheenColor: new THREE.Color("#ffc6a8"), sheenRoughness: 0.6 }),
+          {
+            texture: detail.skin,
+            period: 0.04,
+            space: "object",
+            color: `diffuseColor.rgb *= 0.95 + 0.1 * detail.r;`,
+            roughness: `roughnessFactor = clamp(roughnessFactor + (detail.b - 0.5) * 0.2 + (0.5 - detail.g) * 0.3, 0.3, 0.9);`,
+            bump: 0.0012,
+          }
+        );
       case "Hair":
       case "HairM":
       case "HairF":
       case "Brow":
         // 毛束の筋は控えめに（強いと頭の上で毛の断面が編み目のように見える）。艶は髪の色のまま弱く（青い逆光で色が浮かないように）
-        return addDetail(physical({ roughness: 0.45, sheen: 0.3, sheenColor: color.clone().multiplyScalar(2), sheenRoughness: 0.4 }), {
-          texture: detail.hair,
-          period: 0.08,
-          space: "object",
-          color: `diffuseColor.rgb *= (0.85 + 0.25 * detail.r) * (0.82 + 0.18 * detail.g);`,
-          roughness: `roughnessFactor = clamp(roughnessFactor + (detail.b - 0.5) * 0.15, 0.25, 0.8);`,
-          bump: 0.0008,
-        });
+        return addDetail(
+          physical({ roughness: 0.45, sheen: 0.3, sheenColor: color.clone().multiplyScalar(2), sheenRoughness: 0.4 }),
+          {
+            texture: detail.hair,
+            period: 0.08,
+            space: "object",
+            color: `diffuseColor.rgb *= (0.85 + 0.25 * detail.r) * (0.82 + 0.18 * detail.g);`,
+            roughness: `roughnessFactor = clamp(roughnessFactor + (detail.b - 0.5) * 0.15, 0.25, 0.8);`,
+            bump: 0.0008,
+          }
+        );
       case "EyeWhite":
       case "Iris":
       case "Pupil":
@@ -587,24 +630,30 @@ export class NewsStudio {
       case "JacketF":
       case "SkirtF":
         // 艶（sheen）は布の縁がわずかに光る程度に。強いと紺のスーツが灰色に見える
-        return addDetail(physical({ roughness: 0.8, sheen: 0.12, sheenColor: color.clone().lerp(new THREE.Color("#ffffff"), 0.2) }), {
-          texture: detail.wool,
-          period: 0.05,
-          space: "object",
-          color: `diffuseColor.rgb *= (0.84 + 0.28 * detail.r) * (0.94 + 0.12 * detail.b);`,
-          roughness: `roughnessFactor = clamp(roughnessFactor + (detail.g - 0.5) * 0.2, 0.5, 1.0);`,
-          bump: 0.001,
-        });
+        return addDetail(
+          physical({ roughness: 0.8, sheen: 0.12, sheenColor: color.clone().lerp(new THREE.Color("#ffffff"), 0.2) }),
+          {
+            texture: detail.wool,
+            period: 0.05,
+            space: "object",
+            color: `diffuseColor.rgb *= (0.84 + 0.28 * detail.r) * (0.94 + 0.12 * detail.b);`,
+            roughness: `roughnessFactor = clamp(roughnessFactor + (detail.g - 0.5) * 0.2, 0.5, 1.0);`,
+            bump: 0.001,
+          }
+        );
       case "Shirt":
       case "Blouse":
       case "Tie":
-        return addDetail(physical({ roughness: name === "Tie" ? 0.38 : 0.62, sheen: 0.5, sheenColor: new THREE.Color("#ffffff") }), {
-          texture: detail.wool,
-          period: name === "Tie" ? 0.02 : 0.03,
-          space: "object",
-          color: `diffuseColor.rgb *= 0.95 + 0.1 * detail.r;`,
-          bump: 0.0006,
-        });
+        return addDetail(
+          physical({ roughness: name === "Tie" ? 0.38 : 0.62, sheen: 0.5, sheenColor: new THREE.Color("#ffffff") }),
+          {
+            texture: detail.wool,
+            period: name === "Tie" ? 0.02 : 0.03,
+            space: "object",
+            color: `diffuseColor.rgb *= 0.95 + 0.1 * detail.r;`,
+            bump: 0.0006,
+          }
+        );
       default:
         return physical({ roughness: 0.6 });
     }

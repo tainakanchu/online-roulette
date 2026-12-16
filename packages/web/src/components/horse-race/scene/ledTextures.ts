@@ -72,8 +72,7 @@ const createPeriodicNoise2D = (
   random: () => number
 ): ((u: number, v: number) => number) => {
   const lattice = Float32Array.from({ length: gridX * gridY }, () => random());
-  const at = (gx: number, gy: number) =>
-    lattice[wrap(gy, gridY) * gridX + wrap(gx, gridX)];
+  const at = (gx: number, gy: number) => lattice[wrap(gy, gridY) * gridX + wrap(gx, gridX)];
 
   return (u: number, v: number): number => {
     const wx = u * gridX;
@@ -173,7 +172,8 @@ export const createLedModuleDetail = (): LedModuleDetail => {
   // 境界ごとの取り付けの差は、欠陥素子の乱数列に影響しない別シードで決める。
   const jointRandom = seededRandom(0x51ed0002);
   const joints = () => Float32Array.from({ length: MODULE_COUNT }, () => 0.25 + jointRandom() * 0.36);
-  const left = joints(), bottom = joints();
+  const left = joints(),
+    bottom = joints();
   const last = LEDS_PER_MODULE - 1;
 
   // --- テクスチャバッファの生成（RGBA8） ---
@@ -194,10 +194,9 @@ export const createLedModuleDetail = (): LedModuleDetail => {
       const rVal = moduleR[mIdx];
 
       // 右端と上端は隣のモジュールの値を使う。タイルの端も同じ幅でつなぐ。
-      const vertical = px === 0 ? left[mIdx]
-        : px === last ? left[my * MODULES_PER_TILE + (mx + 1) % MODULES_PER_TILE] : 0;
-      const horizontal = py === 0 ? bottom[mIdx]
-        : py === last ? bottom[(mIdx + MODULES_PER_TILE) % MODULE_COUNT] : 0;
+      const vertical =
+        px === 0 ? left[mIdx] : px === last ? left[my * MODULES_PER_TILE + ((mx + 1) % MODULES_PER_TILE)] : 0;
+      const horizontal = py === 0 ? bottom[mIdx] : py === last ? bottom[(mIdx + MODULES_PER_TILE) % MODULE_COUNT] : 0;
       const gVal = Math.max(vertical, horizontal);
 
       // B: モジュール単位の色味のずれ（モジュール内一様）

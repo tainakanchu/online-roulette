@@ -5,31 +5,63 @@ import { canopyExposure, createSceneryShade } from "./sceneryShade";
 import { COURSE_UNIFORMS_GLSL, WIND_GLSL, type CourseUniforms } from "./surfaceCommon";
 import { LEAF_EDGE_GLSL, TREE_CROWN_GLSL } from "./treeCrown";
 
-interface Area { x: number; z: number; halfX: number; halfZ: number }
-interface Tree { x: number; z: number; height: number; width: number; tile: number; variation: number; shrub?: boolean }
+interface Area {
+  x: number;
+  z: number;
+  halfX: number;
+  halfZ: number;
+}
+interface Tree {
+  x: number;
+  z: number;
+  height: number;
+  width: number;
+  tile: number;
+  variation: number;
+  shrub?: boolean;
+}
 
 /** The same planted trees are seen from either side of the oval. Their
  * upright cutouts preserve thousands of small gaps between twigs in long shots,
  * with one instance per crown and one culled batch per perimeter side. */
 export function createBoundaryTrees(
-  paddock: Area, uniforms: CourseUniforms, detailed: boolean, groundAt: (x: number, z: number) => number,
+  paddock: Area,
+  uniforms: CourseUniforms,
+  detailed: boolean,
+  groundAt: (x: number, z: number) => number
 ) {
-  const perimeter = new THREE.Group(), grove = new THREE.Group();
+  const perimeter = new THREE.Group(),
+    grove = new THREE.Group();
   const atlas = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/race/trees.webp`);
   atlas.colorSpace = THREE.SRGBColorSpace;
   atlas.anisotropy = 4;
-  const material = new THREE.MeshBasicMaterial({ map: atlas, alphaTest: 0.28, alphaToCoverage: true, side: THREE.DoubleSide });
+  const material = new THREE.MeshBasicMaterial({
+    map: atlas,
+    alphaTest: 0.28,
+    alphaToCoverage: true,
+    side: THREE.DoubleSide,
+  });
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = COURSE_UNIFORMS_GLSL + WIND_GLSL + TREE_CROWN_GLSL + `attribute vec4 variety;
+    shader.vertexShader =
+      COURSE_UNIFORMS_GLSL +
+      WIND_GLSL +
+      TREE_CROWN_GLSL +
+      `attribute vec4 variety;
       varying vec2 vTip;
-      varying vec3 vShade;\n` + shader.vertexShader
-      .replace("#include <uv_vertex>", `#include <uv_vertex>
+      varying vec3 vShade;\n` +
+      shader.vertexShader
+        .replace(
+          "#include <uv_vertex>",
+          `#include <uv_vertex>
         float u = mix(uv.x, 1.0 - uv.x, step(0.5, fract(variety.y * 17.0)));
         vec2 tile = vec2(mod(variety.x, 2.0), 1.0 - floor(variety.x * 0.5));
         vTip = uv * 2.0 - 1.0;
-        vMapUv = (tile + 0.006 + 0.988 * vec2(u, uv.y)) * 0.5;`)
-      .replace("#include <project_vertex>", `
+        vMapUv = (tile + 0.006 + 0.988 * vec2(u, uv.y)) * 0.5;`
+        )
+        .replace(
+          "#include <project_vertex>",
+          `
         mat4 world = modelMatrix * instanceMatrix;
         vec3 p = world[3].xyz;
         vec2 direction = normalize(cameraPosition.xz - p.xz + vec2(0.001, 0.0));
@@ -56,12 +88,18 @@ export function createBoundaryTrees(
         vShade = tint * (1.0 - 0.17 * uWetness) * (vec3(0.87, 0.96, 1.11) * sky
           + vec3(1.19, 1.09, 0.78) * direct * (0.89 + 0.41 * lobe.z));
         vec4 mvPosition = viewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * mvPosition;`);
-    shader.fragmentShader = "varying vec3 vShade;\nvarying vec2 vTip;\nconst float vCrown = 1.0;\n" + shader.fragmentShader
-      .replace("#include <color_fragment>", `#include <color_fragment>
+        gl_Position = projectionMatrix * mvPosition;`
+        );
+    shader.fragmentShader =
+      "varying vec3 vShade;\nvarying vec2 vTip;\nconst float vCrown = 1.0;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `#include <color_fragment>
         diffuseColor.a *= 1.0 - smoothstep(0.91, 1.0, max(abs(vTip.x), vTip.y));
-        diffuseColor.rgb *= vShade;`)
-      .replace("#include <alphatest_fragment>", LEAF_EDGE_GLSL);
+        diffuseColor.rgb *= vShade;`
+        )
+        .replace("#include <alphatest_fragment>", LEAF_EDGE_GLSL);
   };
   let seed = 55614;
   const random = () => {
@@ -72,7 +110,7 @@ export function createBoundaryTrees(
     const roll = random();
     const tile = roll < 0.13 ? 0 : roll < 0.64 ? 1 : roll < 0.72 ? 2 : 3;
     const height = (smaller ? 6.5 : 8.5) + random() * (smaller ? 6 : 11);
-    return { x, z, height, width: height * (0.90 + random() * 0.33), tile, variation: random() };
+    return { x, z, height, width: height * (0.9 + random() * 0.33), tile, variation: random() };
   };
   const resources: { dispose(): void }[] = [atlas, material];
   const makeBatch = (trees: Tree[], destination: THREE.Group) => {
@@ -84,7 +122,8 @@ export function createBoundaryTrees(
     const canopyCount = trees.some(tree => tree.shrub) ? trees.filter(tree => !tree.shrub).length : 0;
     const shade = createSceneryShade(trees.length + canopyCount, destination === perimeter ? 0.54 : 0.32);
     let projected = trees.length;
-    const sun = uniforms.uSunDir.value, scales = new THREE.Vector3();
+    const sun = uniforms.uSunDir.value,
+      scales = new THREE.Vector3();
     const azimuth = Math.atan2(-sun.z, sun.x);
     const matrix = new THREE.Matrix4();
     trees.forEach((tree, i) => {
@@ -97,13 +136,17 @@ export function createBoundaryTrees(
       if (canopyCount && !tree.shrub) {
         // The sunlit edge of the site lies outside the dynamic shadow
         // camera. Lay the crown shade along the sun axis in the same batch.
-        const reach = tree.height * 0.48 / Math.max(0.32, sun.y);
+        const reach = (tree.height * 0.48) / Math.max(0.32, sun.y);
         matrix.makeRotationY(azimuth).scale(scales.set(1.42 * span, 1, span));
-        shade.setMatrixAt(projected++,
-          matrix.setPosition(tree.x - sun.x * reach, y + 0.023, tree.z - sun.z * reach));
+        shade.setMatrixAt(projected++, matrix.setPosition(tree.x - sun.x * reach, y + 0.023, tree.z - sun.z * reach));
       }
-      variety.setXYZW(i, tree.tile, tree.variation, exposure(tree, tree.x, y + tree.height * 0.32, tree.z),
-        exposure(tree, tree.x, y + tree.height * 0.89, tree.z));
+      variety.setXYZW(
+        i,
+        tree.tile,
+        tree.variation,
+        exposure(tree, tree.x, y + tree.height * 0.32, tree.z),
+        exposure(tree, tree.x, y + tree.height * 0.89, tree.z)
+      );
     });
     batch.computeBoundingSphere();
     resources.push(batch, geometry, shade);
@@ -126,9 +169,15 @@ export function createBoundaryTrees(
         const phase = x + z + s * 7.9;
         const depth = Math.sin(phase) > 0.33 ? -2.3 - 1.1 * Math.cos(phase) : 2.1 + Math.cos(phase);
         const height = 4.3 + 2 * Math.sin(phase * 0.69);
-        trees.push({ x: x + dx * s - dz * depth, z: z + dz * s + dx * depth,
-          height, width: height * (1.5 + 0.33 * Math.cos(phase)), tile: Math.sin(s + x) > 0 ? 1 : 3,
-          variation: 0.5 + 0.48 * Math.cos(phase * 3.15), shrub: true });
+        trees.push({
+          x: x + dx * s - dz * depth,
+          z: z + dz * s + dx * depth,
+          height,
+          width: height * (1.5 + 0.33 * Math.cos(phase)),
+          tile: Math.sin(s + x) > 0 ? 1 : 3,
+          variation: 0.5 + 0.48 * Math.cos(phase * 3.15),
+          shrub: true,
+        });
       }
       // The service lane lies midway between the rows of housing. Its
       // lower trees and the skyline trees are staggered so their crowns
@@ -137,12 +186,25 @@ export function createBoundaryTrees(
         const seed = Math.sin(x * 0.36 + z * 0.45 + u);
         const lane = 72 + seed * 1.7;
         const rise = 6.3 + 1.6 * Math.cos(z + x + u);
-        trees.push({ x: x + dx * u - dz * lane, z: z + dz * u + dx * lane,
-          height: rise, width: rise * 1.53, tile: seed < 0 ? 1 : 3, variation: 0.54 - 0.33 * seed, shrub: true });
+        trees.push({
+          x: x + dx * u - dz * lane,
+          z: z + dz * u + dx * lane,
+          height: rise,
+          width: rise * 1.53,
+          tile: seed < 0 ? 1 : 3,
+          variation: 0.54 - 0.33 * seed,
+          shrub: true,
+        });
         const depth = 144 + 10 * seed;
         const height = 8.8 + 3.3 * Math.cos(u + x + z);
-        trees.push({ x: x + dx * u - dz * depth, z: z + dz * u + dx * depth,
-          height, width: height * 1.46, tile: seed > 0 ? 1 : 3, variation: 0.5 + 0.45 * seed });
+        trees.push({
+          x: x + dx * u - dz * depth,
+          z: z + dz * u + dx * depth,
+          height,
+          width: height * 1.46,
+          tile: seed > 0 ? 1 : 3,
+          variation: 0.5 + 0.45 * seed,
+        });
       }
     }
     makeBatch(trees, perimeter);
@@ -151,7 +213,7 @@ export function createBoundaryTrees(
   const trees = [];
   for (let i = 0; i < (detailed ? 72 : 48); i++) {
     const cluster = i % 8;
-    const x = paddock.x - paddock.halfX - 9 + cluster * (paddock.halfX + 9) * 2 / 7 + (random() - 0.5) * 17;
+    const x = paddock.x - paddock.halfX - 9 + (cluster * (paddock.halfX + 9) * 2) / 7 + (random() - 0.5) * 17;
     trees.push(makeTree(x, rear + 8 + random() * 17, true));
   }
   // Mature canopies rise behind the gallery. Keep a lower belt by the plaza,
@@ -167,7 +229,7 @@ export function createBoundaryTrees(
     for (const sign of [-1, 1]) {
       if (i % 12 < 3) continue;
       const side = paddock.x + sign * (paddock.halfX + 12 + random() * 24);
-      trees.push(makeTree(side, rear - i / count * 127 + random() * 9, random() < 0.51));
+      trees.push(makeTree(side, rear - (i / count) * 127 + random() * 9, random() < 0.51));
     }
   }
   makeBatch(trees, grove);

@@ -1,7 +1,16 @@
 import * as THREE from "three";
 import type { TrackSurface } from "../../../utils/raceCourse";
 import {
-  COURSE_SECTIONS, DIRT_CHUTE, DIRT_1200_TURF_END, DIRT_HALF_WIDTH, FINISH_S, NAKAYAMA_INNER, TURF_HALF_WIDTH, dirtEntryAt, nearestCoursePoint, tracksideOffset,
+  COURSE_SECTIONS,
+  DIRT_CHUTE,
+  DIRT_1200_TURF_END,
+  DIRT_HALF_WIDTH,
+  FINISH_S,
+  NAKAYAMA_INNER,
+  TURF_HALF_WIDTH,
+  dirtEntryAt,
+  nearestCoursePoint,
+  tracksideOffset,
   type CoursePath,
 } from "../../../utils/trackPath";
 import { createDirtMaterial } from "./dirt";
@@ -79,7 +88,7 @@ export const trackMatrix = (
   turn = 0,
   scale = 1,
   out = new THREE.Matrix4(),
-  path: CoursePath = TRACK,
+  path: CoursePath = TRACK
 ): THREE.Matrix4 => {
   const p = path.pointAt(s, lateral, trackScratch);
   trackQuat.setFromAxisAngle(trackUp, Math.atan2(-p.dirZ, p.dirX) + turn);
@@ -89,7 +98,13 @@ export const trackMatrix = (
 };
 
 /** 物をコース上の位置に置く（位置と向き） */
-export const placeOnTrack = (object: THREE.Object3D, s: number, lateral: number, turn = 0, path: CoursePath = TRACK) => {
+export const placeOnTrack = (
+  object: THREE.Object3D,
+  s: number,
+  lateral: number,
+  turn = 0,
+  path: CoursePath = TRACK
+) => {
   const p = path.pointAt(s, lateral, trackScratch);
   object.position.set(p.x, p.y + object.position.y, p.z);
   object.rotation.set(0, Math.atan2(-p.dirZ, p.dirX) + turn, 0);
@@ -102,7 +117,8 @@ const GROUND_STEP = GROUND_SIZE / GROUND_DIVISIONS;
 const groundElevations = new Float32Array((GROUND_DIVISIONS + 1) ** 2);
 for (let row = 0; row <= GROUND_DIVISIONS; row++) {
   for (let col = 0; col <= GROUND_DIVISIONS; col++) {
-    const x = GROUND_MIN + col * GROUND_STEP, z = GROUND_MIN + row * GROUND_STEP;
+    const x = GROUND_MIN + col * GROUND_STEP,
+      z = GROUND_MIN + row * GROUND_STEP;
     if (x < -260 || x > 580 || z < -70 || z > 560) continue;
     const closest = nearestCoursePoint(x, z);
     const falloff = 1 - THREE.MathUtils.smoothstep(closest.distance, 18, 44);
@@ -123,24 +139,30 @@ for (const section of COURSE_SECTIONS) {
     const maxRow = Math.min(GROUND_DIVISIONS, Math.ceil((p.z + radius - GROUND_MIN) / GROUND_STEP));
     for (let row = minRow; row <= maxRow; row++) {
       for (let col = minCol; col <= maxCol; col++) {
-        const x = GROUND_MIN + col * GROUND_STEP, z = GROUND_MIN + row * GROUND_STEP;
+        const x = GROUND_MIN + col * GROUND_STEP,
+          z = GROUND_MIN + row * GROUND_STEP;
         if ((p.x - x) ** 2 + (p.z - z) ** 2 > radius ** 2) continue;
         const i = row * (GROUND_DIVISIONS + 1) + col;
-        groundElevations[i] = Math.min(groundElevations[i], p.y - 0.10);
+        groundElevations[i] = Math.min(groundElevations[i], p.y - 0.1);
       }
     }
   }
 }
 
 function terrainHeightAt(x: number, z: number) {
-  const gx = (x - GROUND_MIN) / GROUND_STEP, gz = (z - GROUND_MIN) / GROUND_STEP;
-  const col = Math.floor(gx), row = Math.floor(gz);
+  const gx = (x - GROUND_MIN) / GROUND_STEP,
+    gz = (z - GROUND_MIN) / GROUND_STEP;
+  const col = Math.floor(gx),
+    row = Math.floor(gz);
   if (col < 0 || row < 0 || col >= GROUND_DIVISIONS || row >= GROUND_DIVISIONS) return 0;
   const i = row * (GROUND_DIVISIONS + 1) + col;
-  const a = groundElevations[i], b = groundElevations[i + GROUND_DIVISIONS + 1];
-  const c = groundElevations[i + GROUND_DIVISIONS + 2], d = groundElevations[i + 1];
-  const u = gx - col, v = gz - row;
-  return u + v <= 1 ? a + (d-a)*u + (b-a)*v : c + (b-c)*(1-u) + (d-c)*(1-v);
+  const a = groundElevations[i],
+    b = groundElevations[i + GROUND_DIVISIONS + 1];
+  const c = groundElevations[i + GROUND_DIVISIONS + 2],
+    d = groundElevations[i + 1];
+  const u = gx - col,
+    v = gz - row;
+  return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
 }
 
 /** Sample the actual terrain beneath the course-side structures. */
@@ -152,8 +174,15 @@ export function sceneryGroundY(x: number, z: number, skip?: TrackSurface) {
   return Math.max(ground, THREE.MathUtils.lerp(near.y - vergeDrop(near.section), ground - 0.015, slope));
 }
 
-export function placeTrackside(object: THREE.Object3D, path: CoursePath, s: number, preferred: number, turn: number, radius: number,
-  skip?: "dirt") {
+export function placeTrackside(
+  object: THREE.Object3D,
+  path: CoursePath,
+  s: number,
+  preferred: number,
+  turn: number,
+  radius: number,
+  skip?: "dirt"
+) {
   const lateral = tracksideOffset(path, s, preferred, radius, skip);
   const y = object.position.y;
   placeOnTrack(object, s, lateral, turn, path);
@@ -324,7 +353,9 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
   const wear = track(createTurfWear());
   const turfMat = track(createTurfMaterial(turfDetail, courseUniforms, TURF_STRIPE_PERIOD, wear));
   const wetMirror = track(new WetMirror());
-  const dirtMat = track(createDirtMaterial(courseUniforms, { detail: dirtDetail, trackHalfWidth: DIRT_HALF_WIDTH, wetMirror }));
+  const dirtMat = track(
+    createDirtMaterial(courseUniforms, { detail: dirtDetail, trackHalfWidth: DIRT_HALF_WIDTH, wetMirror })
+  );
   const ribbons = COURSE_SECTIONS.flatMap(section => {
     const shoulder = createTrackRibbon(section, true, terrainHeightAt);
     const course = createTrackRibbon(section, false, terrainHeightAt);
@@ -342,7 +373,7 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
       period: 112,
       stripePeriod: TURF_STRIPE_PERIOD,
       bladeHeight,
-      bladeWidth: 0.010,
+      bladeWidth: 0.01,
       color: "#68763d",
     })
   );
@@ -375,7 +406,7 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
   const forward = new THREE.Vector3();
   const across = new THREE.Vector3();
   const localUp = new THREE.Vector3();
-  const railMatrix = ({a, b, inner}: RailSegment) => {
+  const railMatrix = ({ a, b, inner }: RailSegment) => {
     forward.set(b.x - a.x, b.y - a.y, b.z - a.z);
     across.crossVectors(forward, trackUp).normalize();
     const tubeHeight = inner ? 1.037 : 1.045;
@@ -385,7 +416,8 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
   const layoutFor = (chute?: CoursePath) => {
     const cached = railLayouts.get(chute);
     if (cached) return cached;
-    const turf: RailSegment[] = [], dirt: RailSegment[] = [];
+    const turf: RailSegment[] = [],
+      dirt: RailSegment[] = [];
     const rails = createRaceRails(chute, turf, dirt);
     const layout = {
       inner: rails.filter(rail => rail.inner).map(railMatrix),
@@ -426,7 +458,14 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
       }
     };
     group.add(posts, railBars);
-    return { group, setTurf, dispose() { posts.dispose(); railBars.dispose(); } };
+    return {
+      group,
+      setTurf,
+      dispose() {
+        posts.dispose();
+        railBars.dispose();
+      },
+    };
   };
 
   let activeRails: ReturnType<typeof createModelRails> | undefined;
@@ -467,17 +506,17 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
   let disposed = false;
   // 内ラチは内馬場側（+Z。1 番の馬が走る側）、外ラチはスタンド側（-Z）
   loadModel("rails.glb")
-    .then((gltf) => {
+    .then(gltf => {
       if (disposed) return;
       railModel = gltf;
       replaceRails(currentChute);
     })
-    .catch((error) => {
+    .catch(error => {
       railModel = undefined;
       console.warn("Failed to load rail models", error);
     });
   loadModel("turf-vision.glb")
-    .then((gltf) => {
+    .then(gltf => {
       if (disposed) return;
       const structure = createVisionStructure(gltf, courseUniforms);
       receiveStandShadow(structure.group, courseUniforms);
@@ -486,16 +525,17 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
         const frame = index === 0 ? structure.group : structure.group.clone();
         // Geometry and materials are shared. A cloned instanced mesh
         // allocates its own instance buffers for the service deck.
-        if (index !== 0) frame.traverse(node => {
-          if (node instanceof THREE.InstancedMesh) disposables.push(node);
-        });
+        if (index !== 0)
+          frame.traverse(node => {
+            if (node instanceof THREE.InstancedMesh) disposables.push(node);
+          });
         frame.position.set(x, 0, z);
         frame.rotation.y = Math.PI;
         courseOnly.add(frame);
       });
       disposables.push(structure);
     })
-    .catch((error) => console.warn("Failed to load turf vision model", error));
+    .catch(error => console.warn("Failed to load turf vision model", error));
   const textures = track(createNakayamaTextures());
   const neighborhood = track(createNeighborhood(textures));
   const facilities = track(createNakayamaFacilities(textures));
@@ -533,7 +573,7 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
       simpleVisionStructure.add(leg);
     }
   }
-  simpleVisionStructure.traverse((object) => {
+  simpleVisionStructure.traverse(object => {
     object.castShadow = true;
   });
   courseOnly.add(simpleVisionStructure);
@@ -592,7 +632,7 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
     uniforms: courseUniforms,
     dispose: () => {
       disposed = true;
-      disposables.forEach((d) => d.dispose());
+      disposables.forEach(d => d.dispose());
     },
   };
 };

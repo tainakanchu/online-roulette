@@ -7,19 +7,26 @@ export function easeBetween(t: number, start: number, end: number) {
 }
 
 /** Plan in finish-relative seconds using the resolved crossing order and actual run-out paths. */
-export function planCelebration(race: Pick<RaceSimulation, "winner" | "order">, line: RunningLine, finishSeconds: readonly number[], halfWidth: number) {
-  const winner = race.winner, second = race.order[1];
+export function planCelebration(
+  race: Pick<RaceSimulation, "winner" | "order">,
+  line: RunningLine,
+  finishSeconds: readonly number[],
+  halfWidth: number
+) {
+  const winner = race.winner,
+    second = race.order[1];
   if (second === undefined) return null;
   const crossing = finishSeconds[winner];
   const start = Math.max(1.9, finishSeconds[second] - crossing + 0.2);
   const sample = crossing + start;
   const xAt = (i: number) => line.runningDistance(i, line.distanceAt(i, sample));
-  const wx = xAt(winner), wz = line.lateralAt(winner, sample);
+  const wx = xAt(winner),
+    wz = line.lateralAt(winner, sample);
   const finished = race.order.slice(1).filter(i => finishSeconds[i] <= sample);
   const gap = (i: number) => Math.hypot(xAt(i) - wx, line.lateralAt(i, sample) - wz);
   for (const partner of finished.sort((a, b) => gap(a) - gap(b))) {
     const dz = line.lateralAt(partner, sample) - wz;
-    const side: -1 | 1 = Math.abs(dz) > 0.10 ? (dz > 0 ? 1 : -1) : (wz > 0 ? -1 : 1);
+    const side: -1 | 1 = Math.abs(dz) > 0.1 ? (dz > 0 ? 1 : -1) : wz > 0 ? -1 : 1;
     const meet = Math.max(6.45, start + 2.6 + 0.12 * Math.abs(xAt(partner) - wx) + 0.34 * Math.abs(dz));
     const plan = { winner, partner, side, start, meet, end: meet + 2.45, halfWidth };
     if (clearRunOut(plan, race.order, line, crossing)) return plan;
@@ -34,7 +41,9 @@ const CHECK_STEP = 1 / 15;
 /** Check the approach AND the return to the runners' own stopping places.
  * Skip the handshake in a packed field rather than displacing a third horse. */
 function clearRunOut(plan: Celebration, order: readonly number[], line: RunningLine, crossing: number): boolean {
-  const x: number[] = [], z: number[] = [], priorLane: number[] = [];
+  const x: number[] = [],
+    z: number[] = [],
+    priorLane: number[] = [];
   const pair = [plan.winner, plan.partner];
   for (let t = plan.start; t < plan.end + RELEASE_SECONDS; t += CHECK_STEP) {
     for (const i of order) {
@@ -65,7 +74,10 @@ export function rideTogether(plan: Celebration, t: number, x: number[], z: numbe
   if (w === 0) return;
   const middle = clamp((z[winner] + z[partner]) * 0.5, -halfWidth + 1.2, halfWidth - 1.2);
   const alongside = (x[winner] + x[partner]) * 0.5;
-  for (const [i, offset] of [[winner, -side], [partner, side]]) {
+  for (const [i, offset] of [
+    [winner, -side],
+    [partner, side],
+  ]) {
     x[i] += (alongside + (i === winner ? 0.09 : -0.09) - x[i]) * w;
     z[i] += (middle + offset * 0.63 - z[i]) * w;
   }

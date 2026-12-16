@@ -1,11 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  BATTLE_CHUNK_SIZE,
-  battleRows,
-  createBattleCounter,
-  formatBattle,
-  runBattle,
-} from "../lib/battle.js";
+import { BATTLE_CHUNK_SIZE, battleRows, createBattleCounter, formatBattle, runBattle } from "../lib/battle.js";
 
 /** 決まった値を順に返す乱数 */
 const sequence = (values: number[]) => {
@@ -32,7 +26,7 @@ describe("createBattleCounter", () => {
     const counter = createBattleCounter(4, total);
     counter.advance(total);
     expect(counter.counts.reduce((a, b) => a + b, 0)).toBe(total);
-    counter.counts.forEach((c) => {
+    counter.counts.forEach(c => {
       expect(c / total).toBeGreaterThan(0.24);
       expect(c / total).toBeLessThan(0.26);
     });

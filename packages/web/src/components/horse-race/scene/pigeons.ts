@@ -71,7 +71,7 @@ export const loadPigeonModel = async (): Promise<PigeonModel> => {
  */
 const createFeatherMaterial = (detail: THREE.Data3DTexture, side: THREE.Side) => {
   const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, side });
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     shader.uniforms.uFeather = { value: detail };
     shader.vertexShader =
       "varying vec3 vFeatherLocal;\n" +
@@ -188,7 +188,7 @@ export class Pigeons {
     for (const name of PART_NAMES) {
       const node = model.parts.get(name);
       if (!node) continue;
-      const list = node.parts.map((part) => {
+      const list = node.parts.map(part => {
         const mesh = new THREE.InstancedMesh(part.geometry, materialFor(name, part), MAX_PIGEONS);
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.castShadow = true;
@@ -407,9 +407,9 @@ export class Pigeons {
   }
 
   dispose() {
-    for (const list of this.meshes.values()) list.forEach((mesh) => mesh.dispose());
-    this.materials.forEach((material) => material.dispose());
+    for (const list of this.meshes.values()) list.forEach(mesh => mesh.dispose());
+    this.materials.forEach(material => material.dispose());
     this.detail.dispose();
-    for (const node of this.model.parts.values()) node.parts.forEach((part) => part.geometry.dispose());
+    for (const node of this.model.parts.values()) node.parts.forEach(part => part.geometry.dispose());
   }
 }

@@ -1,8 +1,17 @@
-import { courseGraphic, distancePosts, fieldMarkers, fieldDirectionInView, FieldTurn, turnMarker } from "../broadcastLayout";
+import { expect, it } from "vitest";
+import {
+  courseGraphic,
+  distancePosts,
+  fieldMarkers,
+  fieldDirectionInView,
+  FieldTurn,
+  turnMarker,
+} from "../broadcastLayout";
 
 it.each([2, 3, 16, 18])("keeps all %i numbers in rank order, legible in a packed finish", count => {
   const runners = Array.from({ length: count }, (_, i) => ({
-    meters: i === 0 ? 600 : 575 - 0.01 * i, laneFraction: (i % 3) * 0.02,
+    meters: i === 0 ? 600 : 575 - 0.01 * i,
+    laneFraction: (i % 3) * 0.02,
   }));
   const { radius, points } = fieldMarkers(runners, 340, 54, 11);
   points.forEach((point, i) => {
@@ -19,8 +28,10 @@ it("tracks the starting chute and the finish uphill on the selected course", () 
   const map = courseGraphic("dirt", 1200);
   for (let m = 0; m <= 1200; m++) {
     const p = map.at(m);
-    expect(p.x).toBeGreaterThan(-0.001); expect(p.x).toBeLessThan(1.001);
-    expect(p.y).toBeGreaterThan(-0.001); expect(p.y).toBeLessThan(1.001);
+    expect(p.x).toBeGreaterThan(-0.001);
+    expect(p.x).toBeLessThan(1.001);
+    expect(p.y).toBeGreaterThan(-0.001);
+    expect(p.y).toBeLessThan(1.001);
   }
   expect(map.gradeAt(1200 - 125)).toBe(2);
   expect(map.at(1210)).toEqual(map.finish);
@@ -35,7 +46,8 @@ it("follows the horse's projected travel and holds the last side in a head-on sh
 });
 
 it("turns along an arc, preserves the current pose on a second cut and settles on the new side", () => {
-  const turn = new FieldTurn(), p = { x: 180, y: 23 };
+  const turn = new FieldTurn(),
+    p = { x: 180, y: 23 };
   turn.face(-1, 100);
   const mark = (t: number) => turnMarker(p, 200, 64, 10, turn.sample(t));
   expect(mark(100).x).toBe(20);
@@ -53,7 +65,11 @@ it("turns along an arc, preserves the current pose on a second cut and settles o
 
 it("moves the 900 m post past each bib at its crossing, including between leaderboard updates", () => {
   const runners = [498, 488, 482].map(meters => ({ meters, laneFraction: 0.4 }));
-  const points = [{ x: 277, y: 20 }, { x: 155, y: 34 }, { x: 62, y: 40 }];
+  const points = [
+    { x: 277, y: 20 },
+    { x: 155, y: 34 },
+    { x: 62, y: 40 },
+  ];
   const marker = (lead: number) => distancePosts(runners, points, 320, 1400, lead).find(p => p.remaining === 900);
   expect(marker(500)?.x).toBe(277);
   expect(marker(505)?.x).toBeGreaterThan(155);

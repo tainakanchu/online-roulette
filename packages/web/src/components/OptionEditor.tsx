@@ -47,11 +47,7 @@ export const OptionEditor: FC<OptionEditorProps> = ({
       <div className="option-editor-header">
         <h2 className="section-title">✏️ {t("input.title")}</h2>
         <div className="option-editor-tools">
-          <button
-            type="button"
-            className="option-tool-button"
-            onClick={onToggleBulkEdit}
-          >
+          <button type="button" className="option-tool-button" onClick={onToggleBulkEdit}>
             ✎ {t("ui.bulk")}
           </button>
           <button
@@ -68,14 +64,9 @@ export const OptionEditor: FC<OptionEditorProps> = ({
       <div className="chip-tray">
         {options.map((label, index) => {
           const color = COLORS[index % COLORS.length];
-          const textColor =
-            getColorBrightness(color) > 128 ? "#1a1330" : "#ffffff";
+          const textColor = getColorBrightness(color) > 128 ? "#1a1330" : "#ffffff";
           return (
-            <span
-              key={`${index}-${label}`}
-              className="chip"
-              style={{ background: color, color: textColor }}
-            >
+            <span key={`${index}-${label}`} className="chip" style={{ background: color, color: textColor }}>
               {label}
               <button
                 type="button"
@@ -89,9 +80,7 @@ export const OptionEditor: FC<OptionEditorProps> = ({
             </span>
           );
         })}
-        {!hasOptions && (
-          <span className="chip-tray-empty">{t("ui.empty")}</span>
-        )}
+        {!hasOptions && <span className="chip-tray-empty">{t("ui.empty")}</span>}
       </div>
 
       <div className="option-add-row">
@@ -139,12 +128,7 @@ export const OptionEditor: FC<OptionEditorProps> = ({
           disabled={disabled}
           className="shuffle-count-input"
         />
-        <button
-          type="button"
-          className="shuffle-button"
-          onClick={onShuffle}
-          disabled={!canShuffle}
-        >
+        <button type="button" className="shuffle-button" onClick={onShuffle} disabled={!canShuffle}>
           🔀 {t("input.shuffle")}
         </button>
       </div>

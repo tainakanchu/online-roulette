@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { Object3D, Vector3 } from "three";
 import { gallopEarTurn, HorseWalk, poseEar } from "../horseGait";
 import { SOLE_CENTER, SOLE_DEPTH, supportHoof } from "../hoofSupport";
@@ -7,7 +8,8 @@ const hipX = [-0.64, -0.64, 0.62, 0.62];
 const hipZ = [-0.23, 0.23, -0.225, 0.225];
 
 it("swivels each ear out from the poll without folding it across the forelock", () => {
-  const ear = new Object3D(), tip = new Vector3();
+  const ear = new Object3D(),
+    tip = new Vector3();
   for (const seed of [0, 0xffffffff, 2475652791, 3303216448, 2799717662]) {
     for (const side of [-1, 1]) {
       for (const gallop of [0, 0.5, 1]) {
@@ -24,9 +26,11 @@ it("swivels each ear out from the poll without folding it across the forelock", 
 
 it("turns each ear independently before the drive and releases it on run-out", () => {
   const turn = (side: number, effort: number, runOut: number) =>
-    Array.from({ length: 240 }, (_, i) => gallopEarTurn(i * TAU / 16, 213, side, effort, runOut));
-  const left = turn(-1, 0.2, 0), right = turn(1, 0.2, 0);
-  const drive = turn(-1, 1, 0), rest = turn(-1, 0, 1);
+    Array.from({ length: 240 }, (_, i) => gallopEarTurn((i * TAU) / 16, 213, side, effort, runOut));
+  const left = turn(-1, 0.2, 0),
+    right = turn(1, 0.2, 0);
+  const drive = turn(-1, 1, 0),
+    rest = turn(-1, 0, 1);
   expect(left.some((x, i) => Math.abs(x - right[i]) > 0.1)).toBe(true);
   expect(drive.every((x, i) => x > left[i] && x > rest[i])).toBe(true);
   expect(turn(-1, 0.2, 0)).toEqual(left);
@@ -34,7 +38,10 @@ it("turns each ear independently before the drive and releases it on run-out", (
 
 it("walks in four beats with two or three supports and clears the same-side hind foot", () => {
   const contacts: number[] = [];
-  let minDown = 4, maxDown = 0, minGap = Infinity, minHeight = Infinity;
+  let minDown = 4,
+    maxDown = 0,
+    minGap = Infinity,
+    minHeight = Infinity;
   // The longest stride with a late forefoot lift is the tightest pass.
   for (const seed of [0, 47, 152]) {
     const walk = new HorseWalk(seed);
@@ -42,11 +49,12 @@ it("walks in four beats with two or three supports and clears the same-side hind
     for (let step = 0; step < 400; step++) {
       let down = 0;
       for (let i = 0; i < 4; i++) {
-        const foot = walk.foot(i, TAU * step / 400, hipX[i], hipZ[i]);
+        const foot = walk.foot(i, (TAU * step) / 400, hipX[i], hipZ[i]);
         if (foot.cycle < 0.0025 - 1e-9) contacts.push(i);
         const x = hipX[i] + foot.reach;
         const support = supportHoof(x, foot.lift, foot.pitch, 0, { ankleY: 0, pitch: 0 });
-        const c = Math.cos(foot.pitch), s = Math.sin(foot.pitch);
+        const c = Math.cos(foot.pitch),
+          s = Math.sin(foot.pitch);
         const height = support.ankleY - SOLE_DEPTH * c + (s < 0 ? 0.126 : -0.012) * s;
         if (height < 1e-6) down++;
         minHeight = Math.min(minHeight, height);
@@ -54,7 +62,8 @@ it("walks in four beats with two or three supports and clears the same-side hind
         centers[i].y = support.ankleY + SOLE_CENTER * s - 0.136 * c;
       }
       for (const i of [0, 1]) {
-        const a = centers[i], b = centers[i + 2];
+        const a = centers[i],
+          b = centers[i + 2];
         minGap = Math.min(minGap, Math.hypot(a.x - b.x, a.y - b.y));
       }
       minDown = Math.min(minDown, down);
@@ -70,18 +79,24 @@ it("walks in four beats with two or three supports and clears the same-side hind
 it.each([0, 1 / 16])("rolls around a planted toe at curvature %s, including while speed changes", curvature => {
   const walk = new HorseWalk(17);
   const anchors = hipX.map(() => ({ x: 0, z: 0, down: false }));
-  let distance = 0, phase = 0, slip = 0, pushes = 0;
+  let distance = 0,
+    phase = 0,
+    slip = 0,
+    pushes = 0;
   for (let i = 0; i < 240; i++) {
     // The actual ring speed can be different from the smoothed animation speed.
     distance += (i < 100 ? 1.47 : 1.69) / 60;
-    const yaw = distance * curvature, c = Math.cos(yaw), s = Math.sin(yaw);
+    const yaw = distance * curvature,
+      c = Math.cos(yaw),
+      s = Math.sin(yaw);
     const root = curvature ? { x: s / curvature, z: (c - 1) / curvature } : { x: distance, z: 0 };
     phase += walk.advance(1 / 60, 1.52, root, yaw);
     for (let j = 0; j < 4; j++) {
       const foot = walk.foot(j, phase, hipX[j], hipZ[j]);
       const x = hipX[j] + foot.reach + 0.126 * Math.cos(foot.pitch) + SOLE_DEPTH * Math.sin(foot.pitch);
       const z = hipZ[j] + foot.lateral;
-      const worldX = root.x + x * c + z * s, worldZ = root.z + z * c - x * s;
+      const worldX = root.x + x * c + z * s,
+        worldZ = root.z + z * c - x * s;
       const anchor = anchors[j];
       const down = foot.lift === 0 && foot.pitch <= 0;
       if (down && anchor.down) {
@@ -106,7 +121,8 @@ it("lowers the withers as the head rises, with separate ear movements that settl
   walk.pose(doubleSupport + Math.PI / 2, 2.3);
   expect(walk.pitch).toBeGreaterThan(0);
   expect(high - walk.neckPitch - walk.pitch).toBeGreaterThan(0.15);
-  let left = 0, right = 0;
+  let left = 0,
+    right = 0;
   for (let i = 0; i < 180; i++) {
     walk.pose(i / 3, i / 15);
     const difference = walk.ears[0] - walk.ears[1];
@@ -126,7 +142,8 @@ it("steps the feet into the standing pose instead of dragging all four across th
   const walk = new HorseWalk(47);
   let phase = walk.advance(1 / 60, 1.52, root, 0);
   const anchors = hipX.map(() => ({ x: 0, down: false }));
-  let slip = 0, fewest = 4;
+  let slip = 0,
+    fewest = 4;
   for (let frame = 0; frame < 34; frame++) {
     phase += walk.advance(1 / 60, 1.52 * Math.exp(-frame / 10), root, 0);
     let supports = 0;

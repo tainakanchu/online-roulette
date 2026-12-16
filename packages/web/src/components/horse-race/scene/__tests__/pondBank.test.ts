@@ -1,5 +1,15 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
-import { bankBranches, chaseOffset, chaseRailAt, chaseShrubs, infieldMap, mapArea, serviceOffset, serviceSpurs } from "../infieldLayout";
+import {
+  bankBranches,
+  chaseOffset,
+  chaseRailAt,
+  chaseShrubs,
+  infieldMap,
+  mapArea,
+  serviceOffset,
+  serviceSpurs,
+} from "../infieldLayout";
 import { createPondBank, shoreRadius } from "../pondBank";
 import { createCourseUniforms } from "../surfaceCommon";
 import { NAKAYAMA_DIRT } from "../../../../utils/trackPath";
@@ -13,7 +23,7 @@ it("keeps the wet bank inside the water disc and beds the outside into the slopi
   const { position, normal, color } = bank.geometry.attributes;
   const minRadius = Math.cos(Math.PI / 128); // Water disc chord midpoints
   for (let i = 0; i < 320; ++i) {
-    const angle = i * Math.PI * 2 / 320;
+    const angle = (i * Math.PI * 2) / 320;
     const r = shoreRadius(angle);
     expect(r).toBeLessThan(minRadius);
     const start = i * 8;
@@ -22,7 +32,8 @@ it("keeps the wet bank inside the water disc and beds the outside into the slopi
     expect(position.getY(start + 5)).toBeGreaterThan(0.3);
     expect(normal.getY(start + 5)).toBeGreaterThan(0);
     const end = start + 7;
-    const x = position.getX(end), z = position.getZ(end);
+    const x = position.getX(end),
+      z = position.getZ(end);
     expect(position.getY(end)).toBeLessThan(ground(x, z));
     expect(Math.hypot((x - pond.x) / pond.radiusX, (z - pond.z) / pond.radiusZ)).toBeGreaterThan(1);
   }
@@ -30,7 +41,8 @@ it("keeps the wet bank inside the water disc and beds the outside into the slopi
   expect(normal.array.every(Number.isFinite)).toBe(true);
   // The outer grass ring crosses a planted shoulder at the east end and
   // a clear sightline at the near bank. Only the grass receives contact.
-  const shoulder = 0, clearing = 240 * 8;
+  const shoulder = 0,
+    clearing = 240 * 8;
   expect(color.getY(shoulder + 6)).toBeLessThan(0.5 * color.getY(clearing + 6));
   expect(color.getY(shoulder + 3)).toBeGreaterThan(0.7 * color.getY(clearing + 3));
   bank.geometry.dispose();
@@ -45,9 +57,13 @@ it("keeps the evergreen cutouts on the crown and shoulders without cutting holes
   try {
     const { uv, position, normal } = bank.geometry.attributes;
     const index = bank.geometry.index!;
-    let shoulders = 0, crowns = 0, outside = 0, mixed = 0;
+    let shoulders = 0,
+      crowns = 0,
+      outside = 0,
+      mixed = 0;
     for (let i = 0; i < uv.count; i++) {
-      const u = uv.getX(i), v = uv.getY(i);
+      const u = uv.getX(i),
+        v = uv.getY(i);
       if (u === 0 && v === 0) continue;
       // Only the bottom-right evergreen tile, inset on every edge.
       if (i < 320 * 8 || u <= 0.75 || u >= 1 || v <= 0 || v >= 0.5 || normal.getY(i) <= 0) outside++;
@@ -59,7 +75,7 @@ it("keeps the evergreen cutouts on the crown and shoulders without cutting holes
     // ground to a leaf UV would interpolate through the flower tiles.
     for (let i = 0; i < index.count; i += 3) {
       const u = uv.getX(index.getX(i)) > 0;
-      if (u !== (uv.getX(index.getX(i + 1)) > 0) || u !== (uv.getX(index.getX(i + 2)) > 0)) mixed++;
+      if (u !== uv.getX(index.getX(i + 1)) > 0 || u !== uv.getX(index.getX(i + 2)) > 0) mixed++;
     }
     expect(outside).toBe(0);
     expect(mixed).toBe(0);
@@ -74,7 +90,7 @@ it("keeps the evergreen cutouts on the crown and shoulders without cutting holes
 
 it("keeps the vehicle entrances clear and shades the clipped shrubs at their actual roots", () => {
   const pixels = infieldMap([], { x: 0.4, y: 1, z: 0.3 });
-  for (const {x, z, radius, height, spread} of chaseShrubs) {
+  for (const { x, z, radius, height, spread } of chaseShrubs) {
     const col = Math.floor((x - mapArea.x) * mapArea.scale);
     const row = Math.floor((z - mapArea.z) * mapArea.scale);
     const offset = (row * mapArea.width + col) * 2;
@@ -119,7 +135,8 @@ it("beds the spreading crowns into both sides of a sloping bank", () => {
     const roots = new Set<number>();
     let top = 0;
     for (let i = 0; i < pos.count; i++) {
-      const dx = pos.getX(i) - x, dz = pos.getZ(i) - z;
+      const dx = pos.getX(i) - x,
+        dz = pos.getZ(i) - z;
       if (dx * dx + dz * dz > radius * radius) continue;
       const rise = pos.getY(i) - ground(pos.getX(i), pos.getZ(i));
       if (rise < 0) roots.add((dx < 0 ? 1 : 0) + (dz < 0 ? 2 : 0));

@@ -41,8 +41,7 @@ const createShakaBuffer = (sampleRate: number): AudioBuffer => {
   const attackSamples = Math.floor(sampleRate * ATTACK_SEC);
   const decaySamples = Math.floor(sampleRate * DECAY_SEC);
 
-  const totalSamples =
-    burstSamples + innerGapSamples + burstSamples + tailGapSamples;
+  const totalSamples = burstSamples + innerGapSamples + burstSamples + tailGapSamples;
 
   const buffer = new AudioBuffer({
     numberOfChannels: 1,

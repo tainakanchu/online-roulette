@@ -53,12 +53,7 @@ import {
   type TrackSurface,
 } from "../utils/raceCourse";
 import { changeWindForGoing, createRaceWind, parseWindPreset, resolveRaceWind } from "../utils/raceWind";
-import {
-  fetchGitHubActivity,
-  GitHubFetchError,
-  isValidLogin,
-  normalizeLogin,
-} from "../utils/githubActivity";
+import { fetchGitHubActivity, GitHubFetchError, isValidLogin, normalizeLogin } from "../utils/githubActivity";
 import { QUERY_KEYS, readQueryParam, writeQueryParams } from "../utils/urlQuery";
 
 const ACTIVITY_TTL_MS = 60 * 60 * 1000;
@@ -111,8 +106,7 @@ export const useRaceCard = (options: string[]) => {
   const wind = resolveRaceWind(windPreset, automaticWind);
   const [history, setHistory] = useState<RaceRecord[]>(loadRaceHistory);
   const [logins, setLogins] = useState<Record<string, string>>(loadGitHubLogins);
-  const [activityCache, setActivityCache] =
-    useState<Record<string, CachedActivity>>(loadActivityCache);
+  const [activityCache, setActivityCache] = useState<Record<string, CachedActivity>>(loadActivityCache);
   const [githubStatus, setGithubStatus] = useState<Record<string, GitHubStatus>>({});
 
   const names = useMemo(() => options.slice(0, MAX_HORSES), [options]);
@@ -168,7 +162,7 @@ export const useRaceCard = (options: string[]) => {
 
   const setGoing = useCallback((value: TrackGoing) => {
     setGoingState(value);
-    setAutomaticWind((current) => changeWindForGoing(current, value));
+    setAutomaticWind(current => changeWindForGoing(current, value));
   }, []);
 
   const buildField = useCallback(
@@ -176,13 +170,8 @@ export const useRaceCard = (options: string[]) => {
       names.map((name, index) => {
         const finishes = recentFinishes(name, records);
         const login = getOwnValue(logins, name) ?? "";
-        const activity = login
-          ? (getOwnValue(activityCache, login.toLowerCase())?.activity ?? null)
-          : null;
-        const rating = computeRating(
-          formScore(finishes),
-          activity ? activityScore(activity) : null
-        );
+        const activity = login ? (getOwnValue(activityCache, login.toLowerCase())?.activity ?? null) : null;
+        const rating = computeRating(formScore(finishes), activity ? activityScore(activity) : null);
         return {
           index,
           number: index + 1,
@@ -202,12 +191,15 @@ export const useRaceCard = (options: string[]) => {
 
   const base = useMemo(() => buildField(history), [buildField, history]);
   const target = raceTarget(distance);
-  const inputFor = useCallback((field: typeof base): OddsInput => [
-    field.map((b) => b.strength),
-    field.map((b) => b.style),
-    target,
-    field.length > 10 ? 500 : 900,
-  ], [target]);
+  const inputFor = useCallback(
+    (field: typeof base): OddsInput => [
+      field.map(b => b.strength),
+      field.map(b => b.style),
+      target,
+      field.length > 10 ? 500 : 900,
+    ],
+    [target]
+  );
   const input = useMemo(() => inputFor(base), [inputFor, base]);
   const key = useMemo(() => JSON.stringify(input), [input]);
   const pending = useRef<PredictionJob | undefined>(undefined);
@@ -218,19 +210,24 @@ export const useRaceCard = (options: string[]) => {
   useEffect(() => cancelPrediction, [cancelPrediction]);
 
   // 発走時には着順が決まっている。履歴や表示中の印は確定まで変えない。
-  const prepareNextRace = useCallback((order: string[]) => {
-    cancelPrediction();
-    const next = inputFor(buildField([{ distance, order, timestamp: 0 }, ...history]));
-    const nextKey = JSON.stringify(next);
-    if (nextKey === key) return;
-    const job: PredictionJob = { key: nextKey };
-    pending.current = job;
-    job.cancel = prepareOdds(next, (values) => { job.values = values; });
-  }, [buildField, cancelPrediction, distance, history, inputFor, key]);
+  const prepareNextRace = useCallback(
+    (order: string[]) => {
+      cancelPrediction();
+      const next = inputFor(buildField([{ distance, order, timestamp: 0 }, ...history]));
+      const nextKey = JSON.stringify(next);
+      if (nextKey === key) return;
+      const job: PredictionJob = { key: nextKey };
+      pending.current = job;
+      job.cancel = prepareOdds(next, values => {
+        job.values = values;
+      });
+    },
+    [buildField, cancelPrediction, distance, history, inputFor, key]
+  );
 
   const [forecast, setForecast] = useState<Forecast>();
   const probabilities = useMemo(
-    () => forecast?.key === key ? forecast.values : estimateWinProbabilities(...input),
+    () => (forecast?.key === key ? forecast.values : estimateWinProbabilities(...input)),
     // 同じ条件のまま抽選をやり直さない。key は全引数を含む。
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key]
@@ -248,16 +245,19 @@ export const useRaceCard = (options: string[]) => {
     }));
   }, [base, probabilities]);
 
-  const recordRace = useCallback((record: RaceRecord) => {
-    const job = pending.current;
-    setForecast(job?.values ? { key: job.key, values: job.values } : undefined);
-    cancelPrediction();
-    setHistory((prev) => {
-      const next = [record, ...prev];
-      saveRaceHistory(next);
-      return next;
-    });
-  }, [cancelPrediction]);
+  const recordRace = useCallback(
+    (record: RaceRecord) => {
+      const job = pending.current;
+      setForecast(job?.values ? { key: job.key, values: job.values } : undefined);
+      cancelPrediction();
+      setHistory(prev => {
+        const next = [record, ...prev];
+        saveRaceHistory(next);
+        return next;
+      });
+    },
+    [cancelPrediction]
+  );
 
   const clearHistory = useCallback(() => {
     cancelPrediction();
@@ -267,7 +267,7 @@ export const useRaceCard = (options: string[]) => {
   }, [cancelPrediction]);
 
   const setLogin = useCallback((name: string, value: string) => {
-    setLogins((prev) => {
+    setLogins(prev => {
       const login = normalizeLogin(value);
       const next = { ...prev, [name]: login };
       if (!login) delete next[name];
@@ -279,30 +279,28 @@ export const useRaceCard = (options: string[]) => {
   const fetchActivities = useCallback(async () => {
     const now = Date.now();
     const targets = Array.from(
-      new Set(
-        names.map((name) => getOwnValue(logins, name)).filter((login): login is string => !!login)
-      )
+      new Set(names.map(name => getOwnValue(logins, name)).filter((login): login is string => !!login))
     );
     for (const login of targets) {
       const key = login.toLowerCase();
       if (!isValidLogin(login)) {
-        setGithubStatus((prev) => ({ ...prev, [key]: "invalid" }));
+        setGithubStatus(prev => ({ ...prev, [key]: "invalid" }));
         continue;
       }
       const cached = getOwnValue(activityCache, key);
       if (cached && now - cached.fetchedAt < ACTIVITY_TTL_MS) continue;
-      setGithubStatus((prev) => ({ ...prev, [key]: "loading" }));
+      setGithubStatus(prev => ({ ...prev, [key]: "loading" }));
       try {
         const activity = await fetchGitHubActivity(login, now);
-        setActivityCache((prev) => {
+        setActivityCache(prev => {
           const next = { ...prev, [key]: { activity, fetchedAt: now } };
           saveActivityCache(next);
           return next;
         });
-        setGithubStatus((prev) => ({ ...prev, [key]: "idle" }));
+        setGithubStatus(prev => ({ ...prev, [key]: "idle" }));
       } catch (error) {
         const kind = error instanceof GitHubFetchError ? error.kind : "network";
-        setGithubStatus((prev) => ({ ...prev, [key]: kind }));
+        setGithubStatus(prev => ({ ...prev, [key]: kind }));
         if (kind === "rateLimited") break;
       }
     }

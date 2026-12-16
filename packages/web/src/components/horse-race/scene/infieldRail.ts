@@ -3,7 +3,10 @@ import { chaseBeamHeight, chaseRailPosts } from "./infieldLayout";
 import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
 import { BUMP_GLSL, type CourseUniforms } from "./surfaceCommon";
 
-const POST = 0, FOOT = 1, SLEEVE = 2, BEAM = 3;
+const POST = 0,
+  FOOT = 1,
+  SLEEVE = 2,
+  BEAM = 3;
 const varyings = /* glsl */ `
   centroid varying vec4 vTube;
   centroid varying vec4 vStation;
@@ -71,28 +74,47 @@ function enamel(uniforms: CourseUniforms) {
   const paint = new THREE.MeshStandardMaterial({ roughness: 0.51 });
   paint.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, noise3DUniform(), { uWetness: uniforms.uWetness });
-    shader.vertexShader = "attribute float fitting;\n" + varyings + shader.vertexShader
-      .replace("#include <begin_vertex>", `
+    shader.vertexShader =
+      "attribute float fitting;\n" +
+      varyings +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
         #include <begin_vertex>
         if (fitting == ${FOOT}.0) transformed.xz *= 0.90 - 0.20 * position.y;
         vTube = vec4(position, fitting);
         vStation = vec4((instanceMatrix * vec4(transformed, 1.0)).xyz, length(instanceMatrix[1].xyz));
-      `);
-    shader.fragmentShader = varyings + NOISE3D_GLSL + BUMP_GLSL + `
+      `
+      );
+    shader.fragmentShader =
+      varyings +
+      NOISE3D_GLSL +
+      BUMP_GLSL +
+      `
       uniform float uWetness;
       float railBand(float offset, float width, float pixel) {
         return (1.0 - smoothstep(width - pixel, width + pixel, abs(offset))) * min(1.0, width / pixel);
       }
-    ` + shader.fragmentShader
-      .replace("#include <color_fragment>", "#include <color_fragment>\n" + finish)
-      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-        roughnessFactor += 0.24 * (1.0 - exposed) - 0.13 * uWetness - 0.17 * metal;`)
-      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+    ` +
+      shader.fragmentShader
+        .replace("#include <color_fragment>", "#include <color_fragment>\n" + finish)
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
+        roughnessFactor += 0.24 * (1.0 - exposed) - 0.13 * uWetness - 0.17 * metal;`
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `#include <normal_fragment_maps>
         float fine = 1.0 - smoothstep(0.0035, 0.018, pixel);
-        normal = normalize(mix(normal, bumpNormal(-vViewPosition, normal, relief), fine));`)
-      .replace("#include <opaque_fragment>", `
+        normal = normalize(mix(normal, bumpNormal(-vViewPosition, normal, relief), fine));`
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `
         outgoingLight -= totalSpecular * (1.0 - exposed);
-        #include <opaque_fragment>`);
+        #include <opaque_fragment>`
+        );
   };
   return paint;
 }
@@ -110,8 +132,18 @@ export function createChaseRail(groundAt: (x: number, z: number) => number, unif
   const pose = new THREE.Object3D();
   const color = new THREE.Color();
   let i = 0;
-  function add(part: number, x: number, y: number, z: number, length: number, diameter: number,
-    yaw: number, roll: number, tint: string, fading: number) {
+  function add(
+    part: number,
+    x: number,
+    y: number,
+    z: number,
+    length: number,
+    diameter: number,
+    yaw: number,
+    roll: number,
+    tint: string,
+    fading: number
+  ) {
     pose.position.set(x, y, z);
     pose.rotation.set(0, yaw, roll, "YXZ");
     pose.scale.set(diameter, length, diameter);
@@ -124,15 +156,27 @@ export function createChaseRail(groundAt: (x: number, z: number) => number, unif
     const y = groundAt(a.x, a.z);
     const yaw = Math.atan2(-a.dirZ, a.dirX);
     const age = Math.cos(a.x * 1.31 - a.z * 2.49);
-    add(POST, a.x, y+0.44, a.z, 0.94, 0.111, yaw, 0, "#346454", 1 + 0.11 * age);
-    add(FOOT, a.x, y+0.041, a.z, 0.164, 0.194, yaw, 0, "#555c50", 1 - 0.14 * age);
-    add(SLEEVE, a.x, y+chaseBeamHeight, a.z, 0.214, 0.151, yaw, -Math.PI/2, "#c5cbc1", 1 + 0.08 * age);
+    add(POST, a.x, y + 0.44, a.z, 0.94, 0.111, yaw, 0, "#346454", 1 + 0.11 * age);
+    add(FOOT, a.x, y + 0.041, a.z, 0.164, 0.194, yaw, 0, "#555c50", 1 - 0.14 * age);
+    add(SLEEVE, a.x, y + chaseBeamHeight, a.z, 0.214, 0.151, yaw, -Math.PI / 2, "#c5cbc1", 1 + 0.08 * age);
     if (!b) continue;
-    const h = groundAt(b.x, b.z), dx = b.x - a.x, dz = b.z - a.z;
+    const h = groundAt(b.x, b.z),
+      dx = b.x - a.x,
+      dz = b.z - a.z;
     // The cylinder axis is local Y. Orient it exactly between the two
     // sleeve centres, including on sloping sections and short chords.
-    add(BEAM, (a.x+b.x)/2, (y+h)/2+chaseBeamHeight, (a.z+b.z)/2, Math.hypot(dx,h-y,dz), 0.112,
-      Math.atan2(-dz,dx), Math.atan2(h-y,Math.hypot(dx,dz)) - Math.PI/2, "#e2e0d7", 1 + 0.037 * age);
+    add(
+      BEAM,
+      (a.x + b.x) / 2,
+      (y + h) / 2 + chaseBeamHeight,
+      (a.z + b.z) / 2,
+      Math.hypot(dx, h - y, dz),
+      0.112,
+      Math.atan2(-dz, dx),
+      Math.atan2(h - y, Math.hypot(dx, dz)) - Math.PI / 2,
+      "#e2e0d7",
+      1 + 0.037 * age
+    );
   }
   mesh.computeBoundingSphere();
   return mesh;

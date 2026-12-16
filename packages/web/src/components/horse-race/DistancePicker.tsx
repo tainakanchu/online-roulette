@@ -76,7 +76,7 @@ export const DistancePicker: FC<DistancePickerProps> = ({ value, onChange, disab
         aria-valuetext={`${label} ${t(`race.categories.${category}`)}`}
       />
       <div className="race-distance-presets">
-        {DISTANCE_PRESETS.map((meters) => (
+        {DISTANCE_PRESETS.map(meters => (
           <button
             key={meters}
             type="button"

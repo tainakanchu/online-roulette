@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { sweptForm } from "../horseAnatomy";
 import { BREECHES_SIDES, breechesCut, easeKnee, makeBreeches } from "../jockeyBreeches";
@@ -5,7 +6,8 @@ import { JockeyArticulation, type JockeyPoseInput } from "../jockeyPose";
 import { cutJacket, fillJacket } from "../jockeySilks";
 
 function components(neighbours: Map<number, number[]>) {
-  const remaining = new Set(neighbours.keys()), groups: number[][] = [];
+  const remaining = new Set(neighbours.keys()),
+    groups: number[][] = [];
   for (const start of remaining) {
     const group = [start];
     remaining.delete(start);
@@ -22,11 +24,13 @@ function components(neighbours: Map<number, number[]>) {
 function inspectSurface(geometry: THREE.BufferGeometry) {
   const indices = geometry.getIndex()!;
   const edges = new Map<string, { a: number; b: number; faces: number[] }>();
-  const faces = new Map<number, number[]>(), border = new Map<number, number[]>();
+  const faces = new Map<number, number[]>(),
+    border = new Map<number, number[]>();
   for (let offset = 0; offset < indices.count; offset += 3) {
     faces.set(offset, []);
     for (let corner = 0; corner < 3; corner++) {
-      const a = indices.getX(offset + corner), b = indices.getX(offset + (corner + 1) % 3);
+      const a = indices.getX(offset + corner),
+        b = indices.getX(offset + ((corner + 1) % 3));
       const key = a < b ? `${a}/${b}` : `${b}/${a}`;
       const edge = edges.get(key);
       if (edge) edge.faces.push(offset);
@@ -60,9 +64,14 @@ function dressedRider(cut = 0) {
   rig.chest.add(torso);
   const thighs = rig.sides.map(({ hip, knee, ankle }) => {
     const cut = breechesCut(hip.position, knee.position, ankle.position);
-    const tube = sweptForm(cut.map(({ centre: p, depth, width }) => [p.x, p.y, p.z, depth, width]), BREECHES_SIDES);
+    const tube = sweptForm(
+      cut.map(({ centre: p, depth, width }) => [p.x, p.y, p.z, depth, width]),
+      BREECHES_SIDES
+    );
     easeKnee(tube, 2 * 3, (cut.length - 2) * 3);
-    const uv = tube.getAttribute("uv"), bones: number[] = [], weights: number[] = [];
+    const uv = tube.getAttribute("uv"),
+      bones: number[] = [],
+      weights: number[] = [];
     for (let i = 0; i < uv.count; i++) {
       const row = (1 - uv.getY(i)) * (cut.length - 1);
       const a = Math.min(cut.length - 2, Math.floor(row));
@@ -81,8 +90,15 @@ function dressedRider(cut = 0) {
   return { rider, rig, torso, trousers };
 }
 
-const gallop: JockeyPoseInput = { phase: 2, speed: 17, effort: 0.85, bodyLift: 0.03,
-  bodyPitch: 0.04, neckPitch: 0.78, raceElapsed: 28 };
+const gallop: JockeyPoseInput = {
+  phase: 2,
+  speed: 17,
+  effort: 0.85,
+  bodyLift: 0.03,
+  bodyPitch: 0.04,
+  neckPitch: 0.78,
+  raceElapsed: 28,
+};
 const poses: [string, JockeyPoseInput][] = [
   ["直線の前傾", gallop],
   ["コーナー", { ...gallop, phase: 4, turnLean: 0.15 }],
@@ -99,15 +115,19 @@ describe("騎手の上着とキュロットの縫い目", () => {
     const { position: pressed, normal: shading } = trousers.geometry.morphAttributes;
     expect(pressed).toHaveLength(2);
     expect(shading).toHaveLength(2);
-    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    const a = new THREE.Vector3(),
+      b = new THREE.Vector3();
     for (const [side, target] of pressed!.entries()) {
-      let locked = 0, knee = 0, thigh = 0, turn = 0;
+      let locked = 0,
+        knee = 0,
+        thigh = 0,
+        turn = 0;
       for (let i = 0; i < position.count; i++) {
         const height = a.fromBufferAttribute(position, i).distanceTo(b.fromBufferAttribute(target, i));
         const opposite = (position.getZ(i) < 0 ? 0 : 1) !== side;
         if (opposite || hemDistance.getX(i) <= 0 || cuffDistance.getX(i) === 0) locked = Math.max(locked, height);
         if (cuffDistance.getX(i) < 0.18) knee = Math.max(knee, height);
-        if (uv.getX(i) > 0.10 && uv.getX(i) < 0.29) {
+        if (uv.getX(i) > 0.1 && uv.getX(i) < 0.29) {
           thigh = Math.max(thigh, height);
           turn = Math.max(turn, a.fromBufferAttribute(normal, i).angleTo(b.fromBufferAttribute(shading![side], i)));
         }
@@ -124,19 +144,20 @@ describe("騎手の上着とキュロットの縫い目", () => {
     const cuts = [4077630024, 3303216448].map(dressedRider);
     const [first, second] = cuts.map(cut => cut.trousers.geometry.attributes.breechPattern);
     const { position, uv } = cuts[0].trousers.geometry.attributes;
-    let clearance = Infinity, difference = 0;
+    let clearance = Infinity,
+      difference = 0;
     for (let i = 0; i < first.count; i++) {
       if (Math.abs(position.getZ(i)) < 0.14) continue;
       if (uv.getX(i) < 0.02 && uv.getY(i) < 0.015) {
         clearance = Math.min(clearance, -first.getX(i), -second.getX(i));
       }
-      if (Math.abs(first.getY(i)) < 0.025 && uv.getY(i) > 0.030) {
+      if (Math.abs(first.getY(i)) < 0.025 && uv.getY(i) > 0.03) {
         difference = Math.max(difference, Math.abs(first.getY(i) - second.getY(i)));
       }
     }
     expect(clearance).toBeGreaterThan(0.012);
-    expect(clearance).toBeLessThan(0.120);
-    expect(difference).toBeGreaterThan(0.020);
+    expect(clearance).toBeLessThan(0.12);
+    expect(difference).toBeGreaterThan(0.02);
     for (const cut of cuts) {
       cut.torso.geometry.dispose();
       cut.trousers.geometry.dispose();
@@ -168,9 +189,10 @@ describe("騎手の上着とキュロットの縫い目", () => {
     expect(ends).toHaveLength(2);
     for (const ring of ends) {
       const start = Math.min(...ring);
-      const a = new THREE.Vector3(), b = new THREE.Vector3();
-      const radius = (i: number) => a.fromBufferAttribute(position, i)
-        .distanceTo(b.fromBufferAttribute(position, i + BREECHES_SIDES / 2)) * 0.5;
+      const a = new THREE.Vector3(),
+        b = new THREE.Vector3();
+      const radius = (i: number) =>
+        a.fromBufferAttribute(position, i).distanceTo(b.fromBufferAttribute(position, i + BREECHES_SIDES / 2)) * 0.5;
       const cuff = start + BREECHES_SIDES / 4;
       expect(radius(cuff)).toBeLessThan(0.056);
       let lip = 0;
@@ -194,7 +216,7 @@ describe("騎手の上着とキュロットの縫い目", () => {
       const separation = (i: number) => cuff.getY(i) - cuff.getZ(i);
       for (const end of ring) {
         expect(cuff.getW(end)).toBe(0);
-        const front = Math.cos(2 * Math.PI * (end - start) / BREECHES_SIDES) > 0.5;
+        const front = Math.cos((2 * Math.PI * (end - start)) / BREECHES_SIDES) > 0.5;
         let peak = 0;
         for (let i = end; cuff.getX(i) < 0.18; i -= BREECHES_SIDES) {
           peak = Math.max(peak, cuff.getW(i));
@@ -216,9 +238,10 @@ describe("騎手の上着とキュロットの縫い目", () => {
     const weights = torso.morphTargetInfluences!;
     const shirt = (i: number) => torso.localToWorld(torso.getVertexPosition(i, new THREE.Vector3()));
     const seat = (i: number) => trousers.getVertexPosition(i, new THREE.Vector3());
-    let gap = 0, bend = 0;
+    let gap = 0,
+      bend = 0;
     for (let k = 0; k < 24; k++) {
-      const phase = k * Math.PI / 12;
+      const phase = (k * Math.PI) / 12;
       rig.pose({ ...gallop, phase, effort: 1, turnLean: 0.12 * Math.cos(phase), bodyPitch: 0.07 * Math.sin(phase) });
       weights[0] = 0.5 + 0.5 * Math.sin(phase);
       fillJacket(weights, 17, k / 60, 47, wind);
@@ -239,7 +262,8 @@ describe("騎手の上着とキュロットの縫い目", () => {
         const shirtRows = col === 4 || col === BREECHES_SIDES - 4 ? 4 : 10;
         for (let row = 0; row < shirtRows; row++) points.push(shirt(row * BREECHES_SIDES + col));
         for (let i = 1; i < points.length - 1; i++) {
-          const before = points[i].clone().sub(points[i - 1]), after = points[i + 1].clone().sub(points[i]);
+          const before = points[i].clone().sub(points[i - 1]),
+            after = points[i + 1].clone().sub(points[i]);
           bend = Math.max(bend, before.angleTo(after));
         }
       }
@@ -252,17 +276,27 @@ describe("騎手の上着とキュロットの縫い目", () => {
   });
 
   it("膝裏の布が折り返さず、膝頭の形と裾を保つ", () => {
-    const tube = sweptForm([
-      [0.16, 0.12, 0.19, 0.083, 0.075], [0.28, 0.02, 0.19, 0.071, 0.064],
-      [0.30, -0.007, 0.19, 0.068, 0.062], [0.25, -0.061, 0.19, 0.060, 0.057],
-    ], BREECHES_SIDES);
-    const p = tube.getAttribute("position"), original = p.clone();
+    const tube = sweptForm(
+      [
+        [0.16, 0.12, 0.19, 0.083, 0.075],
+        [0.28, 0.02, 0.19, 0.071, 0.064],
+        [0.3, -0.007, 0.19, 0.068, 0.062],
+        [0.25, -0.061, 0.19, 0.06, 0.057],
+      ],
+      BREECHES_SIDES
+    );
+    const p = tube.getAttribute("position"),
+      original = p.clone();
     easeKnee(tube, 0, 9);
     const v = new THREE.Vector3();
     const inside = (row: number) => new THREE.Vector3().fromBufferAttribute(p, (row + 0.5) * BREECHES_SIDES);
     const span = inside(9).sub(inside(0));
     for (let row = 1; row <= 9; row++) {
-      expect(inside(row).sub(inside(row - 1)).dot(span)).toBeGreaterThan(0);
+      expect(
+        inside(row)
+          .sub(inside(row - 1))
+          .dot(span)
+      ).toBeGreaterThan(0);
     }
     for (let i = 0; i < p.count; i++) {
       if (i < BREECHES_SIDES || i >= BREECHES_SIDES * 9 || !(i % BREECHES_SIDES)) {
@@ -289,7 +323,8 @@ describe("騎手の上着とキュロットの縫い目", () => {
     rider.updateMatrixWorld(true);
     const loops = openings.map(loop => loop.map(i => trousers.getVertexPosition(i, new THREE.Vector3())));
     const hem = Array.from({ length: BREECHES_SIDES }, (_, i) =>
-      torso.localToWorld(torso.getVertexPosition(i, new THREE.Vector3())));
+      torso.localToWorld(torso.getVertexPosition(i, new THREE.Vector3()))
+    );
     expect(loops.filter(loop => loop.every(p => hem.some(h => h.distanceTo(p) < 0.03)))).toHaveLength(1);
     for (const side of ["left", "right"]) {
       const knee = rider.getObjectByName(`rider-${side}-knee`)!.getWorldPosition(new THREE.Vector3());
@@ -301,7 +336,8 @@ describe("騎手の上着とキュロットの縫い目", () => {
     rig.pose(input);
     rider.updateMatrixWorld(true);
     const vertices = Array.from({ length: trousers.geometry.getAttribute("position").count }, (_, i) =>
-      trousers.localToWorld(trousers.getVertexPosition(i, new THREE.Vector3())));
+      trousers.localToWorld(trousers.getVertexPosition(i, new THREE.Vector3()))
+    );
     const gaps = Array.from({ length: BREECHES_SIDES }, (_, i) => {
       const hem = torso.localToWorld(torso.getVertexPosition(i, new THREE.Vector3()));
       return Math.min(...vertices.map(point => point.distanceTo(hem)));
@@ -326,7 +362,8 @@ describe("騎手の上着とキュロットの縫い目", () => {
   it.each(poses)("%sでも腿の付け根で外側の布がくびれない", (_, input) => {
     rig.pose(input);
     rider.updateMatrixWorld(true);
-    const point = new THREE.Vector3(), hip = new THREE.Box3();
+    const point = new THREE.Vector3(),
+      hip = new THREE.Box3();
     for (let i = 0; i < trousers.geometry.getAttribute("position").count; i++) {
       trousers.getVertexPosition(i, point).sub(rig.hips.position);
       if (Math.abs(point.x) < 0.046 && Math.abs(point.y) < 0.046) hip.expandByPoint(point);

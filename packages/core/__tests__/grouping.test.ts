@@ -1,3 +1,4 @@
+import { beforeEach, describe, expect, it } from "vitest";
 import { divideIntoGroups, GROUPING_METHODS, isValidGroupingMethod } from "../src/grouping";
 import type { GroupingMethod } from "../src/grouping";
 
@@ -21,7 +22,7 @@ describe("divideIntoGroups", () => {
     expect(groups[1].items).toHaveLength(2);
     expect(groups[2].items).toHaveLength(2);
     // 全員が割り当てられている
-    const allItems = groups.flatMap((g) => g.items);
+    const allItems = groups.flatMap(g => g.items);
     expect(allItems.sort()).toEqual(items.sort());
   });
 
@@ -32,7 +33,7 @@ describe("divideIntoGroups", () => {
     expect(groups[0].items).toHaveLength(3);
     expect(groups[1].items).toHaveLength(2);
     expect(groups[2].items).toHaveLength(2);
-    const allItems = groups.flatMap((g) => g.items);
+    const allItems = groups.flatMap(g => g.items);
     expect(allItems.sort()).toEqual(items.sort());
   });
 
@@ -40,7 +41,7 @@ describe("divideIntoGroups", () => {
     const items = ["A", "B", "C"];
     const groups = divideIntoGroups(items, 3, "random", deterministicRandom);
     expect(groups).toHaveLength(3);
-    groups.forEach((g) => expect(g.items).toHaveLength(1));
+    groups.forEach(g => expect(g.items).toHaveLength(1));
   });
 
   it("2グループ: 5人→2グループ = 3,2", () => {
@@ -58,29 +59,22 @@ describe("divideIntoGroups", () => {
     expect(groups[1].label).toBe("Group 2");
   });
 
-  it.each(["zodiac", "element", "color"] as GroupingMethod[])(
-    "%s テーマはラベルと色を持つ",
-    (method) => {
-      const items = ["A", "B", "C", "D"];
-      const groups = divideIntoGroups(items, 2, method, deterministicRandom);
-      expect(groups).toHaveLength(2);
-      groups.forEach((g) => {
-        expect(g.label).toBeTruthy();
-        expect(g.color).toMatch(/^#[0-9A-Fa-f]{6}$/);
-      });
-    },
-  );
+  it.each(["zodiac", "element", "color"] as GroupingMethod[])("%s テーマはラベルと色を持つ", method => {
+    const items = ["A", "B", "C", "D"];
+    const groups = divideIntoGroups(items, 2, method, deterministicRandom);
+    expect(groups).toHaveLength(2);
+    groups.forEach(g => {
+      expect(g.label).toBeTruthy();
+      expect(g.color).toMatch(/^#[0-9A-Fa-f]{6}$/);
+    });
+  });
 
   it("groupCount < 2 でエラー", () => {
-    expect(() => divideIntoGroups(["A", "B"], 1)).toThrow(
-      "groupCount must be >= 2",
-    );
+    expect(() => divideIntoGroups(["A", "B"], 1)).toThrow("groupCount must be >= 2");
   });
 
   it("groupCount > items.length でエラー", () => {
-    expect(() => divideIntoGroups(["A", "B"], 3)).toThrow(
-      "groupCount must be <= items.length",
-    );
+    expect(() => divideIntoGroups(["A", "B"], 3)).toThrow("groupCount must be <= items.length");
   });
 });
 

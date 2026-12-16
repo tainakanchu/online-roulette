@@ -60,7 +60,7 @@ export const GroupControls: FC<GroupControlsProps> = ({
           disabled={disabled}
           className="group-theme-select"
         >
-          {GROUPING_METHODS.map((method) => (
+          {GROUPING_METHODS.map(method => (
             <option key={method} value={method}>
               {t(`grouping.themes.${method}`)}
             </option>

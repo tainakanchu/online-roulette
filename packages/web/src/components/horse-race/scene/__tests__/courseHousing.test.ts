@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { boundaryHouses } from "../courseBoundary";
 import { courseHousingGeometry } from "../courseHousing";
 import { nearestCoursePoint } from "../../../../utils/trackPath";
@@ -23,11 +24,16 @@ it("keeps the actual roof edges, railings and aerials inside their reserved plot
   // They must remain on the raised street behind the course, outside
   // the intervening copse, with upward-facing paving.
   expect(next).toBeLessThan(vertices.count);
-  let pavementVertices = 0, laneVertices = 0, clearance = Infinity, sheets = 0;
+  let pavementVertices = 0,
+    laneVertices = 0,
+    clearance = Infinity,
+    sheets = 0;
   // The first pole rises from ground level just after the paving.
   for (; next < vertices.count && vertices.getY(next) > 0; next++) {
-    const x = vertices.getX(next), z = vertices.getZ(next);
-    const along = 0.8 * x + 0.6 * z, setback = 0.8 * z - 0.6 * x;
+    const x = vertices.getX(next),
+      z = vertices.getZ(next);
+    const along = 0.8 * x + 0.6 * z,
+      setback = 0.8 * z - 0.6 * x;
     if (setback < 365 - 0.001) {
       clearance = Math.min(clearance, nearestCoursePoint(x, z).clearance);
       if (normals.getY(next) > 0.9) {

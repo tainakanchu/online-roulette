@@ -17,11 +17,9 @@ import { BUMP_GLSL, COURSE_UNIFORMS_GLSL, type CourseUniforms } from "./surfaceC
 // volume about gravity so mud does not recur at the same spot on each
 // straight section. Rain still drains down, even on a sloping run.
 const bearing = Math.PI * (3 - Math.sqrt(5));
-const railTextureFrame = new THREE.Matrix3().set(
-  Math.cos(bearing), 0, -Math.sin(bearing),
-  0, 1, 0,
-  Math.sin(bearing), 0, Math.cos(bearing),
-).multiplyScalar(1 / 3);
+const railTextureFrame = new THREE.Matrix3()
+  .set(Math.cos(bearing), 0, -Math.sin(bearing), 0, 1, 0, Math.sin(bearing), 0, Math.cos(bearing))
+  .multiplyScalar(1 / 3);
 export const RAIL_POST_COLOR = railEnamel(false);
 const innerPostColor = railEnamel(true);
 // Local axes of the inner/outer rail modules in rails.glb. The outer
@@ -45,15 +43,26 @@ function railHardware(uniforms: CourseUniforms, top: number, inner: boolean) {
     shader.uniforms.uWetness = uniforms.uWetness;
     shader.uniforms.uSaddleCover = { value: new THREE.Color(inner ? "#d5d6ca" : "#8ba08e") };
     shader.uniforms.uSaddleHeight = { value: new THREE.Vector2(top, LOWER_AXIS) };
-    shader.vertexShader = frame + "uniform vec2 uSaddleHeight;\n" + shader.vertexShader.replace("#include <begin_vertex>", `
+    shader.vertexShader =
+      frame +
+      "uniform vec2 uSaddleHeight;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
       #include <begin_vertex>
       // The mounting plate is buried. Keep the two exposed collars at
       // the same local scale as the seam and gasket on the rail.
       float axis = position.y < 0.72 ? uSaddleHeight.y : uSaddleHeight.x;
       vSaddle = vec4(position.x, position.y - axis, normal.yz);
-    `);
-    shader.fragmentShader = frame + "uniform float uWetness; uniform vec3 uSaddleCover;\n" + shader.fragmentShader
-      .replace("#include <color_fragment>", `
+    `
+      );
+    shader.fragmentShader =
+      frame +
+      "uniform float uWetness; uniform vec3 uSaddleCover;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
         #include <color_fragment>
         float s = abs(vSaddle.x);
         float aa = max(0.001, fwidth(vSaddle.x));
@@ -77,16 +86,25 @@ function railHardware(uniforms: CourseUniforms, top: number, inner: boolean) {
         diffuseColor.rgb *= 1.0 - 0.76 * washer;
         diffuseColor.rgb += vec3(0.24,0.25,0.22) * head * (0.78 + 0.43 * clamp(vSaddle.y*111.0,-1.0,1.0));
         zinc += head;
-      `)
-      .replace("#include <roughnessmap_fragment>", `
+      `
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `
         #include <roughnessmap_fragment>
         roughnessFactor += 0.12 * recess - 0.09 * zinc - 0.08 * uWetness + 0.11 * wrap;
-      `)
-      .replace("#include <metalnessmap_fragment>", `
+      `
+        )
+        .replace(
+          "#include <metalnessmap_fragment>",
+          `
         #include <metalnessmap_fragment>
         metalnessFactor += 0.49 * zinc;
-      `)
-      .replace("#include <normal_fragment_maps>", `
+      `
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `
         #include <normal_fragment_maps>
         // The highlights roll along the bevel as the camera passes.
         vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
@@ -94,8 +112,9 @@ function railHardware(uniforms: CourseUniforms, top: number, inner: boolean) {
         vec3 across = cross(normal, tangent);
         float bevel = (s - 0.038) * 86.0 * edging * sign(vSaddle.x) * resolved;
         normal = normalize(normal + bevel * across / max(0.000001, length(across)));
-      `)
-      .replace("#include <opaque_fragment>", RAIL_OUTPUT);
+      `
+        )
+        .replace("#include <opaque_fragment>", RAIL_OUTPUT);
   };
   return material;
 }
@@ -117,22 +136,38 @@ const POST_BOUNCE = /* glsl */ `
 `;
 
 function createStayMaterials(uniforms: CourseUniforms, atlas: THREE.Texture, detail: THREE.Data3DTexture) {
-  const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.64, metalness: 0.06, alphaToCoverage: true });
+  const paint = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.64,
+    metalness: 0.06,
+    alphaToCoverage: true,
+  });
   const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
   // Cut out the same leaves in the shadow map to keep each clump from casting a solid rectangle.
-  for (const material of [paint, depth]) material.onBeforeCompile = shader => {
-    if (material === paint) {
-      centroidColors(shader);
-      shader.uniforms.uSkyHorizon = uniforms.uSkyHorizon;
-      shader.uniforms.uRailDetail = { value: detail };
-      const surface = "centroid varying vec3 vStayPoint;\n";
-      shader.vertexShader = surface + shader.vertexShader.replace("#include <project_vertex>", `
+  for (const material of [paint, depth])
+    material.onBeforeCompile = shader => {
+      if (material === paint) {
+        centroidColors(shader);
+        shader.uniforms.uSkyHorizon = uniforms.uSkyHorizon;
+        shader.uniforms.uRailDetail = { value: detail };
+        const surface = "centroid varying vec3 vStayPoint;\n";
+        shader.vertexShader =
+          surface +
+          shader.vertexShader.replace(
+            "#include <project_vertex>",
+            `
         vStayPoint = position * vec3(2.83, 2.08, 2.61) + vec3(3.43, 1.28, 2.76) * vVerge.w;
         #include <project_vertex>
-      `);
-      shader.fragmentShader = "uniform vec3 uSkyHorizon; uniform float uWetness;\n" +
-        surface + "uniform sampler3D uRailDetail;\n" + POST_BOUNCE + shader.fragmentShader
-          .replace("#include <color_fragment>", `
+      `
+          );
+        shader.fragmentShader =
+          "uniform vec3 uSkyHorizon; uniform float uWetness;\n" +
+          surface +
+          "uniform sampler3D uRailDetail;\n" +
+          POST_BOUNCE +
+          shader.fragmentShader.replace(
+            "#include <color_fragment>",
+            `
             #include <color_fragment>
             if (vVerge.z < -1.5) {
               // Broken sod picks up the straw colour towards the rim.
@@ -163,12 +198,16 @@ function createStayMaterials(uniforms: CourseUniforms, atlas: THREE.Texture, det
                 diffuseColor.rgb += vec3(0.043, 0.048, 0.041) * edge * (1.0 - run) * visible;
               }
             }
-          `);
-    }
-    shader.uniforms.uBladeAtlas = { value: atlas };
-    shader.uniforms.uWetness = uniforms.uWetness;
-    shader.vertexShader = "attribute float verge; centroid varying vec4 vVerge; uniform float uWetness;\n" +
-      shader.vertexShader.replace("#include <begin_vertex>", `
+          `
+          );
+      }
+      shader.uniforms.uBladeAtlas = { value: atlas };
+      shader.uniforms.uWetness = uniforms.uWetness;
+      shader.vertexShader =
+        "attribute float verge; centroid varying vec4 vVerge; uniform float uWetness;\n" +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          `
         #include <begin_vertex>
         float age = fract(sin(dot(instanceMatrix[3].xz, vec2(13.13, 53.7))) * 361.77);
         vVerge = vec4(position.y, uv.x, -uv.y, age);
@@ -199,9 +238,14 @@ function createStayMaterials(uniforms: CourseUniforms, atlas: THREE.Texture, det
             vColor.rgb *= (0.78 + 0.5 * age) * (1.0 - 0.15 * uWetness);
           #endif
         }
-      `);
-    shader.fragmentShader = "centroid varying vec4 vVerge; uniform sampler2D uBladeAtlas;\n" + shader.fragmentShader
-      .replace("#include <map_fragment>", `
+      `
+        );
+      shader.fragmentShader =
+        "centroid varying vec4 vVerge; uniform sampler2D uBladeAtlas;\n" +
+        shader.fragmentShader
+          .replace(
+            "#include <map_fragment>",
+            `
         #include <map_fragment>
         if (vVerge.z > 0.5) {
           vec4 leaf = texture2D(uBladeAtlas, vVerge.xy);
@@ -215,8 +259,11 @@ function createStayMaterials(uniforms: CourseUniforms, atlas: THREE.Texture, det
           diffuseColor.a = smoothstep(0.19 - 0.13 * filtered, 0.77 - 0.24 * filtered, coverage);
           vec2 fibre = leaf.rg / leaf.a;
           diffuseColor.rgb *= (0.51 + 0.85 * fibre.r) * mix(vec3(1.0), vec3(1.43, 1.04, 0.75), fibre.g);
-        }`)
-      .replace("#include <opaque_fragment>", `
+        }`
+          )
+          .replace(
+            "#include <opaque_fragment>",
+            `
         if (vVerge.z > 0.5 || vVerge.z < -1.5) {
           // Leaves share a draw with painted steel, but not its bright
           // grazing reflection under a low sun.
@@ -236,8 +283,9 @@ function createStayMaterials(uniforms: CourseUniforms, atlas: THREE.Texture, det
           outgoingLight *= 1.0 - 0.52 * collar;
         }
         #include <opaque_fragment>
-        if (vVerge.z < 0.5 && vVerge.z > -1.5) gl_FragColor.a = 2.0;`);
-  };
+        if (vVerge.z < 0.5 && vVerge.z > -1.5) gl_FragColor.a = 2.0;`
+          );
+    };
   return { paint, depth };
 }
 
@@ -436,11 +484,18 @@ const RAIL_NORMAL = /* glsl */ `
   }
 `;
 
-const createRailPaintMaterial = (uniforms: CourseUniforms, detail: THREE.Data3DTexture, color: THREE.Color, inner: boolean) => {
+const createRailPaintMaterial = (
+  uniforms: CourseUniforms,
+  detail: THREE.Data3DTexture,
+  color: THREE.Color,
+  inner: boolean
+) => {
   const material = new THREE.MeshStandardMaterial({ color, roughness: 0.32, metalness: 0.045 });
   const height = { value: 720 };
   const viewport = new THREE.Vector4();
-  material.onBeforeRender = renderer => { height.value = Math.max(1, renderer.getCurrentViewport(viewport).w); };
+  material.onBeforeRender = renderer => {
+    height.value = Math.max(1, renderer.getCurrentViewport(viewport).w);
+  };
   const varyings = /* glsl */ `
     centroid varying vec3 vRailWorld;
     centroid varying vec3 vRailNormal;
@@ -451,18 +506,22 @@ const createRailPaintMaterial = (uniforms: CourseUniforms, detail: THREE.Data3DT
     varying float vBeam;
     varying float vRailAge;
   `;
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, {
       uBeamTint: { value: new THREE.Color(inner ? "#faf9f3" : "#b3c9b6") },
       uBrace: { value: new THREE.Vector2(railStayProfile(inner).top, inner ? 0 : 1) },
-      uPostColor: { value: inner ? innerPostColor : RAIL_POST_COLOR }, uRailDetail: { value: detail }, uRailViewport: height,
+      uPostColor: { value: inner ? innerPostColor : RAIL_POST_COLOR },
+      uRailDetail: { value: detail },
+      uRailViewport: height,
       uRailFrame: { value: railTextureFrame },
     });
     shader.vertexShader =
-      varyings + "attribute vec2 aTube;\nuniform float uRailViewport;\n" +
+      varyings +
+      "attribute vec2 aTube;\nuniform float uRailViewport;\n" +
       shader.vertexShader.replace("#include <begin_vertex>", RAIL_VERTEX);
     shader.fragmentShader =
-      varyings + `
+      varyings +
+      `
         uniform sampler3D uRailDetail;
         uniform mat3 uRailFrame;
         uniform vec3 uPostColor;
@@ -490,11 +549,14 @@ const createRailPaintMaterial = (uniforms: CourseUniforms, detail: THREE.Data3DT
 // Shape a softly squared cover on the existing rings of the inner
 // upright. Its silhouette stays the same in the depth and colour passes.
 function fitInnerSleeve(geometry: THREE.BufferGeometry, tube: THREE.BufferAttribute) {
-  const p = geometry.getAttribute("position"), n = geometry.getAttribute("normal");
+  const p = geometry.getAttribute("position"),
+    n = geometry.getAttribute("normal");
   const normal = new THREE.Vector3();
-  const shoulder = 0.59, neck = 0.74;
+  const shoulder = 0.59,
+    neck = 0.74;
   for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i), coreRadius = -tube.getY(i);
+    const y = p.getY(i),
+      coreRadius = -tube.getY(i);
     if (coreRadius <= 0 || y >= neck) continue;
     // Taper back to the original tube before the clamp on the bend.
     const t = Math.max(0, (y - shoulder) / (neck - shoulder));
@@ -505,12 +567,15 @@ function fitInnerSleeve(geometry: THREE.BufferGeometry, tube: THREE.BufferAttrib
     const { x: nx, y: ny, z: nz } = normal;
     // Broader across the rail than along it. Flatten the central
     // panels and retain a rounded return at each corner.
-    p.setXYZ(i, p.getX(i) + nx * build * (1.46 - 0.63 * nx * nx),
-      y + ny * build, p.getZ(i) + nz * build * (1.78 - 0.61 * nz * nz));
+    p.setXYZ(
+      i,
+      p.getX(i) + nx * build * (1.46 - 0.63 * nx * nx),
+      y + ny * build,
+      p.getZ(i) + nz * build * (1.78 - 0.61 * nz * nz)
+    );
     // The derivative of the taper tilts the highlight up at the shoulder.
-    const slope = 6 * t * (1 - t) * thickness / (neck - shoulder);
-    normal.set(nx * (1 - 0.59 * wrap * (1 - nx * nx)), ny + slope,
-      nz * (1 - 0.68 * wrap * (1 - nz * nz))).normalize();
+    const slope = (6 * t * (1 - t) * thickness) / (neck - shoulder);
+    normal.set(nx * (1 - 0.59 * wrap * (1 - nx * nx)), ny + slope, nz * (1 - 0.68 * wrap * (1 - nz * nz))).normalize();
     n.setXYZ(i, normal.x, normal.y, normal.z);
     tube.setY(i, -(coreRadius + build));
   }
@@ -527,17 +592,24 @@ export interface RailLayout {
  * glb の柵を並べる。ノードが欠けていたら例外にして、呼び出し側で手続き生成の柵のままにする。
  * glb の区間は「走路が +Z 側」で作ってあるので、走路が -Z 側にある内ラチは Y 軸まわりに半回転させて置く
  */
-export const createModelRails = (gltf: GLTF, uniforms: CourseUniforms, layout: RailLayout,
-  groundLevel: (x: number, z: number, skip?: TrackSurface) => number, bladeAtlas: THREE.Texture) => {
+export const createModelRails = (
+  gltf: GLTF,
+  uniforms: CourseUniforms,
+  layout: RailLayout,
+  groundLevel: (x: number, z: number, skip?: TrackSurface) => number,
+  bladeAtlas: THREE.Texture
+) => {
   const group = new THREE.Group();
-  const turf = new THREE.Group(), dirt = new THREE.Group();
+  const turf = new THREE.Group(),
+    dirt = new THREE.Group();
   if (layout.turf?.length) group.add(turf);
   if (layout.dirt?.length) group.add(dirt);
   const detail = createRailDetail();
   const disposables: Array<{ dispose: () => void }> = [detail];
   const stay = createStayMaterials(uniforms, bladeAtlas, detail.texture);
   const projection = new RailShadow(uniforms.uSunDir.value);
-  const turfShade = new RailShadow(uniforms.uSunDir.value), dirtShade = new RailShadow(uniforms.uSunDir.value);
+  const turfShade = new RailShadow(uniforms.uSunDir.value),
+    dirtShade = new RailShadow(uniforms.uSunDir.value);
   disposables.push(stay.paint, stay.depth);
   const sides = [
     { node: "InnerRailSegment", matrices: layout.inner },
@@ -552,10 +624,11 @@ export const createModelRails = (gltf: GLTF, uniforms: CourseUniforms, layout: R
     const sectors = new Map<string, { parent: THREE.Group; matrices: THREE.Matrix4[] }>();
     function addSectors(matrices: THREE.Matrix4[], parent: THREE.Group) {
       for (const matrix of matrices) {
-        const x = Math.floor(matrix.elements[12] / 195), z = Math.floor(matrix.elements[14] / 195);
+        const x = Math.floor(matrix.elements[12] / 195),
+          z = Math.floor(matrix.elements[14] / 195);
         const key = `${parent.id},${x},${z}`;
         let sector = sectors.get(key);
-        if (!sector) sectors.set(key, sector = { parent, matrices: [] });
+        if (!sector) sectors.set(key, (sector = { parent, matrices: [] }));
         sector.matrices.push(matrix);
       }
     }
@@ -586,7 +659,9 @@ export const createModelRails = (gltf: GLTF, uniforms: CourseUniforms, layout: R
         const tube = new THREE.Float32BufferAttribute(positions.count * 2, 2);
         for (let i = 0; i < positions.count; i++) {
           tube.setXY(i, 0, -0.041);
-          const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+          const x = positions.getX(i),
+            y = positions.getY(i),
+            z = positions.getZ(i);
           // The plate is embedded in the sloping verge below track zero.
           if (y < 0.006) positions.setY(i, -RAIL_POST_DEPTH);
           if (Math.min(Math.abs(x), Math.abs(x - 3)) > 0.001) continue;
@@ -605,7 +680,7 @@ export const createModelRails = (gltf: GLTF, uniforms: CourseUniforms, layout: R
         for (let i = 0; i < position.count; i++) {
           const y = position.getY(i);
           if (y < 0.012) position.setY(i, y < 0 ? -RAIL_POST_DEPTH - 0.01 : -0.068);
-          else position.setX(i, Math.sign(position.getX(i)) * 0.050);
+          else position.setX(i, Math.sign(position.getX(i)) * 0.05);
         }
       }
       const material =
@@ -621,7 +696,7 @@ export const createModelRails = (gltf: GLTF, uniforms: CourseUniforms, layout: R
         mesh.receiveShadow = true;
         matrices.forEach((matrix, i) => mesh.setMatrixAt(i, matrix));
         mesh.computeBoundingSphere();
-        if (mesh.boundingSphere) mesh.boundingSphere.radius += 0.10;
+        if (mesh.boundingSphere) mesh.boundingSphere.radius += 0.1;
         cullStaticBatch(mesh, 0.14);
         parent.add(mesh);
         disposables.push(mesh);
@@ -636,5 +711,5 @@ export const createModelRails = (gltf: GLTF, uniforms: CourseUniforms, layout: R
     shade?.setTurf(active);
   };
   setTurf(false);
-  return { group, setTurf, dispose: () => disposables.forEach((d) => d.dispose()) };
+  return { group, setTurf, dispose: () => disposables.forEach(d => d.dispose()) };
 };

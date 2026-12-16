@@ -58,7 +58,7 @@ export class StallAttention {
     // stalls. At speed the regular stride-driven ear and muzzle take over.
     const flick = listen(spring + 0.15);
     this.near = 0.06 + 0.66 * listen(sound) + (0.18 + 0.66 * this.alert) * flick + 0.64 * this.delay * settle;
-    this.far = 0.05 + 0.50 * listen(sound - 0.51) + (0.88 - 0.71 * this.alert) * brace;
+    this.far = 0.05 + 0.5 * listen(sound - 0.51) + (0.88 - 0.71 * this.alert) * brace;
     this.breathe = 0.13 * check + (0.23 + 0.22 * this.alert) * listen(spring + 0.32);
     return this;
   }
@@ -69,7 +69,8 @@ export class StallAttention {
     neck.rotation.z += this.weight * this.lift;
     // The skull is parented to the inclined neck. Turn about the
     // horse's vertical and give the ears a little independent cant.
-    const s = Math.sin(neck.rotation.z), c = Math.cos(neck.rotation.z);
+    const s = Math.sin(neck.rotation.z),
+      c = Math.cos(neck.rotation.z);
     head.rotation.x += (s * 0.066 + c * 0.024) * look;
     head.rotation.y += (c * 0.066 - s * 0.024) * look;
     head.rotation.z += this.weight * (this.face - 0.64 * this.lift);

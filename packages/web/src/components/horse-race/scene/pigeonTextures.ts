@@ -101,7 +101,7 @@ export const createPigeonFeatherDetail = (): THREE.Data3DTexture => {
           const rx = x - shiftX;
           const ci = Math.round(rx / CELL_SIZE);
           let dx = rx - ci * CELL_SIZE;
-          dx = ((dx + 24) % 48 + 48) % 48 - 24;
+          dx = ((((dx + 24) % 48) + 48) % 48) - 24;
 
           let vy = y - cj * CELL_SIZE;
           vy = ((vy % 48) + 48) % 48;
@@ -114,7 +114,7 @@ export const createPigeonFeatherDetail = (): THREE.Data3DTexture => {
           const tv = vy / FEATHER_LEN;
           const cz = ck * CELL_SIZE + CELL_SIZE * 0.5;
           let dz = z - cz;
-          dz = ((dz + 24) % 48 + 48) % 48 - 24;
+          dz = ((((dz + 24) % 48) + 48) % 48) - 24;
           const tw = dz / (CELL_SIZE * 0.5);
 
           // 先端が丸いヘラ状の羽プロファイル
@@ -128,8 +128,8 @@ export const createPigeonFeatherDetail = (): THREE.Data3DTexture => {
             continue;
           }
 
-          const hSlope = 0.25 + 0.60 * tv;
-          const hCross = Math.max(0, 1.0 - 0.40 * du * du - 0.35 * tw * tw);
+          const hSlope = 0.25 + 0.6 * tv;
+          const hCross = Math.max(0, 1.0 - 0.4 * du * du - 0.35 * tw * tw);
           const height = hSlope * hCross;
 
           // 手前の羽の先端が現在の羽の付け根の上に優先して重なるよう微小バイアスを付与
@@ -160,23 +160,16 @@ export const createPigeonFeatherDetail = (): THREE.Data3DTexture => {
         const feather = bestFeather;
         const hasFeather = feather !== null;
         if (hasFeather) {
-
           // A チャンネル: 表面の高さ（付け根が低く先端が高い。平均約 0.50）
-          aVal = clamp(feather.height * 0.90 + 0.11, 0.15, 0.90);
+          aVal = clamp(feather.height * 0.9 + 0.11, 0.15, 0.9);
 
           // R チャンネル: 羽の重なり（付け根側が暗く、先端の縁が明るい。平均約 0.50）
           const baseR = 0.28 + 0.38 * feather.tv;
           const isTipArea = feather.tv > 0.75;
-          const tipHighlight = isTipArea
-            ? (feather.tv - 0.75) * 1.1 * (0.8 + 0.3 * feather.du)
-            : 0.0;
+          const tipHighlight = isTipArea ? (feather.tv - 0.75) * 1.1 * (0.8 + 0.3 * feather.du) : 0.0;
           const isBaseArea = feather.tv < 0.28;
           const baseShadow = isBaseArea ? (0.28 - feather.tv) * 0.35 : 0.0;
-          rVal = clamp(
-            baseR + tipHighlight - baseShadow + feather.jitter * 0.04,
-            0.15,
-            0.95,
-          );
+          rVal = clamp(baseR + tipHighlight - baseShadow + feather.jitter * 0.04, 0.15, 0.95);
 
           // G チャンネル: 羽軸と羽枝（羽 1 枚ごとの中心軸と斜めの細い筋。高周波。平均約 0.50）
           const shaftDist = Math.abs(feather.tu);
@@ -188,8 +181,7 @@ export const createPigeonFeatherDetail = (): THREE.Data3DTexture => {
           } else if (isShaftEdge) {
             shaftContribution = -0.05;
           }
-          const barbPhase =
-            2.0 * Math.PI * (feather.vy * 0.95 - Math.abs(feather.dx) * 0.8);
+          const barbPhase = 2.0 * Math.PI * (feather.vy * 0.95 - Math.abs(feather.dx) * 0.8);
           const barbs = Math.cos(barbPhase) * 0.18;
           gVal = clamp(0.425 + barbs + shaftContribution, 0.12, 0.88);
 

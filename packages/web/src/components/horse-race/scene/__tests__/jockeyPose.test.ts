@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { NECK_ROOT, NECK_SECTIONS } from "../horseAnatomy";
 import { GallopCarriage, gallopElevation, gallopPitch } from "../horseGait";
@@ -19,7 +20,8 @@ describe("騎手の支持とバランス", () => {
         }
         return rider.head.position.y;
       };
-      const waiting = height(-1), opening = height(0);
+      const waiting = height(-1),
+        opening = height(0);
       expect(Math.abs(opening - waiting)).toBeLessThan(0.02);
       let last = opening;
       for (let frame = 1; frame <= 24; frame++) {
@@ -27,20 +29,30 @@ describe("騎手の支持とバランス", () => {
         expect(Math.abs(next - last)).toBeLessThan(0.03);
         last = next;
       }
-      expect(waiting - last).toBeGreaterThan(0.20);
+      expect(waiting - last).toBeGreaterThan(0.2);
     }
   });
 
   it("巡航では鐙から足を離さず、膝と股関節で鞍の上下動を吸収する", () => {
     const horse = new THREE.Group();
     const rider = new JockeyArticulation(horse, 47);
-    const seat: number[] = [], hip: number[] = [], head: number[] = [], kneeAngle: number[] = [];
+    const seat: number[] = [],
+      hip: number[] = [],
+      head: number[] = [],
+      kneeAngle: number[] = [];
     for (let frame = 0; frame < 60; frame++) {
-      const phase = frame / 60 * Math.PI * 2;
+      const phase = (frame / 60) * Math.PI * 2;
       horse.position.y = gallopElevation(phase, 1);
       horse.rotation.z = gallopPitch(phase, 1);
-      rider.pose({ phase, speed: 17, effort: 0.2, bodyLift: horse.position.y,
-        bodyPitch: horse.rotation.z, neckPitch: 0.74 + 0.12 * Math.sin(phase + 1.8), raceElapsed: 10 });
+      rider.pose({
+        phase,
+        speed: 17,
+        effort: 0.2,
+        bodyLift: horse.position.y,
+        bodyPitch: horse.rotation.z,
+        neckPitch: 0.74 + 0.12 * Math.sin(phase + 1.8),
+        raceElapsed: 10,
+      });
       horse.updateMatrixWorld(true);
       seat.push(horse.localToWorld(v.set(-0.1, SADDLE_SEAT_Y, 0)).y);
       hip.push(rider.hips.getWorldPosition(v).y);
@@ -53,8 +65,9 @@ describe("騎手の支持とバランス", () => {
         expect(side.knee.position.x).toBeGreaterThan(side.ankle.position.x);
       }
       const left = rider.sides[0];
-      kneeAngle.push(v.subVectors(left.hip.position, left.knee.position)
-        .angleTo(left.ankle.position.clone().sub(left.knee.position)));
+      kneeAngle.push(
+        v.subVectors(left.hip.position, left.knee.position).angleTo(left.ankle.position.clone().sub(left.knee.position))
+      );
     }
     expect(span(kneeAngle)).toBeGreaterThan(THREE.MathUtils.degToRad(7));
     expect(span(hip)).toBeLessThan(0.7 * span(seat));
@@ -63,8 +76,15 @@ describe("騎手の支持とバランス", () => {
 
   it("コーナーの内側に体重を移し、両足の支点と肘から手までのつながりを保つ", () => {
     const rider = new JockeyArticulation(new THREE.Group(), 47);
-    const input: JockeyPoseInput = { phase: 2.4, speed: 16, effort: 0.6, bodyLift: 0.025,
-      bodyPitch: 0.04, neckPitch: 0.78, raceElapsed: 20 };
+    const input: JockeyPoseInput = {
+      phase: 2.4,
+      speed: 16,
+      effort: 0.6,
+      bodyLift: 0.025,
+      bodyPitch: 0.04,
+      neckPitch: 0.78,
+      raceElapsed: 20,
+    };
     const positions = [-0.14, 0, 0.14].map(turnLean => {
       rider.pose({ ...input, turnLean });
       for (const side of rider.sides) {
@@ -86,10 +106,17 @@ describe("騎手の支持とバランス", () => {
       for (const effort of [0.2, 1]) {
         const angles: number[] = [];
         for (let step = 0; step < 32; step++) {
-          const phase = step * Math.PI / 16;
+          const phase = (step * Math.PI) / 16;
           const pitch = gallopPitch(phase, 1);
-          rider.pose({ phase, speed: 17, effort, bodyLift: gallopElevation(phase, 1), bodyPitch: pitch,
-            neckPitch: 0.74 + 0.12 * Math.sin(phase + 1.8), raceElapsed: 18 });
+          rider.pose({
+            phase,
+            speed: 17,
+            effort,
+            bodyLift: gallopElevation(phase, 1),
+            bodyPitch: pitch,
+            neckPitch: 0.74 + 0.12 * Math.sin(phase + 1.8),
+            raceElapsed: 18,
+          });
           const back = v.set(0, 1, 0).applyQuaternion(rider.chest.quaternion).applyAxisAngle(zAxis, pitch);
           angles.push(Math.atan2(back.y, back.x));
           const gaze = v.set(1, 0, 0).applyQuaternion(rider.head.quaternion).applyAxisAngle(zAxis, pitch);
@@ -107,18 +134,30 @@ describe("騎手の支持とバランス", () => {
 
   it("発馬・巡航・追い込みで膝を馬体に沿わせ、踵を鐙より低く保つ", () => {
     const rider = new JockeyArticulation(new THREE.Group(), 1442);
-    for (const [elapsed, fraction, effort] of [[0.39, 0.4, 1], [12, 1, 0.2], [58, 1, 1]]) {
+    for (const [elapsed, fraction, effort] of [
+      [0.39, 0.4, 1],
+      [12, 1, 0.2],
+      [58, 1, 1],
+    ]) {
       for (const turnLean of [-0.15, 0, 0.15]) {
         for (let i = 0; i < 32; i++) {
-          const phase = i * Math.PI / 16;
-          rider.pose({ phase, speed: 17 * fraction, effort, turnLean, raceElapsed: elapsed,
-            bodyLift: gallopElevation(phase, fraction), bodyPitch: gallopPitch(phase, fraction),
-            neckPitch: 0.74 + 0.12 * Math.sin(phase + 1.8) });
+          const phase = (i * Math.PI) / 16;
+          rider.pose({
+            phase,
+            speed: 17 * fraction,
+            effort,
+            turnLean,
+            raceElapsed: elapsed,
+            bodyLift: gallopElevation(phase, fraction),
+            bodyPitch: gallopPitch(phase, fraction),
+            neckPitch: 0.74 + 0.12 * Math.sin(phase + 1.8),
+          });
           const [left, right] = rider.sides;
-          expect(right.tread.position.z - left.tread.position.z).toBeLessThan(0.70);
+          expect(right.tread.position.z - left.tread.position.z).toBeLessThan(0.7);
           expect(right.knee.position.z - left.knee.position.z).toBeLessThan(0.46);
           for (const leg of rider.sides) {
-            const k = leg.knee.position, a = leg.ankle.position;
+            const k = leg.knee.position,
+              a = leg.ankle.position;
             const spread = leg.side * (a.z - k.z);
             expect(spread).toBeGreaterThan(0);
             expect(Math.atan2(spread, k.y - a.y)).toBeLessThan(THREE.MathUtils.degToRad(30));
@@ -135,13 +174,21 @@ describe("騎手の支持とバランス", () => {
   it("追い出しでは肩と拳を交互に送り、背中をひねっても両拳は肩幅の内側を保つ", () => {
     for (const seed of [47, 1442, 3303216448]) {
       const rider = new JockeyArticulation(new THREE.Group(), seed);
-      const roll: number[] = [], send: number[] = [];
+      const roll: number[] = [],
+        send: number[] = [];
       const carriage = new GallopCarriage(seed);
       for (let frame = 0; frame < 48; frame++) {
-        const phase = frame * Math.PI / 24;
+        const phase = (frame * Math.PI) / 24;
         carriage.pose(phase, 1, 1, 0);
-        rider.pose({ phase, speed: 17, effort: 1, bodyLift: gallopElevation(phase, 1),
-          bodyPitch: gallopPitch(phase, 1), neckPitch: carriage.neck, raceElapsed: 60 });
+        rider.pose({
+          phase,
+          speed: 17,
+          effort: 1,
+          bodyLift: gallopElevation(phase, 1),
+          bodyPitch: gallopPitch(phase, 1),
+          neckPitch: carriage.neck,
+          raceElapsed: 60,
+        });
         const [l, r] = rider.sides;
         roll.push(l.shoulder.position.y - r.shoulder.position.y);
         send.push(l.grip.position.x - r.grip.position.x);
@@ -163,22 +210,33 @@ describe("騎手の支持とバランス", () => {
     for (const seed of [4077630024, 3303216448]) {
       const rider = new JockeyArticulation(new THREE.Group(), seed);
       const carriage = new GallopCarriage(seed);
-      const roll: number[] = [], send: number[] = [];
+      const roll: number[] = [],
+        send: number[] = [];
       const steps = 32;
       let leading = 0;
       for (let stride = 0; stride < 12; stride++) {
-        const shoulders: number[] = [], glide: number[] = [], hands: number[] = [];
+        const shoulders: number[] = [],
+          glide: number[] = [],
+          hands: number[] = [];
         for (let frame = 0; frame < steps; frame++) {
           const phase = 2 * Math.PI * (stride + frame / steps);
           carriage.pose(phase, 1, 1, 0);
-          rider.pose({ phase, speed: 17, effort: 1, raceElapsed: 60, neckPitch: carriage.neck,
-            bodyLift: gallopElevation(phase, 1), bodyPitch: gallopPitch(phase, 1) });
+          rider.pose({
+            phase,
+            speed: 17,
+            effort: 1,
+            raceElapsed: 60,
+            neckPitch: carriage.neck,
+            bodyLift: gallopElevation(phase, 1),
+            bodyPitch: gallopPitch(phase, 1),
+          });
           const [l, r] = rider.sides;
           shoulders.push(l.shoulder.position.y - r.shoulder.position.y);
           // Measure both shoulders from the belt so that pitching the
           // back with the horse cannot count as reaching with the arms.
-          glide.push(v.addVectors(l.shoulder.position, r.shoulder.position).multiplyScalar(0.5)
-            .distanceTo(rider.chest.position));
+          glide.push(
+            v.addVectors(l.shoulder.position, r.shoulder.position).multiplyScalar(0.5).distanceTo(rider.chest.position)
+          );
           hands.push((l.grip.position.x + r.grip.position.x) * 0.5);
         }
         roll.push(span(shoulders));
@@ -199,10 +257,18 @@ describe("騎手の支持とバランス", () => {
       const gaze: number[] = [];
       let shoulderDrop = 0;
       for (let i = 0; i < 48; i++) {
-        const phase = Math.PI * i / 24, pitch = gallopPitch(phase, 1);
+        const phase = (Math.PI * i) / 24,
+          pitch = gallopPitch(phase, 1);
         carriage.pose(phase, 1, 1, 0);
-        rider.pose({ phase, speed: 17, effort: 1, raceElapsed: 60, neckPitch: carriage.neck,
-          bodyLift: gallopElevation(phase, 1), bodyPitch: pitch });
+        rider.pose({
+          phase,
+          speed: 17,
+          effort: 1,
+          raceElapsed: 60,
+          neckPitch: carriage.neck,
+          bodyLift: gallopElevation(phase, 1),
+          bodyPitch: pitch,
+        });
         const [l, r] = rider.sides;
         if ((l.grip.position.x + r.grip.position.x) * 0.5 < 0.78) {
           shoulderDrop = Math.max(shoulderDrop, Math.abs(l.shoulder.position.y - r.shoulder.position.y));
@@ -220,14 +286,22 @@ describe("騎手の支持とバランス", () => {
     for (const seed of [3303216448, 4115619848, 4077630024]) {
       const rider = new JockeyArticulation(new THREE.Group(), seed);
       const carriage = new GallopCarriage(seed);
-      const faceHeight: number[] = [], elbows: number[] = [];
+      const faceHeight: number[] = [],
+        elbows: number[] = [];
       rider.pose({ phase: 0, speed: 17, effort: 0.2, bodyLift: 0, bodyPitch: 0, neckPitch: 0.63, raceElapsed: 15 });
       pitchAtCruise.push(rider.head.rotation.z);
       for (let i = 0; i < 48; i++) {
-        const phase = Math.PI * i / 24;
+        const phase = (Math.PI * i) / 24;
         carriage.pose(phase, 1, 1, 0);
-        rider.pose({ phase, speed: 17, effort: 1, bodyLift: gallopElevation(phase, 1),
-          bodyPitch: gallopPitch(phase, 1), neckPitch: carriage.neck, raceElapsed: 60 });
+        rider.pose({
+          phase,
+          speed: 17,
+          effort: 1,
+          bodyLift: gallopElevation(phase, 1),
+          bodyPitch: gallopPitch(phase, 1),
+          neckPitch: carriage.neck,
+          raceElapsed: 60,
+        });
         const centre = v.set(0.086, 0.115, 0).applyQuaternion(rider.head.quaternion).add(rider.head.position);
         faceHeight.push(centre.y - rider.hips.position.y);
         for (const side of rider.sides) {
@@ -248,12 +322,20 @@ describe("騎手の支持とバランス", () => {
     for (const seed of [0, 1955037782, 4077630024]) {
       const rider = new JockeyArticulation(new THREE.Group(), seed);
       const carriage = new GallopCarriage(seed);
-      const seats: number[] = [], backs: number[] = [];
+      const seats: number[] = [],
+        backs: number[] = [];
       for (let i = 0; i < 8 * 24; i++) {
-        const phase = Math.PI * i / 12;
+        const phase = (Math.PI * i) / 12;
         carriage.pose(phase, 1, 1, 0);
-        rider.pose({ phase, speed: 17, effort: 1, raceElapsed: 60, neckPitch: carriage.neck,
-          bodyLift: gallopElevation(phase, 1), bodyPitch: gallopPitch(phase, 1) });
+        rider.pose({
+          phase,
+          speed: 17,
+          effort: 1,
+          raceElapsed: 60,
+          neckPitch: carriage.neck,
+          bodyLift: gallopElevation(phase, 1),
+          bodyPitch: gallopPitch(phase, 1),
+        });
         const face = v.set(0.086, 0.115, 0).applyQuaternion(rider.head.quaternion).add(rider.head.position);
         expect(face.y - rider.hips.position.y).toBeLessThan(0.07);
         expect(face.y - rider.hips.position.y).toBeGreaterThan(-0.15);
@@ -271,22 +353,30 @@ describe("騎手の支持とバランス", () => {
     const holds = [4115619848, 4077630024, 3303216448].map(seed => {
       const rider = new JockeyArticulation(new THREE.Group(), seed);
       const carriage = new GallopCarriage(seed);
-      const strokes = (effort: number) => Array.from({ length: 5 }, (_, stride) => {
-        let furthest = 0;
-        for (let frame = 0; frame < 24; frame++) {
-          const phase = 2 * Math.PI * (stride + frame / 24);
-          carriage.pose(phase, 1, effort, 0);
-          rider.pose({ phase, speed: 17, effort, raceElapsed: 55, neckPitch: carriage.neck,
-            bodyLift: gallopElevation(phase, 1), bodyPitch: gallopPitch(phase, 1) });
-          furthest = Math.max(furthest, rider.hands[0].x);
-          for (const side of rider.sides) {
-            expect(side.elbow.position.distanceTo(side.knee.position)).toBeGreaterThan(0.115);
-            expect(side.shoulder.position.distanceTo(side.elbow.position)).toBeCloseTo(0.274, 4);
-            expect(side.elbow.position.distanceTo(side.wrist)).toBeCloseTo(0.253, 4);
+      const strokes = (effort: number) =>
+        Array.from({ length: 5 }, (_, stride) => {
+          let furthest = 0;
+          for (let frame = 0; frame < 24; frame++) {
+            const phase = 2 * Math.PI * (stride + frame / 24);
+            carriage.pose(phase, 1, effort, 0);
+            rider.pose({
+              phase,
+              speed: 17,
+              effort,
+              raceElapsed: 55,
+              neckPitch: carriage.neck,
+              bodyLift: gallopElevation(phase, 1),
+              bodyPitch: gallopPitch(phase, 1),
+            });
+            furthest = Math.max(furthest, rider.hands[0].x);
+            for (const side of rider.sides) {
+              expect(side.elbow.position.distanceTo(side.knee.position)).toBeGreaterThan(0.115);
+              expect(side.shoulder.position.distanceTo(side.elbow.position)).toBeCloseTo(0.274, 4);
+              expect(side.elbow.position.distanceTo(side.wrist)).toBeCloseTo(0.253, 4);
+            }
           }
-        }
-        return furthest;
-      });
+          return furthest;
+        });
       expect(span(strokes(0.2))).toBeLessThan(0.012);
       const driving = strokes(1);
       expect(span(driving)).toBeGreaterThan(0.03);
@@ -323,10 +413,16 @@ describe("騎手の支持とバランス", () => {
       const rider = new JockeyArticulation(new THREE.Group(), seed);
       const pose = (runOut: number) => {
         rider.pose({ phase: 1.6, speed: 16, effort: 1 - runOut, bodyLift: 0, bodyPitch: 0, neckPitch: 0.6, runOut });
-        return { pitch: rider.head.rotation.z, yaw: rider.head.rotation.y, back: rider.chest.rotation.z,
-          grip: rider.hands[0].clone() };
+        return {
+          pitch: rider.head.rotation.z,
+          yaw: rider.head.rotation.y,
+          back: rider.chest.rotation.z,
+          grip: rider.hands[0].clone(),
+        };
       };
-      const atWire = pose(0), low = pose(0.5), rise = pose(0.87);
+      const atWire = pose(0),
+        low = pose(0.5),
+        rise = pose(0.87);
       expect(pose(0.5)).toEqual(low);
       expect(pose(0)).toEqual(atWire);
       return { atWire, low, rise };
@@ -347,13 +443,25 @@ describe("騎手の支持とバランス", () => {
     for (const seed of [3303216448, 4115619848, 4077630024]) {
       const rider = new JockeyArticulation(new THREE.Group(), seed);
       const carriage = new GallopCarriage(seed);
-      let last = 0, velocity = 0, change = 0, clearance = Infinity, hand = Infinity;
+      let last = 0,
+        velocity = 0,
+        change = 0,
+        clearance = Infinity,
+        hand = Infinity;
       for (let i = 0; i <= 240; i++) {
         const runOut = THREE.MathUtils.smootherstep(i, 0, 240);
-        const phase = 0.231 * i, pitch = gallopPitch(phase, 1);
+        const phase = 0.231 * i,
+          pitch = gallopPitch(phase, 1);
         carriage.pose(phase, 1, 1 - runOut, runOut);
-        rider.pose({ phase, speed: 16, effort: 1 - runOut, runOut, neckPitch: carriage.neck,
-          bodyLift: gallopElevation(phase, 1), bodyPitch: pitch });
+        rider.pose({
+          phase,
+          speed: 16,
+          effort: 1 - runOut,
+          runOut,
+          neckPitch: carriage.neck,
+          bodyLift: gallopElevation(phase, 1),
+          bodyPitch: pitch,
+        });
         const angle = rider.head.rotation.z + pitch;
         if (i > 1) change = Math.max(change, Math.abs(angle - last - velocity));
         velocity = angle - last;
@@ -373,13 +481,25 @@ describe("騎手の支持とバランス", () => {
     for (const seed of [3303216448, 4077630024, 2799717662]) {
       const rider = new JockeyArticulation(new THREE.Group(), seed);
       const carriage = new GallopCarriage(seed);
-      for (const [runOut, speed] of [[0.75, 16], [0.95, 12], [1, 11]]) {
+      for (const [runOut, speed] of [
+        [0.75, 16],
+        [0.95, 12],
+        [1, 11],
+      ]) {
         const fraction = speed / 16;
         for (let i = 0; i < 24; i++) {
-          const phase = Math.PI * i / 12, pitch = gallopPitch(phase, fraction);
+          const phase = (Math.PI * i) / 12,
+            pitch = gallopPitch(phase, fraction);
           carriage.pose(phase, fraction, 1 - runOut, runOut);
-          rider.pose({ phase, speed, effort: 1 - runOut, runOut, neckPitch: carriage.neck,
-            bodyLift: gallopElevation(phase, fraction), bodyPitch: pitch });
+          rider.pose({
+            phase,
+            speed,
+            effort: 1 - runOut,
+            runOut,
+            neckPitch: carriage.neck,
+            bodyLift: gallopElevation(phase, fraction),
+            bodyPitch: pitch,
+          });
           for (const { hip, knee, ankle, tread, shoulder, grip } of rider.sides) {
             // Measure the silhouette after pitching the horse. The shoulder
             // and pelvis straddle the iron, with the thigh sloping down.
@@ -409,10 +529,17 @@ describe("騎手の支持とバランス", () => {
       const rider = new JockeyArticulation(new THREE.Group(), seed);
       const carriage = new GallopCarriage(seed);
       const joints = Array.from({ length: steps * strides }, (_, i) => {
-        const phase = 2 * Math.PI * i / steps;
+        const phase = (2 * Math.PI * i) / steps;
         carriage.pose(phase, 1, effort, runOut);
-        rider.pose({ phase, speed: 16, effort, runOut, neckPitch: carriage.neck,
-          bodyLift: gallopElevation(phase, 1), bodyPitch: gallopPitch(phase, 1) });
+        rider.pose({
+          phase,
+          speed: 16,
+          effort,
+          runOut,
+          neckPitch: carriage.neck,
+          bodyLift: gallopElevation(phase, 1),
+          bodyPitch: gallopPitch(phase, 1),
+        });
         return rider.sides.flatMap(side => [side.elbow.position.clone(), side.grip.position.clone()]);
       });
       let largest = 0;
@@ -430,16 +557,26 @@ describe("騎手の支持とバランス", () => {
     let nearest = Infinity;
     for (const k of [14, 39, 72]) {
       const rider = new JockeyArticulation(new THREE.Group(), Math.imul(k + 31, 2982308561) >>> 0);
-      for (const turnLean of [-0.14, 0, 0.14]) for (let i = 0; i < 32; i++) {
-        const phase = i * Math.PI / 16;
-        for (const runOut of [0.2, 0.55, 0.75, 0.84, 0.98]) {
-          rider.pose({ phase, speed: 16, effort: (k % 6) / 5 * (1 - runOut), bodyLift: gallopElevation(phase, 1),
-            bodyPitch: gallopPitch(phase, 1), neckPitch: 0.68, turnLean, runOut });
-          for (const side of rider.sides) nearest = Math.min(nearest, side.elbow.position.distanceTo(side.knee.position));
+      for (const turnLean of [-0.14, 0, 0.14])
+        for (let i = 0; i < 32; i++) {
+          const phase = (i * Math.PI) / 16;
+          for (const runOut of [0.2, 0.55, 0.75, 0.84, 0.98]) {
+            rider.pose({
+              phase,
+              speed: 16,
+              effort: ((k % 6) / 5) * (1 - runOut),
+              bodyLift: gallopElevation(phase, 1),
+              bodyPitch: gallopPitch(phase, 1),
+              neckPitch: 0.68,
+              turnLean,
+              runOut,
+            });
+            for (const side of rider.sides)
+              nearest = Math.min(nearest, side.elbow.position.distanceTo(side.knee.position));
+          }
         }
-      }
     }
-    expect(nearest).toBeGreaterThan(0.10);
+    expect(nearest).toBeGreaterThan(0.1);
   });
 
   it("入線後に馬の首や隣の騎手へ手を伸ばしても、腕の長さと鐙の位置を保つ", () => {
@@ -451,7 +588,7 @@ describe("騎手の支持とバランス", () => {
     for (const side of [-1, 1] as const) {
       for (const amount of [0.05, 0.5, 1]) {
         rider.pose(frame);
-        rider.bendTorso(side * 0.20 * amount, -side * 0.34 * amount, 0.23 * amount);
+        rider.bendTorso(side * 0.2 * amount, -side * 0.34 * amount, 0.23 * amount);
         rider.turnHead(-side * 0.49 * amount, 0);
         rider.reach(side, v.set(0.5, 2.1, side * 0.63), amount);
         for (const limb of rider.sides) {
@@ -469,8 +606,13 @@ describe("騎手の支持とバランス", () => {
   it("発馬で拳を前に送り、入線後は徐々に上体を起こす。リプレイでも同じ姿勢に戻る", () => {
     const rider = new JockeyArticulation(new THREE.Group(), 723);
     const frame: JockeyPoseInput = {
-      phase: 2, speed: 17, effort: 0.85, bodyLift: 0.03,
-      bodyPitch: 0.04, neckPitch: 0.78, raceElapsed: 25,
+      phase: 2,
+      speed: 17,
+      effort: 0.85,
+      bodyLift: 0.03,
+      bodyPitch: 0.04,
+      neckPitch: 0.78,
+      raceElapsed: 25,
     };
     const backAngle = () => {
       const up = v.set(0, 1, 0).applyQuaternion(rider.chest.quaternion);

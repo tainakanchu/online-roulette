@@ -8,12 +8,32 @@ import { createSceneryShade } from "./sceneryShade";
 import { STANDS, standShadeMargin } from "./standCanopy";
 import { CROWD_LIGHT_VERTEX } from "./crowdLight";
 import { cullStaticBatch } from "./staticBatch";
-import { assignRaceLooks, gestures, portraitsPerSheet, sampleRaceViewer, spaceReaders, type Gesture, type RaceViewer } from "./spectatorMotion";
+import {
+  assignRaceLooks,
+  gestures,
+  portraitsPerSheet,
+  sampleRaceViewer,
+  spaceReaders,
+  type Gesture,
+  type RaceViewer,
+} from "./spectatorMotion";
 import type { CrowdUniforms } from "./stands";
 import type { CourseUniforms } from "./surfaceCommon";
 
-const outerwear = [...coats, "#a27a42", "#52685f", "#3c536d", "#694b3e", "#735767",
-  "#657788", "#9e5944", "#4f5a51", "#a79c89", "#444446", "#75898b"];
+const outerwear = [
+  ...coats,
+  "#a27a42",
+  "#52685f",
+  "#3c536d",
+  "#694b3e",
+  "#735767",
+  "#657788",
+  "#9e5944",
+  "#4f5a51",
+  "#a79c89",
+  "#444446",
+  "#75898b",
+];
 // In a wide shot a spectator can cover only one MSAA sample. Evaluating
 // the cheek, fabric or lighting at the pixel centre then extrapolates far
 // outside the triangle, turning a tiny face into a negative HDR highlight.
@@ -38,37 +58,38 @@ function formGuide() {
   canvas.width = 768;
   canvas.height = 344;
   const ctx = canvas.getContext("2d")!;
-  const ink = "#29262b", red = "#ad1f28";
+  const ink = "#29262b",
+    red = "#ad1f28";
   ctx.fillStyle = "#fffef8";
-  ctx.fillRect(0,0,768,344);
+  ctx.fillRect(0, 0, 768, 344);
   ctx.textAlign = "center";
-  for (const page of [0,1]) {
+  for (const page of [0, 1]) {
     const x = 14 + page * 384;
     ctx.fillStyle = red;
-    ctx.fillRect(x,11,356,37);
+    ctx.fillRect(x, 11, 356, 37);
     ctx.font = "bold 27px serif";
     ctx.fillStyle = "#fff";
-    ctx.fillText(page ? "競 馬 速 報" : "中 山 競 馬",x+178,39);
+    ctx.fillText(page ? "競 馬 速 報" : "中 山 競 馬", x + 178, 39);
     ctx.fillStyle = ink;
     ctx.font = "bold 17px serif";
-    ctx.fillText(page ? "直線の攻防　末脚に注目" : "展開予想　先行争いが鍵",x+178,70);
-    const labels = ["本命","対抗","単穴","連下","注意","展開","脚質","調教","馬場","実績"];
-    for (let i=0;i<10;i++) {
-      const left = x + 35.6*i;
-      ctx.fillStyle = i%2 ? "#f5f3ee" : "#e3e1da";
-      ctx.fillRect(left,80,35.6,246);
+    ctx.fillText(page ? "直線の攻防　末脚に注目" : "展開予想　先行争いが鍵", x + 178, 70);
+    const labels = ["本命", "対抗", "単穴", "連下", "注意", "展開", "脚質", "調教", "馬場", "実績"];
+    for (let i = 0; i < 10; i++) {
+      const left = x + 35.6 * i;
+      ctx.fillStyle = i % 2 ? "#f5f3ee" : "#e3e1da";
+      ctx.fillRect(left, 80, 35.6, 246);
       ctx.strokeStyle = "#686366";
-      ctx.strokeRect(left,80,35.6,246);
+      ctx.strokeRect(left, 80, 35.6, 246);
       ctx.fillStyle = ink;
       ctx.font = "bold 14px serif";
-      ctx.fillText(labels[i],left+18,97);
-      for (let j=0;j<10;j++) {
-        const y = 103+j*22;
+      ctx.fillText(labels[i], left + 18, 97);
+      for (let j = 0; j < 10; j++) {
+        const y = 103 + j * 22;
         ctx.fillStyle = "#918e88";
-        ctx.fillRect(left,y,35.6,1);
-        ctx.fillStyle = j === (3*i+page)%10 ? red : ink;
-        const mark = ["◎","○","▲","△","×","注","―","△","―","☆"][(j+i*3+page)%10];
-        ctx.fillText(mark,left+18,y+16);
+        ctx.fillRect(left, y, 35.6, 1);
+        ctx.fillStyle = j === (3 * i + page) % 10 ? red : ink;
+        const mark = ["◎", "○", "▲", "△", "×", "注", "―", "△", "―", "☆"][(j + i * 3 + page) % 10];
+        ctx.fillText(mark, left + 18, y + 16);
       }
     }
   }
@@ -77,7 +98,12 @@ function formGuide() {
   return map;
 }
 
-function makeViewerMaterial(atlas: THREE.Texture, portraits: THREE.Texture, supporters: THREE.Texture, uniforms: RaceCrowd) {
+function makeViewerMaterial(
+  atlas: THREE.Texture,
+  portraits: THREE.Texture,
+  supporters: THREE.Texture,
+  uniforms: RaceCrowd
+) {
   const material = new THREE.MeshBasicMaterial({ vertexColors: true });
   const guide = formGuide();
   material.addEventListener("dispose", () => guide.dispose());
@@ -90,7 +116,10 @@ function makeViewerMaterial(atlas: THREE.Texture, portraits: THREE.Texture, supp
     shader.uniforms.uSunDir = uniforms.uSunDir;
     shader.uniforms.uCloudCover = uniforms.uCloudCover;
     Object.assign(shader.uniforms, noise3DUniform());
-    shader.vertexShader = CROWD_LIGHT_VERTEX + varying + /* glsl */ `
+    shader.vertexShader =
+      CROWD_LIGHT_VERTEX +
+      varying +
+      /* glsl */ `
       uniform vec4 uFaces[${faces.length}];
       attribute vec4 surface;
       attribute vec3 lift;
@@ -100,9 +129,12 @@ function makeViewerMaterial(atlas: THREE.Texture, portraits: THREE.Texture, supp
       attribute vec4 mood;
       uniform vec3 uSunDir;
       uniform float uCloudCover;
-    ` + shader.vertexShader
-      .replace("#include <color_pars_vertex>", "")
-      .replace("#include <color_vertex>", /* glsl */ `
+    ` +
+      shader.vertexShader
+        .replace("#include <color_pars_vertex>", "")
+        .replace(
+          "#include <color_vertex>",
+          /* glsl */ `
         float part = surface.w;
         bool lock = part == 13.0;
         bool hair = part == 4.0 || lock;
@@ -163,8 +195,11 @@ function makeViewerMaterial(atlas: THREE.Texture, portraits: THREE.Texture, supp
         vMood = vec4(mood.xyz, pose.x);
         vCloth = vec4(position, style.z);
         vOutfit = outfit;
-      `)
-      .replace("#include <begin_vertex>", /* glsl */ `
+      `
+        )
+        .replace(
+          "#include <begin_vertex>",
+          /* glsl */ `
         #include <begin_vertex>
         // Keep hands, paper, lens and cuff on the same motion path. Do not
         // turn them about the neck even when a fist is above the forehead.
@@ -612,8 +647,12 @@ function makeViewerMaterial(atlas: THREE.Texture, portraits: THREE.Texture, supp
           float shadow = 1.0 - smoothstep(0.037,0.231,length(gap));
           vLight *= 1.0 - (part == 12.0 ? 0.20 : 0.56) * shadow * below;
         }
-      `);
-    shader.fragmentShader = NOISE3D_GLSL + varying + /* glsl */ `
+      `
+        );
+    shader.fragmentShader =
+      NOISE3D_GLSL +
+      varying +
+      /* glsl */ `
       uniform sampler2D uPeople;
       uniform sampler2D uGuide;
       uniform sampler2D uPortraits;
@@ -631,9 +670,10 @@ function makeViewerMaterial(atlas: THREE.Texture, portraits: THREE.Texture, supp
         vec2 st = vec2(px.x/1254.0, 1.0-px.y/1254.0);
         return vPortrait.w < ${portraitsPerSheet - 0.5} ? texture2D(uPortraits, st) : texture2D(uSupporterFaces, st);
       }
-    ` + shader.fragmentShader
-      .replace("#include <color_pars_fragment>", "")
-      .replace("#include <color_fragment>", /* glsl */ `
+    ` +
+      shader.fragmentShader.replace("#include <color_pars_fragment>", "").replace(
+        "#include <color_fragment>",
+        /* glsl */ `
         #include <color_fragment>
         float part = floor(vFace.w + 0.5);
         if (part == 3.0) {
@@ -1046,31 +1086,39 @@ function makeViewerMaterial(atlas: THREE.Texture, portraits: THREE.Texture, supp
           diffuseColor.rgb = glass * (1.0-0.94*smoothstep(0.53,0.98,radius));
         }
         diffuseColor.rgb *= vLight;
-      `);
+      `
+      );
   };
   return material;
 }
 
 export function createRaceViewers(
-  viewers: RaceViewer[], atlas: THREE.Texture, uniforms: RaceCrowd,
-  apronY: number, infield: RaceViewer[] = [],
+  viewers: RaceViewer[],
+  atlas: THREE.Texture,
+  uniforms: RaceCrowd,
+  apronY: number,
+  infield: RaceViewer[] = []
 ) {
   const group = new THREE.Group();
   const resources: { dispose(): void }[] = [];
   const portraits = retainStaffPortraits();
-  const supporters = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/race/stand-supporter-faces.webp`);
+  const supporters = new THREE.TextureLoader().load(
+    `${import.meta.env.BASE_URL}textures/race/stand-supporter-faces.webp`
+  );
   supporters.colorSpace = THREE.SRGBColorSpace;
   supporters.anisotropy = 4;
   resources.push(portraits, supporters);
   const material = makeViewerMaterial(atlas, portraits.map, supporters, uniforms);
   const shadow = createSceneryShade((viewers.length + infield.length) * 3, 0.78);
   const shade = new THREE.Object3D();
-  const shape = new THREE.Object3D(), tint = new THREE.Color();
+  const shape = new THREE.Object3D(),
+    tint = new THREE.Color();
   const updates: (() => void)[] = [];
   const batches: THREE.InstancedMesh[] = [];
   const infieldBatches: THREE.InstancedMesh[] = [];
-  let seed = 1806, count = 0;
-  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  let seed = 1806,
+    count = 0;
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   // Bake the sleeve normals just once per gesture and detail level.
   // Sections share the immutable vertex buffers, keeping their own
   // per-person attributes and bounds. All are retired with this group.
@@ -1097,7 +1145,8 @@ export function createRaceViewers(
       geometry.setAttribute(name, attr);
       return attr;
     };
-    const fabric = attribute("outfit"), variant = attribute("style");
+    const fabric = attribute("outfit"),
+      variant = attribute("style");
     const pose = attribute("pose").setUsage(THREE.DynamicDrawUsage);
     const mood = attribute("mood").setUsage(THREE.DynamicDrawUsage);
     people.forEach((viewer, i) => {
@@ -1107,8 +1156,7 @@ export function createRaceViewers(
       // the gaps behind it break up the horizontal line of heads. Keep
       // the same floor for every shoe and its contact shadow.
       const rear = 1 - THREE.MathUtils.smoothstep(viewer.z - STANDS.front, 2.8, 5.6);
-      const height = apron ? 0.865 + 0.077 * rear + 0.195 * random()
-        : (viewer.infield ? 0.95 : 0.91) + 0.16 * random();
+      const height = apron ? 0.865 + 0.077 * rear + 0.195 * random() : (viewer.infield ? 0.95 : 0.91) + 0.16 * random();
       const width = height * (0.83 + 0.24 * random());
       shape.position.set(viewer.x, floor - 0.01 * height, viewer.z);
       shape.rotation.y = viewer.yaw;
@@ -1119,27 +1167,28 @@ export function createRaceViewers(
       mesh.setColorAt(i, tint.set(outerwear[look.coat]));
       const cloth = jacketPanels[Math.floor(random() * jacketPanels.length)];
       fabric.setXYZW(i, cloth[0], cloth[1], cloth[2], cloth[3]);
-      const pan = style === "camera" ? 0.96 : style === "cap" || style === "coat" ? 0.82
-        : style === "clap" ? 0.48 : 0.35;
+      const pan =
+        style === "camera" ? 0.96 : style === "cap" || style === "coat" ? 0.82 : style === "clap" ? 0.48 : 0.35;
       const accessory = style === "cap" ? 1 : style === "cheer" ? 2 : style === "clap" ? 3 : 0;
-      const build = random(), stride = random();
+      const build = random(),
+        stride = random();
       variant.setXYZW(i, build, stride, cloth[4], 4 * look.face + accessory + pan);
       // Beneath the canopy only diffuse sky is blocked. Keep that
       // shadow at the ankles instead of projecting a detached ellipse.
       const shelter = apron ? THREE.MathUtils.smoothstep(standShadeMargin(shape.position), -0.46, 0.46) : 0;
       const reach = viewer.infield || apron ? height : 0.33;
       const offset = reach * (1 - 0.93 * shelter);
-      shade.position.set(viewer.x + 0.53*offset, floor + 0.004, viewer.z + 0.49*offset);
-      shade.scale.set((1.06 + 0.42*shelter)*width, 1, (2.42 - shelter)*reach);
+      shade.position.set(viewer.x + 0.53 * offset, floor + 0.004, viewer.z + 0.49 * offset);
+      shade.scale.set((1.06 + 0.42 * shelter) * width, 1, (2.42 - shelter) * reach);
       shade.rotation.y = 0.824;
       shade.updateMatrix();
       shadow.setMatrixAt(count++, shade.matrix);
       const foot = viewerFoot(style, detailed, build, stride);
-      for (const side of [-1,1]) {
+      for (const side of [-1, 1]) {
         shade.position.set(side * foot.x, 0, side * foot.z + 0.049).applyMatrix4(shape.matrix);
         shade.position.y = floor + 0.005;
         shade.rotation.y = viewer.yaw + side * foot.yaw;
-        shade.scale.set(0.45*width, 1, 0.70*width);
+        shade.scale.set(0.45 * width, 1, 0.7 * width);
         shade.updateMatrix();
         shadow.setMatrixAt(count++, shade.matrix);
       }
@@ -1147,8 +1196,17 @@ export function createRaceViewers(
     const field = uniforms.uField.value;
     updates.push(() => {
       for (let i = 0; i < people.length; i++) {
-        sampleRaceViewer(people[i], uniforms.uTime.value, field.x, field.y, uniforms.uAmp.value * 8.9,
-          uniforms.uFinishSeconds.value, pose.array as Float32Array, mood.array as Float32Array, i*4);
+        sampleRaceViewer(
+          people[i],
+          uniforms.uTime.value,
+          field.x,
+          field.y,
+          uniforms.uAmp.value * 8.9,
+          uniforms.uFinishSeconds.value,
+          pose.array as Float32Array,
+          mood.array as Float32Array,
+          i * 4
+        );
       }
       pose.needsUpdate = mood.needsUpdate = true;
     });
@@ -1177,6 +1235,15 @@ export function createRaceViewers(
   }
   group.add(shadow);
   resources.push(material, shadow);
-  return { group, batches, infieldBatches, update() { for (const update of updates) update(); },
-    dispose() { for (const resource of resources) resource.dispose(); } };
+  return {
+    group,
+    batches,
+    infieldBatches,
+    update() {
+      for (const update of updates) update();
+    },
+    dispose() {
+      for (const resource of resources) resource.dispose();
+    },
+  };
 }

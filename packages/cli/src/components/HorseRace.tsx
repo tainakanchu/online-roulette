@@ -26,8 +26,16 @@ interface HorseRaceProps {
 }
 
 /** 出走表（発走前の確認画面に出す） */
-export const RaceCard = ({ field, distance, overflow = 0 }: { field: RaceEntry[]; distance: number; overflow?: number }) => {
-  const nameWidth = Math.max(4, maxDisplayWidth(field.map((e) => e.name)));
+export const RaceCard = ({
+  field,
+  distance,
+  overflow = 0,
+}: {
+  field: RaceEntry[];
+  distance: number;
+  overflow?: number;
+}) => {
+  const nameWidth = Math.max(4, maxDisplayWidth(field.map(e => e.name)));
   return (
     <Box flexDirection="column">
       <Text bold>
@@ -38,16 +46,18 @@ export const RaceCard = ({ field, distance, overflow = 0 }: { field: RaceEntry[]
           ({overflow} entr{overflow === 1 ? "y" : "ies"} over the limit of {field.length} will not run)
         </Text>
       )}
-      <Text dimColor>{`No  Mk  ${padEndDisplay("Name", nameWidth)}  ${padEndDisplay("Style", STYLE_WIDTH)}   Odds  Pop`}</Text>
-      {field.map((e) => (
+      <Text
+        dimColor
+      >{`No  Mk  ${padEndDisplay("Name", nameWidth)}  ${padEndDisplay("Style", STYLE_WIDTH)}   Odds  Pop`}</Text>
+      {field.map(e => (
         <Text key={e.index}>
-          <Text>{padStartDisplay(String(e.number), 2)}  </Text>
+          <Text>{padStartDisplay(String(e.number), 2)} </Text>
           <Text color="red">{padEndDisplay(e.mark, 2)}</Text>
-          <Text>  </Text>
+          <Text> </Text>
           <Text color={toTerminalColor(e.color)}>{padEndDisplay(e.name, nameWidth)}</Text>
-          <Text dimColor>  {padEndDisplay(STYLE_LABELS[e.style], STYLE_WIDTH)}</Text>
-          <Text>  {padStartDisplay(e.odds.toFixed(1), 5)}</Text>
-          <Text dimColor>  {padStartDisplay(String(e.popularity), 3)}</Text>
+          <Text dimColor> {padEndDisplay(STYLE_LABELS[e.style], STYLE_WIDTH)}</Text>
+          <Text> {padStartDisplay(e.odds.toFixed(1), 5)}</Text>
+          <Text dimColor> {padStartDisplay(String(e.popularity), 3)}</Text>
         </Text>
       ))}
     </Box>
@@ -84,7 +94,7 @@ export const HorseRace = ({ field, distance, quickMode }: HorseRaceProps) => {
     return () => clearTimeout(timer);
   }, [finished, exit]);
 
-  const nameWidth = maxDisplayWidth(field.map((e) => e.name));
+  const nameWidth = maxDisplayWidth(field.map(e => e.name));
   const laneWidth = Math.max(10, Math.min(60, columns - nameWidth - 14));
   const progress = progressAt(race, t);
   const order = runningOrderAt(race, t);
@@ -141,7 +151,10 @@ export const HorseRace = ({ field, distance, quickMode }: HorseRaceProps) => {
             )}
             <Box marginTop={1}>
               <Text dimColor>
-                Winner: <Text bold color="white">{field[race.winner]?.name}</Text>
+                Winner:{" "}
+                <Text bold color="white">
+                  {field[race.winner]?.name}
+                </Text>
               </Text>
             </Box>
           </>

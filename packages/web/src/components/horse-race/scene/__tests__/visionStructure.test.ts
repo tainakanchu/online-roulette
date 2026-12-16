@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { takeNode } from "../models";
@@ -5,20 +6,40 @@ import { createCourseUniforms } from "../surfaceCommon";
 import { VISION_CENTER_Y, VISION_HEIGHT, VISION_WIDTH } from "../visionDimensions";
 import { createVisionStructure } from "../visionStructure";
 
-jest.mock("../models", () => ({ takeNode: jest.fn() }));
+vi.mock("../models", () => ({ takeNode: vi.fn() }));
 
 it("preserves the height of the inspection rail and drops its deck and brackets with the opening", () => {
   // Samples from the original glTF – the outer trim sits just behind the handrail returns.
   const sockets = Array.from({ length: 17 }, (_, i) => [(i - 8) * 2.4, 3.85, 1.1]);
   const brackets = Array.from({ length: 13 }, (_, i) => [(i - 6) * 3, 3.64, 1.02]);
   const geometry = new THREE.BufferGeometry();
-  const points = new THREE.Float32BufferAttribute([
-    0, 3.85, 1.1, 0, 4.815, 1.1, 0, 4.815, 0.25,
-    0, 3.64, -0.33, 0, 3.64, 1.19, 0, 3.86, 0.23,
-    ...sockets.flat(), ...brackets.flat(),
-  ], 3);
+  const points = new THREE.Float32BufferAttribute(
+    [
+      0,
+      3.85,
+      1.1,
+      0,
+      4.815,
+      1.1,
+      0,
+      4.815,
+      0.25,
+      0,
+      3.64,
+      -0.33,
+      0,
+      3.64,
+      1.19,
+      0,
+      3.86,
+      0.23,
+      ...sockets.flat(),
+      ...brackets.flat(),
+    ],
+    3
+  );
   geometry.setAttribute("position", points);
-  jest.mocked(takeNode).mockReturnValue({
+  vi.mocked(takeNode).mockReturnValue({
     origin: new THREE.Vector3(),
     parts: [{ geometry, materialName: "SteelGrey", color: new THREE.Color() }],
   });
@@ -36,14 +57,17 @@ it("preserves the height of the inspection rail and drops its deck and brackets 
     const hardware = structure.group.children.find(o => o instanceof THREE.InstancedMesh)!;
     const matrix = new THREE.Matrix4();
     const unit = new THREE.Box3().setFromBufferAttribute(hardware.geometry.attributes.position);
-    const joins = sockets.flatMap((_, i) => [0, 4.335 - 3.85, 4.815 - 3.85].map(dy => {
-      const post = new THREE.Vector3().fromBufferAttribute(points, i + 6);
-      post.y += dy;
-      return post;
-    }));
+    const joins = sockets.flatMap((_, i) =>
+      [0, 4.335 - 3.85, 4.815 - 3.85].map(dy => {
+        const post = new THREE.Vector3().fromBufferAttribute(points, i + 6);
+        post.y += dy;
+        return post;
+      })
+    );
     // Each hanger must meet both the bracket and the cable tray below.
     const anchors = brackets.map((_, i) => new THREE.Vector3().fromBufferAttribute(points, i + 6 + sockets.length));
-    const hangers: THREE.Box3[] = [], spans: THREE.Box3[] = [];
+    const hangers: THREE.Box3[] = [],
+      spans: THREE.Box3[] = [];
     for (let i = 0; i < hardware.count; i++) {
       hardware.getMatrixAt(i, matrix);
       const bounds = unit.clone().applyMatrix4(matrix);
@@ -74,13 +98,13 @@ it("keeps the entire display clear and batches the maintenance structure in one 
   const uniforms = createCourseUniforms(new THREE.Vector3(0, 1, 0));
   // turf_vision.py の灯体と同じ高さ。枠の縮尺変更で雨樋に埋まらないことも確認する。
   const lamp = new THREE.BoxGeometry(0.21, 0.22, 0.21).translate(18.5, 20.55, -0.15);
-  jest.mocked(takeNode).mockReturnValue({
+  vi.mocked(takeNode).mockReturnValue({
     origin: new THREE.Vector3(),
     parts: [{ geometry: lamp, materialName: "Lamp", color: new THREE.Color() }],
   });
   const structure = createVisionStructure({} as GLTF, uniforms);
   try {
-    const batches = structure.group.children.filter((o) => o instanceof THREE.InstancedMesh);
+    const batches = structure.group.children.filter(o => o instanceof THREE.InstancedMesh);
     expect(batches).toHaveLength(1);
     const hardware = batches[0];
     expect(hardware.castShadow).toBe(true);
@@ -93,7 +117,8 @@ it("keeps the entire display clear and batches the maintenance structure in one 
       new THREE.Vector3(VISION_WIDTH / 2, VISION_CENTER_Y + VISION_HEIGHT / 2, 2)
     ).expandByScalar(-0.0001);
     const covered = [];
-    const plinths: THREE.Box3[] = [], supports: THREE.Box3[] = [];
+    const plinths: THREE.Box3[] = [],
+      supports: THREE.Box3[] = [];
     let gutterTop = 0;
     for (let i = 0; i < hardware.count; i++) {
       hardware.getMatrixAt(i, matrix);

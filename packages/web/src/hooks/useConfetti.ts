@@ -96,7 +96,7 @@ export const useConfetti = () => {
     () => () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     },
-    [],
+    []
   );
 
   return { canvasRef, fire };

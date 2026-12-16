@@ -76,8 +76,7 @@ const createSeededRandom = (initialSeed: number): (() => number) => {
   };
 };
 
-const clamp = (val: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, val));
+const clamp = (val: number, min: number, max: number): number => Math.max(min, Math.min(max, val));
 
 const smooth = (t: number): number => t * t * (3 - 2 * t);
 
@@ -103,10 +102,7 @@ const createPeriodicNoise3D = (
   gridZ: number,
   rng: () => number
 ): Float32Array => {
-  const lattice = Float32Array.from(
-    { length: gridX * gridY * gridZ },
-    () => rng()
-  );
+  const lattice = Float32Array.from({ length: gridX * gridY * gridZ }, () => rng());
   const total = sizeX * sizeY * sizeZ;
   const output = new Float32Array(total);
 
@@ -156,20 +152,12 @@ const createPeriodicNoise3D = (
         const xi0 = xi0Arr[x];
         const xi1 = xi1Arr[x];
 
-        const x00 =
-          lattice[row00 + xi0] +
-          (lattice[row00 + xi1] - lattice[row00 + xi0]) * fx;
-        const x10 =
-          lattice[row10 + xi0] +
-          (lattice[row10 + xi1] - lattice[row10 + xi0]) * fx;
+        const x00 = lattice[row00 + xi0] + (lattice[row00 + xi1] - lattice[row00 + xi0]) * fx;
+        const x10 = lattice[row10 + xi0] + (lattice[row10 + xi1] - lattice[row10 + xi0]) * fx;
         const y0 = x00 + (x10 - x00) * fy;
 
-        const x01 =
-          lattice[row01 + xi0] +
-          (lattice[row01 + xi1] - lattice[row01 + xi0]) * fx;
-        const x11 =
-          lattice[row11 + xi0] +
-          (lattice[row11 + xi1] - lattice[row01 + xi0]) * fx;
+        const x01 = lattice[row01 + xi0] + (lattice[row01 + xi1] - lattice[row01 + xi0]) * fx;
+        const x11 = lattice[row11 + xi0] + (lattice[row11 + xi1] - lattice[row01 + xi0]) * fx;
         const y1 = x01 + (x11 - x01) * fy;
 
         output[yOffset + x] = y0 + (y1 - y0) * fz;
@@ -186,12 +174,7 @@ const createPeriodicNoise3D = (
  * Why not: カラー空間（SRGBColorSpace）を適用するとシェーダー側で暗黙のガンマ補正が掛かり
  * 粗さや高さ、マスクなどの数値データが非線形に歪んでしまうため、既定の NoColorSpace（生データ）として設定する。
  */
-const createData3D = (
-  data: Uint8Array,
-  width: number,
-  height: number,
-  depth: number
-): THREE.Data3DTexture => {
+const createData3D = (data: Uint8Array, width: number, height: number, depth: number): THREE.Data3DTexture => {
   const texture = new THREE.Data3DTexture(data, width, height, depth);
   texture.format = THREE.RGBAFormat;
   texture.type = THREE.UnsignedByteType;
@@ -247,9 +230,9 @@ export const createPaddockLawnDetail = (): THREE.Data3DTexture => {
 
     // --- R: 葉の明暗（微細な葉の粒 + 刈り込みむら + 葉塊） ---
     const mow = (mowMottle[i] - 0.5) * 0.24;
-    const clump = (clumpNoise[i] - 0.5) * 0.20;
+    const clump = (clumpNoise[i] - 0.5) * 0.2;
     const blade = (bladeRand - 0.5) * 0.22;
-    let r = 0.50 + mow + clump + blade;
+    let r = 0.5 + mow + clump + blade;
     r = clamp(r, 0.0, 1.0);
 
     // --- G: 枯れた葉・土の見える所（大半 0、まばらに 0.6〜1.0） ---
@@ -259,19 +242,19 @@ export const createPaddockLawnDetail = (): THREE.Data3DTexture => {
     const isDeadSpot = spotVal > 0.76;
     if (isDeadSpot) {
       const t = (spotVal - 0.76) / 0.24;
-      g = 0.60 + 0.40 * (t * 0.7 + bladeRand * 0.3);
+      g = 0.6 + 0.4 * (t * 0.7 + bladeRand * 0.3);
     }
     g = clamp(g, 0.0, 1.0);
 
     // --- B: 粗さの揺らぎ（平均約 0.65、土・枯葉露出部は少しざらつきが増す） ---
-    let b = 0.65 + (roughNoise[i] - 0.5) * 0.20 + (bladeRand - 0.5) * 0.08;
+    let b = 0.65 + (roughNoise[i] - 0.5) * 0.2 + (bladeRand - 0.5) * 0.08;
     if (isDeadSpot) {
       b += 0.12;
     }
     b = clamp(b, 0.0, 1.0);
 
     // --- A: 高さ（葉の粒の凹凸。平均約 0.50、枯葉・土は沈み込む） ---
-    let a = 0.50 + (bladeRand - 0.5) * 0.24 + (clumpNoise[i] - 0.5) * 0.14;
+    let a = 0.5 + (bladeRand - 0.5) * 0.24 + (clumpNoise[i] - 0.5) * 0.14;
     if (isDeadSpot) {
       a -= 0.14;
     }
@@ -342,11 +325,11 @@ export const createFlowerBedDetail = (): THREE.Data3DTexture => {
     g = clamp(g, 0.0, 1.0);
 
     // --- B: 葉の濃淡（葉の茂みの深みむら） ---
-    let b = 0.50 + (leafToneNoise[i] - 0.5) * 0.36 + (microRand - 0.5) * 0.10;
+    let b = 0.5 + (leafToneNoise[i] - 0.5) * 0.36 + (microRand - 0.5) * 0.1;
     b = clamp(b, 0.0, 1.0);
 
     // --- A: 高さ（花弁やかたまりの膨らみと隙間の落ち込み） ---
-    let a = 0.28 + cluster * 0.38 + petal * 0.24 + (microRand - 0.5) * 0.10;
+    let a = 0.28 + cluster * 0.38 + petal * 0.24 + (microRand - 0.5) * 0.1;
     a = clamp(a, 0.0, 1.0);
 
     const idx = i * 4;
@@ -402,15 +385,15 @@ export const createSoilDetail = (): THREE.Data3DTexture => {
     const clump = (clumpNoise[i] - 0.5) * 0.28;
     const grain = (grainNoise[i] - 0.5) * 0.24;
     const micro = (soilRand - 0.5) * 0.18;
-    let r = 0.50 + clump + grain + micro;
+    let r = 0.5 + clump + grain + micro;
     r = clamp(r, 0.0, 1.0);
 
     // --- G: 小石・木くず（点在。大半 0、小石・木片が 0.7〜1.0） ---
     // pebbleNoise と高周波スパイクでまばらな粒子を生成
     let g = 0.0;
-    const isPebble = pebbleNoise[i] > 0.82 && soilRand > 0.40;
+    const isPebble = pebbleNoise[i] > 0.82 && soilRand > 0.4;
     if (isPebble) {
-      g = 0.70 + 0.30 * soilRand;
+      g = 0.7 + 0.3 * soilRand;
     }
     g = clamp(g, 0.0, 1.0);
 
@@ -497,7 +480,7 @@ export const createTerraceConcreteDetail = (): THREE.Data3DTexture => {
     // --- R: 打ち放しのむら・骨材 ---
     const form = (formworkNoise[i] - 0.5) * 0.22;
     const agg = (aggregateNoise[i] - 0.5) * 0.26;
-    let r = 0.50 + form + agg + (concRand - 0.5) * 0.08;
+    let r = 0.5 + form + agg + (concRand - 0.5) * 0.08;
     r = clamp(r, 0.0, 1.0);
 
     // --- G: 雨だれや水たまり跡の黒ずみ（低周波） ---
@@ -512,7 +495,7 @@ export const createTerraceConcreteDetail = (): THREE.Data3DTexture => {
     const bleedVal = horizontalBleedNoise[i];
 
     // 非調和合成で不定形な輪郭を生成
-    const stainComposite = centerVal * 0.50 + shapeVal * 0.35 + detailVal * 0.15;
+    const stainComposite = centerVal * 0.5 + shapeVal * 0.35 + detailVal * 0.15;
 
     let b = 0.0;
     const isStainRegion = centerVal > 0.68;
@@ -525,16 +508,16 @@ export const createTerraceConcreteDetail = (): THREE.Data3DTexture => {
         if (isStainCore) {
           // コア: 濃い錆 B 0.70 〜 0.95
           const t = (stainComposite - 0.78) / 0.22;
-          b = 0.70 + t * 0.25;
+          b = 0.7 + t * 0.25;
         } else {
           // しみ本体（不定形・ぎざぎざ）: B 0.35 〜 0.65
           const t = (stainComposite - 0.72) / 0.06;
-          b = 0.35 + t * 0.30;
+          b = 0.35 + t * 0.3;
         }
       } else if (isHorizontalBleed) {
         // 地面に沿って薄く広がる水平のにじみ: B 0.10 〜 0.30
         const t = ((centerVal - 0.68) / 0.32) * ((bleedVal - 0.78) / 0.22);
-        b = 0.10 + t * 0.20;
+        b = 0.1 + t * 0.2;
       }
     }
 
@@ -548,11 +531,11 @@ export const createTerraceConcreteDetail = (): THREE.Data3DTexture => {
     // --- A: 高さ（ざらつき、ひび） ---
     const crackDist = Math.abs(crackNoise[i] - 0.5) * 2.0;
     const isCrack = crackDist < 0.08;
-    let a = 0.50 + agg * 0.30 + (concRand - 0.5) * 0.10;
+    let a = 0.5 + agg * 0.3 + (concRand - 0.5) * 0.1;
     if (isCrack) {
       a -= 0.25;
     }
-    const hasDeepRustStain = b > 0.40;
+    const hasDeepRustStain = b > 0.4;
     if (hasDeepRustStain) {
       a -= 0.05;
     }
@@ -622,7 +605,7 @@ export const createBuildingWallDetail = (): THREE.Data3DTexture => {
         rainAccum = rainSrc + rainAccum * 0.94;
 
         const rVal = rustOriginNoise[idx];
-        const rustSrc = isNearTop && rVal > 0.70 ? (rVal - 0.70) * 3.33333333 : 0.0;
+        const rustSrc = isNearTop && rVal > 0.7 ? (rVal - 0.7) * 3.33333333 : 0.0;
         rustAccum = rustSrc + rustAccum * 0.91;
       }
       for (let y = SIZE - 1; y >= 0; y -= 1) {
@@ -635,7 +618,7 @@ export const createBuildingWallDetail = (): THREE.Data3DTexture => {
         rainAccum = rainSrc + rainAccum * 0.94;
 
         const rVal = rustOriginNoise[idx];
-        const rustSrc = isNearTop && rVal > 0.70 ? (rVal - 0.70) * 3.33333333 : 0.0;
+        const rustSrc = isNearTop && rVal > 0.7 ? (rVal - 0.7) * 3.33333333 : 0.0;
         rustAccum = rustSrc + rustAccum * 0.91;
 
         rainDownStreak[idx] = rainAccum;
@@ -648,15 +631,15 @@ export const createBuildingWallDetail = (): THREE.Data3DTexture => {
 
   for (let z = 0; z < SIZE; z += 1) {
     for (let y = 0; y < SIZE; y += 1) {
-      const isSeamY = (y % 32) < 2;
+      const isSeamY = y % 32 < 2;
       const rowOffset = (z * SIZE + y) * SIZE;
       for (let x = 0; x < SIZE; x += 1) {
         const i = rowOffset + x;
         const microRand = rng();
 
         // --- R: 塗装の明暗むら ---
-        const roll = (paintRollNoise[i] - 0.5) * 0.20;
-        let r = 0.50 + roll + (microRand - 0.5) * 0.06;
+        const roll = (paintRollNoise[i] - 0.5) * 0.2;
+        let r = 0.5 + roll + (microRand - 0.5) * 0.06;
         r = clamp(r, 0.0, 1.0);
 
         // --- G: 雨だれと錆の垂れ（0〜0.6: 灰色の雨だれ黒ずみ、0.6〜1: 窓枠・金具から垂れた錆色の筋） ---
@@ -664,30 +647,30 @@ export const createBuildingWallDetail = (): THREE.Data3DTexture => {
         let rainDarkness = 0.0;
         const rDown = rainDownStreak[i];
         if (rDown > 0.08) {
-          const t = Math.min(1.0, rDown * (0.50 + streakBase * 0.60));
+          const t = Math.min(1.0, rDown * (0.5 + streakBase * 0.6));
           rainDarkness = Math.min(0.58, t * 0.55);
         }
 
         let rustStreak = 0.0;
         const ruDown = rustDownStreak[i];
-        if (ruDown > 0.12 && streakBase > 0.40) {
+        if (ruDown > 0.12 && streakBase > 0.4) {
           const t = Math.min(1.0, (ruDown - 0.12) * 1.33333333);
-          rustStreak = 0.60 + t * 0.40;
+          rustStreak = 0.6 + t * 0.4;
         }
 
         const g = clamp(Math.max(rainDarkness, rustStreak), 0.0, 1.0);
 
         // --- B: パネルの目地（一定間隔の細い溝 0/1） ---
-        const isSeamX = (x % 32) < 2;
+        const isSeamX = x % 32 < 2;
         const isSeam = isSeamX || isSeamY;
         const b = isSeam ? 1.0 : 0.0;
 
         // --- A: 高さ ---
-        let a = 0.50 + roll * 0.15 + (microRand - 0.5) * 0.04;
+        let a = 0.5 + roll * 0.15 + (microRand - 0.5) * 0.04;
         if (isSeam) {
           a = 0.15;
         }
-        if (rustStreak >= 0.60) {
+        if (rustStreak >= 0.6) {
           a += 0.06;
         }
         a = clamp(a, 0.0, 1.0);
@@ -772,9 +755,7 @@ export const createSteelFrameDetail = (): THREE.Data3DTexture => {
           const clumpFBM = clump * 0.62 + detail * 0.38;
           // 錆びやすい区域かつ塊の上部・芯から垂れ筋が発生
           const isSource = zone > 0.46 && clumpFBM > 0.56 && isStreakCol;
-          const srcVal = isSource
-            ? (clumpFBM - 0.56) * (colMask - 0.44) * 6.5
-            : 0.0;
+          const srcVal = isSource ? (clumpFBM - 0.56) * (colMask - 0.44) * 6.5 : 0.0;
 
           accum = srcVal + accum * decay;
           const isFinalPass = pass === 1;
@@ -792,8 +773,8 @@ export const createSteelFrameDetail = (): THREE.Data3DTexture => {
     const steelRand = rng();
 
     // --- R: 塗装のむら ---
-    const paint = (paintNoise[i] - 0.5) * 0.20;
-    let r = 0.50 + paint + (steelRand - 0.5) * 0.06;
+    const paint = (paintNoise[i] - 0.5) * 0.2;
+    let r = 0.5 + paint + (steelRand - 0.5) * 0.06;
     r = clamp(r, 0.0, 1.0);
 
     // --- G: 錆の量 ---
@@ -836,13 +817,13 @@ export const createSteelFrameDetail = (): THREE.Data3DTexture => {
 
     if (isCore) {
       const coreT = clamp((clumpRust - 0.28) / 0.72, 0.0, 1.0);
-      g = 0.80 + coreT * 0.20;
+      g = 0.8 + coreT * 0.2;
     } else if (hasClump) {
       // 塊の周辺
       g = 0.42 + clumpRust * 0.34;
     } else if (hasStreak) {
       // 垂れ筋（G 0.3〜0.56 の薄い錆）
-      g = 0.30 + streakRust * 0.46;
+      g = 0.3 + streakRust * 0.46;
     } else if (hasPit) {
       // 小さな点錆
       g = 0.25 + pitRust * 0.35;
@@ -857,11 +838,11 @@ export const createSteelFrameDetail = (): THREE.Data3DTexture => {
 
     // --- B: 粗さ（錆の所は 0.9 前後でざらつく、通常塗装部は 0.42 前後） ---
     const roughMottle = (roughNoise[i] - 0.5) * 0.14;
-    let b = (1.0 - g) * (0.42 + roughMottle) + g * (0.90 + (steelRand - 0.5) * 0.08);
+    let b = (1.0 - g) * (0.42 + roughMottle) + g * (0.9 + (steelRand - 0.5) * 0.08);
     b = clamp(b, 0.0, 1.0);
 
     // --- A: 高さ（錆の膨らみ・塗装の剥がれの段差） ---
-    let a = 0.50 + paint * 0.12;
+    let a = 0.5 + paint * 0.12;
     const hasRustHeight = g > 0.0;
     if (hasRustHeight) {
       a += g * 0.22 + (steelRand - 0.5) * 0.06;
@@ -930,7 +911,7 @@ export const createRoofPanelDetail = (): THREE.Data3DTexture => {
         const wave = waveArr[x];
 
         // --- R: 折板の波(X方向) ---
-        let r = 0.25 + wave * 0.50 + (microNoise[i] - 0.5) * 0.08;
+        let r = 0.25 + wave * 0.5 + (microNoise[i] - 0.5) * 0.08;
         r = clamp(r, 0.0, 1.0);
 
         // --- G: 錆と苔(谷に溜まる錆の帯と、山の釘まわりの点錆。全体の20〜30%) ---
@@ -955,7 +936,7 @@ export const createRoofPanelDetail = (): THREE.Data3DTexture => {
         const g = clamp(Math.max(valleyRustMoss, nailRust), 0.0, 1.0);
 
         // --- B: 粗さ ---
-        let b = (1.0 - g) * (0.35 + (microNoise[i] - 0.5) * 0.10) + g * (0.88 + (microRand - 0.5) * 0.08);
+        let b = (1.0 - g) * (0.35 + (microNoise[i] - 0.5) * 0.1) + g * (0.88 + (microRand - 0.5) * 0.08);
         b = clamp(b, 0.0, 1.0);
 
         // --- A: 高さ(折板の山と谷) ---
@@ -1028,7 +1009,7 @@ export const createCurbStoneDetail = (): THREE.Data3DTexture => {
         // --- R: 石の粒（黒・白・灰の粒の混ざり） ---
         const isBlackGrain = crystalRand < 0.18;
         const isWhiteGrain = crystalRand > 0.78;
-        let baseTone = 0.50 + (crystalNoise[i] - 0.5) * 0.15;
+        let baseTone = 0.5 + (crystalNoise[i] - 0.5) * 0.15;
         if (isBlackGrain) {
           baseTone = 0.18 + crystalRand * 0.4444444;
         } else if (isWhiteGrain) {
@@ -1042,7 +1023,7 @@ export const createCurbStoneDetail = (): THREE.Data3DTexture => {
         let g = 0.0;
         const isMicaGlitter = micaNoise[i] > 0.84 && crystalRand > 0.55;
         if (isMicaGlitter) {
-          g = 0.80 + 0.20 * rng();
+          g = 0.8 + 0.2 * rng();
         }
 
         // --- B: 粗さ→錆と土の汚れ（縁石の上面の角に溜まる汚れと点錆。全体の 10% ほど） ---
@@ -1055,20 +1036,20 @@ export const createCurbStoneDetail = (): THREE.Data3DTexture => {
         }
 
         let rust = 0.0;
-        if (rustVal > 0.80 && crystalRand > 0.38) {
+        if (rustVal > 0.8 && crystalRand > 0.38) {
           rust = 0.65 + 0.35 * crystalRand;
         }
 
         const b = clamp(Math.max(dirt, rust), 0.0, 1.0);
 
         // --- A: 高さ（結晶粒の微細な凹凸、汚れ付着の盛り上がり） ---
-        let a = 0.50 + (crystalRand - 0.5) * 0.20 + (crystalNoise[i] - 0.5) * 0.12;
+        let a = 0.5 + (crystalRand - 0.5) * 0.2 + (crystalNoise[i] - 0.5) * 0.12;
         if (isBlackGrain) {
           a -= 0.06;
         } else if (isWhiteGrain) {
           a += 0.06;
         }
-        if (b > 0.40) {
+        if (b > 0.4) {
           a += 0.05;
         }
         a = clamp(a, 0.0, 1.0);

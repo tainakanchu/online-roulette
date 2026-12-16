@@ -1,23 +1,29 @@
 import * as THREE from "three";
 import { NECK_ANGLE, NECK_ROOT } from "./horseAnatomy";
 
-const c = Math.cos(NECK_ANGLE), s = Math.sin(NECK_ANGLE);
+const c = Math.cos(NECK_ANGLE),
+  s = Math.sin(NECK_ANGLE);
 type Sample = (pixel: number, z: number, a: number, b: number, d: number, u: number, v: number, w: number) => void;
 
 /** Sample one side of the neck in its nodding plane. Retain barycentric
  * coordinates for the coat, poll normals and the shape of each runner. */
 export function projectNeck(geometry: THREE.BufferGeometry, size: number, span: number, end: number, visit: Sample) {
-  const p = geometry.getAttribute("position"), index = geometry.index;
+  const p = geometry.getAttribute("position"),
+    index = geometry.index;
   const step = size / span;
   const project = (i: number, v: THREE.Vector2) => {
-    const x = p.getX(i) - NECK_ROOT[0], y = p.getY(i) - NECK_ROOT[1];
+    const x = p.getX(i) - NECK_ROOT[0],
+      y = p.getY(i) - NECK_ROOT[1];
     v.set((x * c + y * s - end) * step + size - 0.5, (y * c - x * s) * step + size / 2 - 0.5);
   };
-  const a = new THREE.Vector2(), b = new THREE.Vector2(), d = new THREE.Vector2();
+  const a = new THREE.Vector2(),
+    b = new THREE.Vector2(),
+    d = new THREE.Vector2();
   const count = index?.count ?? p.count;
   for (let i = 0; i < count; i += 3) {
     const ia = index ? index.getX(i) : i;
-    const ib = index ? index.getX(i + 1) : i + 1, id = index ? index.getX(i + 2) : i + 2;
+    const ib = index ? index.getX(i + 1) : i + 1,
+      id = index ? index.getX(i + 2) : i + 2;
     if (p.getZ(ia) <= 0 && p.getZ(ib) <= 0 && p.getZ(id) <= 0) continue;
     project(ia, a);
     project(ib, b);
@@ -46,7 +52,9 @@ export function projectNeck(geometry: THREE.BufferGeometry, size: number, span: 
 
 // Width of the splenius and jugular ridge between the glove and the
 // throat latch, in a grid shared by all horses using the same LOD.
-const size = 96, span = 0.72, end = 0.86;
+const size = 96,
+  span = 0.72,
+  end = 0.86;
 const profiles = new WeakMap<THREE.BufferGeometry, ReinProfile>();
 
 class ReinProfile {
@@ -79,11 +87,16 @@ class ReinProfile {
     const u = (along - end) * (size / span) + size - 0.5;
     const v = height * (size / span) + size / 2 - 0.5;
     if (u < 0 || v < 0 || u >= size - 1 || v >= size - 1) return 0;
-    const a = Math.floor(u), b = Math.floor(v);
-    const i = (b * size + a) * 3, j = i + size * 3;
+    const a = Math.floor(u),
+      b = Math.floor(v);
+    const i = (b * size + a) * 3,
+      j = i + size * 3;
     const { lerp } = THREE.MathUtils;
-    return lerp(lerp(this.width(i, volume, frame), this.width(i + 3, volume, frame), u - a),
-      lerp(this.width(j, volume, frame), this.width(j + 3, volume, frame), u - a), v - b);
+    return lerp(
+      lerp(this.width(i, volume, frame), this.width(i + 3, volume, frame), u - a),
+      lerp(this.width(j, volume, frame), this.width(j + 3, volume, frame), u - a),
+      v - b
+    );
   }
 }
 

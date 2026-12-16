@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import {
   activityScore,
   clampDistance,
@@ -156,12 +157,9 @@ describe("horseRace", () => {
       expect(parseDistance(null)).toBeNull();
     });
 
-    it.each(["toString", "constructor", "__proto__"])(
-      "rejects inherited legacy distance key %s",
-      (value) => {
-        expect(parseDistance(value)).toBeNull();
-      }
-    );
+    it.each(["toString", "constructor", "__proto__"])("rejects inherited legacy distance key %s", value => {
+      expect(parseDistance(value)).toBeNull();
+    });
 
     it("長い距離ほどゴールまでの単位が大きい", () => {
       expect(raceTarget(1600)).toBe(36);
@@ -183,12 +181,12 @@ describe("horseRace", () => {
       const race = run(1);
       expect([...race.order].sort()).toEqual([0, 1, 2, 3]);
       expect(race.order[0]).toBe(race.winner);
-      const times = race.order.map((i) => race.finishTimes[i]);
+      const times = race.order.map(i => race.finishTimes[i]);
       expect([...times].sort((a, b) => a - b)).toEqual(times);
       // 勝ち馬のゴール時点で、他馬はまだゴール手前
       const t = winnerTime(race);
       expect(positionAt(race, race.winner, t)).toBeCloseTo(20, 2);
-      race.order.slice(1).forEach((i) => {
+      race.order.slice(1).forEach(i => {
         expect(positionAt(race, i, t)).toBeLessThan(20);
       });
     });
@@ -309,11 +307,11 @@ describe("horseRace", () => {
     it("勝ち馬のゴール時刻と着順は positionAt と同じ", () => {
       const first = winnerTime(race);
       expect(runningPositionAt(race, race.winner, first)).toBeCloseTo(target, 3);
-      race.order.slice(1).forEach((i) => {
+      race.order.slice(1).forEach(i => {
         expect(runningPositionAt(race, i, first)).toBeLessThan(target);
       });
       // 描画上のゴール順
-      const crossing = race.order.map((i) => {
+      const crossing = race.order.map(i => {
         let t = 0;
         while (runningPositionAt(race, i, t) < target) t += 0.01;
         return t;
@@ -324,7 +322,7 @@ describe("horseRace", () => {
     it("スタート後は止まらずに一定以上のスピードで進む", () => {
       const dt = 0.05;
       const pace = target / winnerTime(race);
-      race.order.forEach((i) => {
+      race.order.forEach(i => {
         for (let t = 2; t < race.finishTimes[i]; t += dt) {
           const speed = (runningPositionAt(race, i, t + dt) - runningPositionAt(race, i, t)) / dt;
           expect(speed).toBeGreaterThan(pace * 0.3);

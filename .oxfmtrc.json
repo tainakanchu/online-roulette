@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 120,
+  "semi": true,
+  "singleQuote": false,
+  "trailingComma": "es5",
+  "arrowParens": "avoid",
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "pnpm-lock.yaml",
+    "**/dist/**",
+    "packages/web/vendor/**",
+    "packages/web/public/**",
+    "**/*.glb",
+    "packages/web/src/components/horse-race/scene/nakayama.json",
+    "**/CHANGELOG.md",
+    "note/**"
+  ]
+}

@@ -18,22 +18,29 @@ let cached: readonly Plot[] | undefined;
 export function boundaryHouses() {
   if (cached) return cached;
   let seed = 89927;
-  const random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+  const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const plots: Plot[] = [];
   for (const row of [0, 1]) {
     const offset = -60 - 22 * row;
     for (let s = 747; s < 1690; s += 10 + 6 * random()) {
       if (random() < 0.16) continue;
       const p = NAKAYAMA_OUTER.pointAt(s, offset + (random() - 0.5) * 5);
-      const width = 6.2 + 3.5 * random(), depth = 7.3 + 4.7 * random();
+      const width = 6.2 + 3.5 * random(),
+        depth = 7.3 + 4.7 * random();
       const radius = Math.hypot(width + 1.1, depth + 1.34) / 2;
       if (nearestCoursePoint(p.x, p.z).clearance < radius + 30) continue;
       if (plots.some(q => Math.hypot(q.x - p.x, q.z - p.z) < q.radius + radius)) continue;
       const angle = Math.atan2(-p.dirZ, p.dirX) + (random() - 0.5) * 0.34;
       plots.push({
-        x: p.x, z: p.z, angle, width, depth, radius,
+        x: p.x,
+        z: p.z,
+        angle,
+        width,
+        depth,
+        radius,
         height: (random() < 0.17 + 0.21 * row ? 8.1 : 5.7) + 1.25 * random(),
-        rise: 1.3 + 1.14 * random(), shade: random(),
+        rise: 1.3 + 1.14 * random(),
+        shade: random(),
       });
     }
   }
@@ -72,17 +79,39 @@ export function streetPoles() {
 // verge. End the paving at the two stands of trees between the homes.
 // The first coordinate follows the street, the second runs uphill.
 export const gardenLanes = [
-  [[-53,327], [-36,333], [-25,336.3], [-13,342.1], [6,350.5], [24,352], [34,352]],
-  [[44,354.4], [54,354], [64,354]],
-  [[73.6,353.45], [91,353.4], [101,352.8], [113,350.45], [128,349]],
+  [
+    [-53, 327],
+    [-36, 333],
+    [-25, 336.3],
+    [-13, 342.1],
+    [6, 350.5],
+    [24, 352],
+    [34, 352],
+  ],
+  [
+    [44, 354.4],
+    [54, 354],
+    [64, 354],
+  ],
+  [
+    [73.6, 353.45],
+    [91, 353.4],
+    [101, 352.8],
+    [113, 350.45],
+    [128, 349],
+  ],
 ] as const;
 
 // The covered parking bays sit in the larger gaps in the first row.
 // Centre along the lane, setback, width and rise of the roof. Steeper
 // pitches are enclosed gables, shallower ones open carports.
 export const parkingBays = [
-  [-17.55,332.2,3.26,0.51], [14.9,341.3,3.68,0.97], [49.6,343.9,3.7,0.32],
-  [85.5,344.5,3.45,0.44], [102.35,342.2,3.45,1.23], [123.5,340.3,3.66,0.29],
+  [-17.55, 332.2, 3.26, 0.51],
+  [14.9, 341.3, 3.68, 0.97],
+  [49.6, 343.9, 3.7, 0.32],
+  [85.5, 344.5, 3.45, 0.44],
+  [102.35, 342.2, 3.45, 1.23],
+  [123.5, 340.3, 3.66, 0.29],
 ] as const;
 
 // Two stretches of the residential verge visible through the perimeter
@@ -101,8 +130,14 @@ export function vergeGardens(side: number) {
     const height = 0.95 + 0.32 * Math.cos(phase);
     const offset = verge + 0.8 * Math.sin(phase * 0.62);
     gardens.push({
-      x: across ? u : offset, z: across ? offset : -u, dx: across ? 1 : 0, dz: across ? 0 : -1,
-      width, entrance, height, road: verge + 4.4 - offset,
+      x: across ? u : offset,
+      z: across ? offset : -u,
+      dx: across ? 1 : 0,
+      dz: across ? 0 : -1,
+      width,
+      entrance,
+      height,
+      road: verge + 4.4 - offset,
     });
     u += width + entrance;
   }
@@ -115,14 +150,17 @@ export function serviceDrop(x: number, z: number) {
   let drop: { x: number; y: number; z: number } | undefined;
   let distance = 17;
   for (const h of boundaryHouses()) {
-    const dx = x - h.x, dz = z - h.z, d = Math.hypot(dx, dz);
+    const dx = x - h.x,
+      dz = z - h.z,
+      d = Math.hypot(dx, dz);
     if (d >= distance) continue;
-    const c = Math.cos(h.angle), t = Math.sin(h.angle);
+    const c = Math.cos(h.angle),
+      t = Math.sin(h.angle);
     if (t * dx + c * dz < h.depth / 2 + 1) continue;
     const u = Math.sign(c * dx - t * dz) * (h.width / 2 - 0.12);
     const recessed = h.height <= 7.65 && h.shade < 0.3 && h.width > 7.2;
     const v = h.depth / 2 + 0.05 - (recessed ? 1.2 + 0.7 * h.shade : 0);
-    const y = 2 * h.height / (h.height > 7.65 ? 3 : 2) - 0.76;
+    const y = (2 * h.height) / (h.height > 7.65 ? 3 : 2) - 0.76;
     drop = { x: h.x + c * u + t * v, y, z: h.z - t * u + c * v };
     distance = d;
   }

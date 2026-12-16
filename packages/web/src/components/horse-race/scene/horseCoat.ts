@@ -68,7 +68,9 @@ export const createCoatUniforms = (fur: THREE.DataTexture, seed: number): CoatUn
   shade: new CoatShade(),
   pack: new PackLight(),
   uHorseFur: { value: fur },
-  uGroom: { value: new THREE.Vector3((seed >>> 0) % 173 / 173, (seed >>> 7) % 109 / 109, (seed >>> 12) % 157 / 157) },
+  uGroom: {
+    value: new THREE.Vector3(((seed >>> 0) % 173) / 173, ((seed >>> 7) % 109) / 109, ((seed >>> 12) % 157) / 157),
+  },
   uNostril: { value: nostrilShape(seed) },
   uFlare: { value: 0 },
   uJaw: { value: 0 },
@@ -88,19 +90,25 @@ export const createCoatUniforms = (fur: THREE.DataTexture, seed: number): CoatUn
  * averages 162 ms down, 316 ms up (Best et al., doi:10.2460/ajvr.79.6.650).
  * Pick a time and excursion per interval so replay cuts are deterministic. */
 export function horseBlink(time: number, seed: number, gallop = 0) {
-  const period = 2.74 + (seed >>> 8) % 89 * 0.01;
+  const period = 2.74 + ((seed >>> 8) % 89) * 0.01;
   const slot = Math.floor(time / period);
   const key = Math.imul(seed ^ Math.imul(slot, 0x9e3779b1), 0x85ebca6b);
   const bits = key ^ (key >>> 16);
-  const t = time - slot * period - 0.13 - (period - 0.78) * ((bits >>> 9) & 255) / 255;
+  const t = time - slot * period - 0.13 - ((period - 0.78) * ((bits >>> 9) & 255)) / 255;
   if (t <= 0 || t >= 0.54) return 0;
   // Shift some full closures to half blinks at racing speed. Keep the
   // event times stable as the horse accelerates or eases after the line.
   // A full closure at top speed is reserved for one event in sixteen.
   const type = bits & 255;
   const variation = (bits >>> 17) / 32768;
-  const depth = type < 76 ? 0.12 + 0.16 * variation : type < 162 ? 0.34 + 0.29 * variation
-    : type < 240 ? 1 - (0.50 + 0.18 * variation) * gallop : 1;
+  const depth =
+    type < 76
+      ? 0.12 + 0.16 * variation
+      : type < 162
+        ? 0.34 + 0.29 * variation
+        : type < 240
+          ? 1 - (0.5 + 0.18 * variation) * gallop
+          : 1;
   const durationScale = (0.86 + 0.26 * variation) * (0.47 + 0.53 * depth) * (1 - 0.29 * gallop);
   const phase = t / durationScale;
   return depth * THREE.MathUtils.smoothstep(phase, 0, 0.162) * (1 - THREE.MathUtils.smoothstep(phase, 0.162, 0.478));
@@ -1477,7 +1485,7 @@ export const createCoatMaterial = (uniforms: CoatUniforms, options: CoatOptions)
   if ("defines" in material && material.defines && typeof material.defines === "object") {
     Object.assign(material.defines, defines);
   }
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     const { shade, pack, ...shared } = uniforms;
     shader.uniforms.uPack = { value: pack.lobes };
     shader.uniforms.uPackReturn = { value: pack.returnLight };
@@ -1486,17 +1494,26 @@ export const createCoatMaterial = (uniforms: CoatUniforms, options: CoatOptions)
     if (options.skin) {
       Object.assign(shader.uniforms, shade);
       shader.uniforms.uCoatImage = { value: options.skin.coat };
-      const coatVarying = WRAP_GLSL + "uniform vec3 uGroom; uniform float uWebbing; centroid varying vec4 vCoatUV; varying vec3 vNeckUV;\n";
+      const coatVarying =
+        WRAP_GLSL +
+        "uniform vec3 uGroom; uniform float uWebbing; centroid varying vec4 vCoatUV; varying vec3 vNeckUV;\n";
       shader.uniforms.uWrap = { value: new THREE.Vector2(+options.gear.fore, +options.gear.hind) };
-      shader.vertexShader = "attribute vec4 coatProjection; attribute vec4 neckProjection;\n"
-        + coatVarying + COAT_SHADE_VERTEX + shader.vertexShader
-        .replace("#include <morphtarget_vertex>", "#include <morphtarget_vertex>\nvCoatPos = transformed;")
-        .replace("#include <skinning_vertex>", "#include <skinning_vertex>\n" + BREASTPLATE)
-        .replace("#include <skinnormal_vertex>", WRAP_NORMAL + "\n#include <skinnormal_vertex>")
-        .replace(
-          "#include <project_vertex>", "vCoatSky = vec4(coatProjection.w * coatSky(transformed, normalize(objectNormal), position), hemGap(transformed));\nvReinGap = reinGap(transformed);\n#include <project_vertex>");
-      shader.fragmentShader = "uniform mat4 uRootInverse; uniform vec2 uSand; uniform float uSpray; uniform sampler2D uCoatImage; varying vec4 vCoatSky; varying vec3 vReinGap; centroid varying vec4 vCoatUV;\n"
-        + WRAP_GLSL + shader.fragmentShader;
+      shader.vertexShader =
+        "attribute vec4 coatProjection; attribute vec4 neckProjection;\n" +
+        coatVarying +
+        COAT_SHADE_VERTEX +
+        shader.vertexShader
+          .replace("#include <morphtarget_vertex>", "#include <morphtarget_vertex>\nvCoatPos = transformed;")
+          .replace("#include <skinning_vertex>", "#include <skinning_vertex>\n" + BREASTPLATE)
+          .replace("#include <skinnormal_vertex>", WRAP_NORMAL + "\n#include <skinnormal_vertex>")
+          .replace(
+            "#include <project_vertex>",
+            "vCoatSky = vec4(coatProjection.w * coatSky(transformed, normalize(objectNormal), position), hemGap(transformed));\nvReinGap = reinGap(transformed);\n#include <project_vertex>"
+          );
+      shader.fragmentShader =
+        "uniform mat4 uRootInverse; uniform vec2 uSand; uniform float uSpray; uniform sampler2D uCoatImage; varying vec4 vCoatSky; varying vec3 vReinGap; centroid varying vec4 vCoatUV;\n" +
+        WRAP_GLSL +
+        shader.fragmentShader;
       shader.uniforms.uSocks = { value: options.skin.socks };
       shader.uniforms.uWebbing = { value: options.skin.webbing };
       shader.uniforms.uTrim = { value: new THREE.Color(options.skin.trim) };
@@ -1504,10 +1521,18 @@ export const createCoatMaterial = (uniforms: CoatUniforms, options: CoatOptions)
     if (options.facePlate) {
       shader.uniforms.uHood = { value: +options.gear.hood };
       shader.uniforms.uHorseFace = { value: options.facePlate };
-      shader.vertexShader = MUZZLE + POLL_NORMAL + "uniform vec3 uGroom; varying vec2 vFaceUv; varying vec3 vFaceNormal;\n" + shader.vertexShader.replace(
-        "#include <beginnormal_vertex>", "#include <beginnormal_vertex>\n vFaceUv = uv; vFaceNormal = objectNormal; objectNormal = pollNormal(position, objectNormal);"
-      );
-      shader.fragmentShader = MUZZLE + "uniform float uHood; uniform vec2 uSand; uniform float uSpray; uniform sampler2D uHorseFace; varying vec2 vFaceUv; varying vec3 vFaceNormal; varying vec4 vPoll;\n" + shader.fragmentShader;
+      shader.vertexShader =
+        MUZZLE +
+        POLL_NORMAL +
+        "uniform vec3 uGroom; varying vec2 vFaceUv; varying vec3 vFaceNormal;\n" +
+        shader.vertexShader.replace(
+          "#include <beginnormal_vertex>",
+          "#include <beginnormal_vertex>\n vFaceUv = uv; vFaceNormal = objectNormal; objectNormal = pollNormal(position, objectNormal);"
+        );
+      shader.fragmentShader =
+        MUZZLE +
+        "uniform float uHood; uniform vec2 uSand; uniform float uSpray; uniform sampler2D uHorseFace; varying vec2 vFaceUv; varying vec3 vFaceNormal; varying vec4 vPoll;\n" +
+        shader.fragmentShader;
     }
     shader.vertexShader =
       PACK_LIGHT_VERTEX +
@@ -1516,13 +1541,20 @@ export const createCoatMaterial = (uniforms: CoatUniforms, options: CoatOptions)
     shader.fragmentShader =
       "varying float vPackSky; varying vec3 vPackBounce;\n" +
       "uniform float uSocks;\nuniform float uWebbing;\nuniform vec3 uTrim;\nuniform float uSweat;\nuniform vec3 uAccentA;\nuniform vec3 uAccentB;\nuniform float uAccent;\nvarying vec3 vCoatPos;\nvarying vec3 vCoatPart;\nvarying float vCoatUp;\nvarying vec3 vHairFlow;\n" +
-      NOISE3D_GLSL + COAT_RELIEF +
+      NOISE3D_GLSL +
+      COAT_RELIEF +
       shader.fragmentShader
         .replace("#include <aomap_fragment>", COAT_INDIRECT)
         .replace("#include <color_fragment>", "#include <color_fragment>\n" + COAT_COLOR)
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + COAT_NORMAL)
-        .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, 0.78, fitting);")
-        .replace("#include <opaque_fragment>", COAT_LIGHT + `
+        .replace(
+          "#include <metalnessmap_fragment>",
+          "#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, 0.78, fitting);"
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          COAT_LIGHT +
+            `
           #include <opaque_fragment>
           #ifdef COAT_SKIN
             // passingFoot needs coverage (alpha < 1) across the entire
@@ -1530,7 +1562,8 @@ export const createCoatMaterial = (uniforms: CoatUniforms, options: CoatOptions)
             // up the rest-pose forearm as limbMotion shortens the exposure.
             gl_FragColor.a = smoothstep(0.70, 0.94, vCoatPart.y);
           #endif
-        `)
+        `
+        )
         .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n" + COAT_ROUGHNESS);
   };
   return material;

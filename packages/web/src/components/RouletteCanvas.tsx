@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  forwardRef,
-  useImperativeHandle,
-} from "react";
+import { useCallback, useEffect, useRef, forwardRef, useImperativeHandle } from "react";
 import { COLORS, getColorBrightness } from "@tainakanchu/roulette-core";
 
 const SIZE = 460;

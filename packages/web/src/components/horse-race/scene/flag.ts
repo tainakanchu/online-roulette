@@ -99,7 +99,7 @@ export const createFlagMaterial = (uniforms: FlagUniforms, options: FlagMaterial
   const hasMap = Boolean(options.map);
   const hasDetail = Boolean(options.detail);
   const simulated = Boolean(options.simulated);
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, {
       uFlagMap: { value: options.map ?? null },
       uFlagDetail: { value: options.detail ?? null },
@@ -124,11 +124,12 @@ export const createFlagMaterial = (uniforms: FlagUniforms, options: FlagMaterial
           "#include <color_fragment>",
           "#include <color_fragment>\n" +
             (hasMap ? "  diffuseColor.rgb *= texture2D(uFlagMap, vFlagUv).rgb;\n" : "") +
-            (hasDetail
-              ? "  diffuseColor.rgb *= 0.9 + 0.2 * texture2D(uFlagDetail, vFlagUv).r;\n"
-              : "")
+            (hasDetail ? "  diffuseColor.rgb *= 0.9 + 0.2 * texture2D(uFlagDetail, vFlagUv).r;\n" : "")
         )
-        .replace("#include <opaque_fragment>", FLAG_TRANSLUCENCY.replace("FLAG_TRANSLUCENCY_VALUE", translucency) + "\n#include <opaque_fragment>");
+        .replace(
+          "#include <opaque_fragment>",
+          FLAG_TRANSLUCENCY.replace("FLAG_TRANSLUCENCY_VALUE", translucency) + "\n#include <opaque_fragment>"
+        );
   };
   // 色のテクスチャと凹凸のテクスチャの有無でシェーダーが変わるので、キャッシュを分ける
   material.customProgramCacheKey = () => `flag-${hasMap}-${hasDetail}-${simulated}`;
@@ -138,12 +139,15 @@ export const createFlagMaterial = (uniforms: FlagUniforms, options: FlagMaterial
 /** 影も布の揺れに合わせる */
 export const createFlagDepthMaterial = (uniforms: FlagUniforms) => {
   const material = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader =
       "varying vec2 vFlagUv;\n" +
       FLAG_WAVE_GLSL +
-      shader.vertexShader.replace("#include <begin_vertex>", flagVertex(false) + "\n  vec3 transformed = flagTransformed;");
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        flagVertex(false) + "\n  vec3 transformed = flagTransformed;"
+      );
   };
   return material;
 };

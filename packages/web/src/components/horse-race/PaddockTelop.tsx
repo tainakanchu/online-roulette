@@ -34,7 +34,9 @@ export const PaddockTelop: FC<PaddockTelopProps> = ({ entry, entering }) => {
       <span className="paddock-telop-weight">
         {t("race.paddock.weight", { weight: entry.weight, change: formatWeightChange(entry.change) })}
       </span>
-      <span className="paddock-telop-odds">{t("race.result.odds", { odds: entry.odds.toFixed(1), pop: entry.popularity })}</span>
+      <span className="paddock-telop-odds">
+        {t("race.result.odds", { odds: entry.odds.toFixed(1), pop: entry.popularity })}
+      </span>
     </div>
   );
 };

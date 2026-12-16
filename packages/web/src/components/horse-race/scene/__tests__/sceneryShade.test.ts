@@ -1,10 +1,11 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { canopyExposure, patrolTowerShade } from "../sceneryShade";
 
 it("shades branches under the neighbouring crown but leaves the crest and isolated trees open", () => {
   const small = { x: 23, z: 10, height: 5 };
   const tall = { x: 18, z: 10, height: 10 };
-  const land = (x: number) => x < 22 ? 1 : 0;
+  const land = (x: number) => (x < 22 ? 1 : 0);
   const sun = new THREE.Vector3(-1, 1, 0).normalize();
   const light = canopyExposure([small, tall], sun, land);
   expect(light(small, 23, 2.9, 10)).toBeLessThan(0.4);
@@ -22,10 +23,11 @@ it.each([0, 0.7, Math.PI])("keeps contacts on the patrol tower feet as the tower
   patrolTowerShade(tower, sun, (matrix, center) => {
     centers.push(center.clone().applyMatrix4(matrix));
   });
-  for (const x of [-0.8, 0.8]) for (const z of [-0.8, 0.8]) {
-    const foot = new THREE.Vector3(x, 0, z).applyMatrix4(tower);
-    expect(centers.some(p => p.distanceTo(foot) < 1e-6)).toBe(true);
-    const shade = foot.clone().addScaledVector(new THREE.Vector3(sun.x, 0, sun.z), -1.35 / sun.y);
-    expect(centers.some(p => p.distanceTo(shade) < 1e-6)).toBe(true);
-  }
+  for (const x of [-0.8, 0.8])
+    for (const z of [-0.8, 0.8]) {
+      const foot = new THREE.Vector3(x, 0, z).applyMatrix4(tower);
+      expect(centers.some(p => p.distanceTo(foot) < 1e-6)).toBe(true);
+      const shade = foot.clone().addScaledVector(new THREE.Vector3(sun.x, 0, sun.z), -1.35 / sun.y);
+      expect(centers.some(p => p.distanceTo(shade) < 1e-6)).toBe(true);
+    }
 });

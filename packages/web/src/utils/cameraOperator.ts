@@ -262,7 +262,8 @@ export class CameraOperator {
         const accel = (this.focusTarget - this.focus) * omega * omega - 2 * 0.5 * omega * this.focusVelocity;
         this.focusVelocity += accel * dt;
         this.focus += this.focusVelocity * dt;
-        const isSettled = Math.abs(this.focus - this.focusTarget) / distance < 0.005 && Math.abs(this.focusVelocity) < 0.05;
+        const isSettled =
+          Math.abs(this.focus - this.focusTarget) / distance < 0.005 && Math.abs(this.focusVelocity) < 0.05;
         if (isSettled) {
           this.isFocusing = false;
           this.focusVelocity = 0;

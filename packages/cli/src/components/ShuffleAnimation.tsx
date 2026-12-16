@@ -9,11 +9,7 @@ interface ShuffleAnimationProps {
   onComplete: (shuffled: string[]) => void;
 }
 
-export const ShuffleAnimation = ({
-  options,
-  shuffleCount,
-  onComplete,
-}: ShuffleAnimationProps) => {
+export const ShuffleAnimation = ({ options, shuffleCount, onComplete }: ShuffleAnimationProps) => {
   const [current, setCurrent] = useState<string[]>(options);
   const [step, setStep] = useState(0);
   const completeCalled = useRef(false);
@@ -30,9 +26,9 @@ export const ShuffleAnimation = ({
 
     const timer = setTimeout(
       () => {
-        setCurrent((prev) => {
+        setCurrent(prev => {
           const next = shuffleArray(prev);
-          setStep((s) => s + 1);
+          setStep(s => s + 1);
           return next;
         });
       },
@@ -42,10 +38,11 @@ export const ShuffleAnimation = ({
     return () => clearTimeout(timer);
   }, [step, totalSteps, onComplete, current]);
 
-
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Text>🔀 Shuffling... ({step}/{totalSteps})</Text>
+      <Text>
+        🔀 Shuffling... ({step}/{totalSteps})
+      </Text>
       <Box marginTop={1} flexDirection="column">
         {current.map((option, i) => {
           return (

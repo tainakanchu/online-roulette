@@ -13,10 +13,11 @@ export function createPresenter(atlas: THREE.Texture, role: AnchorRole) {
   for (let i = 0; i < positions.count; i++) {
     const x = uv.getX(i) - center;
     const y = uv.getY(i);
-    const z = 0.07 * mound(x, y - 0.77, 0.16, 0.20)
-      + 0.035 * mound(x, y - 0.73, 0.038, 0.06)
-      + 0.055 * mound(x, y - 0.41, 0.43, 0.28)
-      + 0.23 * Math.exp(-(((y - 0.045) / 0.095) ** 2));
+    const z =
+      0.07 * mound(x, y - 0.77, 0.16, 0.2) +
+      0.035 * mound(x, y - 0.73, 0.038, 0.06) +
+      0.055 * mound(x, y - 0.41, 0.43, 0.28) +
+      0.23 * Math.exp(-(((y - 0.045) / 0.095) ** 2));
     positions.setZ(i, z);
   }
   const mouth = new THREE.Vector2(center, male ? 0.678 : 0.669);
@@ -24,15 +25,21 @@ export function createPresenter(atlas: THREE.Texture, role: AnchorRole) {
   const leftEye = male ? new THREE.Vector4(295, 229, 349, 231) : new THREE.Vector4(356, 245, 406, 247);
   const rightEye = male ? new THREE.Vector4(394, 232, 446, 232) : new THREE.Vector4(451, 247, 500, 245);
   const uniforms = {
-    face: { value: mouth }, leftEye: { value: leftEye }, rightEye: { value: rightEye },
+    face: { value: mouth },
+    leftEye: { value: leftEye },
+    rightEye: { value: rightEye },
     expression: { value: new THREE.Vector4() },
     halfOffset: { value: male ? 0 : 0.5 },
   };
   const material = new THREE.MeshBasicMaterial({ map: atlas, alphaTest: 0.35, toneMapped: false });
   material.alphaToCoverage = true;
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
-    shader.vertexShader = 'uniform vec4 expression;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
+    shader.vertexShader =
+      "uniform vec4 expression;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
       #include <begin_vertex>
       float faceWeight = smoothstep(0.51, 0.70, uv.y);
       float nod = expression.z * faceWeight;
@@ -42,9 +49,13 @@ export function createPresenter(atlas: THREE.Texture, role: AnchorRole) {
       q.yz = mat2(cos(nod), sin(nod), -sin(nod), cos(nod)) * q.yz;
       q.xz = mat2(cos(yaw), -sin(yaw), sin(yaw), cos(yaw)) * q.xz;
       transformed = pivot + q;
-    `);
-    shader.fragmentShader = 'uniform vec2 face; uniform vec4 leftEye; uniform vec4 rightEye; uniform vec4 expression; uniform float halfOffset;\n' +
-      shader.fragmentShader.replace('#include <map_fragment>', `
+    `
+      );
+    shader.fragmentShader =
+      "uniform vec2 face; uniform vec4 leftEye; uniform vec4 rightEye; uniform vec4 expression; uniform float halfOffset;\n" +
+      shader.fragmentShader.replace(
+        "#include <map_fragment>",
+        `
         vec2 portrait = vMapUv;
         float lip = max(0., 1. - pow(abs(portrait.x - face.x) / 0.058, 2.));
         float opening = expression.x * 0.009 * lip;
@@ -84,7 +95,8 @@ export function createPresenter(atlas: THREE.Texture, role: AnchorRole) {
         float rim = smoothstep(0.28, 0.85, portrait.y) * (1.0 - photo.a);
         photo.rgb = photo.rgb * (1.0 - 0.32 * edge) + vec3(0.03, 0.066, 0.11) * rim;
         diffuseColor *= photo;
-      `);
+      `
+      );
   };
   const object = new THREE.Mesh(mesh, material);
   // Relative to the original seated body's floor origin. Both hands meet the desk top.

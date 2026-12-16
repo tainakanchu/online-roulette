@@ -8,11 +8,7 @@ interface GroupAnimationProps {
   totalSteps: number;
 }
 
-export const GroupAnimation: FC<GroupAnimationProps> = ({
-  items,
-  step,
-  totalSteps,
-}) => {
+export const GroupAnimation: FC<GroupAnimationProps> = ({ items, step, totalSteps }) => {
   const { t } = useTranslation();
   const progress = Math.min(step / totalSteps, 1);
 
@@ -21,23 +17,15 @@ export const GroupAnimation: FC<GroupAnimationProps> = ({
       <div className="group-animation-header">
         <span className="group-animation-label">{t("grouping.dividing")}</span>
         <div className="group-animation-progress">
-          <div
-            className="group-animation-progress-bar"
-            style={{ width: `${progress * 100}%` }}
-          />
+          <div className="group-animation-progress-bar" style={{ width: `${progress * 100}%` }} />
         </div>
       </div>
       <div className="group-animation-items">
         {items.map((item, i) => {
           const color = COLORS[i % COLORS.length];
-          const textColor =
-            getColorBrightness(color) > 128 ? "#1a1330" : "#ffffff";
+          const textColor = getColorBrightness(color) > 128 ? "#1a1330" : "#ffffff";
           return (
-            <span
-              key={i}
-              className="group-animation-item"
-              style={{ backgroundColor: color, color: textColor }}
-            >
+            <span key={i} className="group-animation-item" style={{ backgroundColor: color, color: textColor }}>
               {item}
             </span>
           );

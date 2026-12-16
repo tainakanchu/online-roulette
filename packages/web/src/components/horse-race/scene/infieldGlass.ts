@@ -8,31 +8,33 @@ import type { CourseUniforms } from "./surfaceCommon";
 // Keep the bodies aligned to the same gaps and entrances as the real
 // spectators. Two bands at different depths, each in one channel, let
 // the reflection follow the lens without rendering a second scene.
-const lawnLeft = pavilion.x - pavilion.width/2;
+const lawnLeft = pavilion.x - pavilion.width / 2;
 const lawnHeight = 2.4;
 function reflectedSpectators(groundAt: (x: number, z: number) => number) {
   const { models, portraits } = pavilionSpectators(groundAt);
-  const width = 1024, height = 24, pixels = new Uint8Array(width*height*2);
-  const dx = pavilion.width/width;
+  const width = 1024,
+    height = 24,
+    pixels = new Uint8Array(width * height * 2);
+  const dx = pavilion.width / width;
   for (const spectator of [...portraits, ...models]) {
-    const depth = pavilion.z - pavilion.depth/2 - spectator.z;
+    const depth = pavilion.z - pavilion.depth / 2 - spectator.z;
     if (depth < 2.33) continue;
     const band = depth < 5.6 ? 0 : 1;
-    const x = (spectator.x - lawnLeft)/dx;
+    const x = (spectator.x - lawnLeft) / dx;
     const stature = "height" in spectator ? spectator.height : 1;
-    const shoulder = 1.41*stature + groundAt(spectator.x,spectator.z);
+    const shoulder = 1.41 * stature + groundAt(spectator.x, spectator.z);
     const lean = Math.sin(spectator.phase);
-    const strength = 0.64 + spectator.energy*0.35;
+    const strength = 0.64 + spectator.energy * 0.35;
     for (let row = 0; row < height; row++) {
-      const y = (row+0.5)*lawnHeight/height - shoulder;
+      const y = ((row + 0.5) * lawnHeight) / height - shoulder;
       if (y > 0.47) break;
-      for (let col = Math.max(0, Math.floor(x)-4); col < Math.min(width,x+4); col++) {
-        const side = (col+0.5-x)*dx - (y+0.24)*lean*0.11;
-        const head = Math.hypot(side, (y-0.16)*0.83)-0.12;
-        const coat = Math.hypot(side, Math.max(0, y+0.22))-0.25;
-        const soft = Math.min(1, Math.max(0, 0.5 - Math.min(head, coat)*4.4));
-        const index = 2*(row*width+col) + band;
-        pixels[index] = Math.max(pixels[index], 255*soft*strength);
+      for (let col = Math.max(0, Math.floor(x) - 4); col < Math.min(width, x + 4); col++) {
+        const side = (col + 0.5 - x) * dx - (y + 0.24) * lean * 0.11;
+        const head = Math.hypot(side, (y - 0.16) * 0.83) - 0.12;
+        const coat = Math.hypot(side, Math.max(0, y + 0.22)) - 0.25;
+        const soft = Math.min(1, Math.max(0, 0.5 - Math.min(head, coat) * 4.4));
+        const index = 2 * (row * width + col) + band;
+        pixels[index] = Math.max(pixels[index], 255 * soft * strength);
       }
     }
   }
@@ -137,16 +139,23 @@ export function infieldGlass(uniforms: CourseUniforms, groundAt: (x: number, z: 
   glass.onBeforeCompile = shader => {
     centroidColors(shader);
     shader.uniforms.uLawn = { value: lawn };
-    Object.assign(shader.uniforms, noise3DUniform(), { uSkyHorizon: uniforms.uSkyHorizon, uWetness: uniforms.uWetness });
+    Object.assign(shader.uniforms, noise3DUniform(), {
+      uSkyHorizon: uniforms.uSkyHorizon,
+      uWetness: uniforms.uWetness,
+    });
     shader.vertexShader = GLASS_VARYINGS + shader.vertexShader.replace("#include <begin_vertex>", GLASS_VERTEX);
-    shader.fragmentShader = GLASS_VARYINGS + NOISE3D_GLSL + `
+    shader.fragmentShader =
+      GLASS_VARYINGS +
+      NOISE3D_GLSL +
+      `
       uniform vec3 uSkyHorizon;
       uniform float uWetness;
       uniform sampler2D uLawn;
       float windowLine(float d, float radius, float pixel) {
         return (1.0 - smoothstep(radius - pixel, radius + pixel, abs(d))) * min(1.0, radius / pixel);
       }
-    ` + shader.fragmentShader.replace("#include <opaque_fragment>", GLAZING);
+    ` +
+      shader.fragmentShader.replace("#include <opaque_fragment>", GLAZING);
   };
   return glass;
 }

@@ -102,9 +102,10 @@ function fragmentShape() {
   // attached crumbs and 15 independent specks.
   for (let i = 0; i < 13; i++) {
     const hair = i >= 9;
-    const angle = i * 2.40;
-    const u = Math.cos(angle), v = Math.sin(angle);
-    const reach = 0.23 + 0.20 * Math.sin(3.9 * i);
+    const angle = i * 2.4;
+    const u = Math.cos(angle),
+      v = Math.sin(angle);
+    const reach = 0.23 + 0.2 * Math.sin(3.9 * i);
     const top = (hair ? -1 : 1) * (0.94 + 0.33 * Math.sin(2.77 * i) + 0.21 * v);
     const start = vertices.length / 3;
     // Each ribbon starts inside the mass. Shredded leaves lie in the
@@ -112,8 +113,11 @@ function fragmentShape() {
     for (const edge of [-1, 1, -0.68, 0.68, 0]) {
       const t = edge === 0 ? 1 : Math.abs(edge) === 1 ? 0 : 0.5;
       const width = edge * (hair ? 0.023 : 0.066);
-      vertices.push(u * (reach + 0.30 * t) + v * width + 0.66 * t * t,
-        (hair ? -0.06 : 0.08) + top * t, v * (reach + 0.30 * t) - u * width);
+      vertices.push(
+        u * (reach + 0.3 * t) + v * width + 0.66 * t * t,
+        (hair ? -0.06 : 0.08) + top * t,
+        v * (reach + 0.3 * t) - u * width
+      );
       normals.push(u, hair ? -0.26 : 0.38, v);
       root.push((hair ? 3 : 1) + t);
     }
@@ -125,10 +129,14 @@ function fragmentShape() {
     const start = vertices.length / 3;
     const crumb = i < 0;
     const radius = crumb ? 0.195 + 0.065 * Math.sin(i * 1.92) : 0;
-    const y = crumb ? 1 + (i + 0.5) * 2 / 7 : 0;
+    const y = crumb ? 1 + ((i + 0.5) * 2) / 7 : 0;
     const r = Math.sqrt(1 - y * y);
     const angle = crumb ? i * 2.4 : 0;
-    for (const [u, v] of [[-1.74, -1], [1.74, -1], [0, 2]]) {
+    for (const [u, v] of [
+      [-1.74, -1],
+      [1.74, -1],
+      [0, 2],
+    ]) {
       vertices.push(u, v, radius);
       normals.push(r * Math.sin(angle), y, r * Math.cos(angle));
       root.push(crumb ? 5 : -i);
@@ -585,17 +593,20 @@ const CLOUD_FRAGMENT = /* glsl */ `
 // Extra triangles on the rim detach and fall back under gravity.
 function splashShape() {
   const spokes = 36;
-  const positions: number[] = [], corners: number[] = [], triangles: number[] = [];
+  const positions: number[] = [],
+    corners: number[] = [],
+    triangles: number[] = [];
   // The dark impression already covers the centre. Use its former ring
   // of vertices for a second, finer spray without enlarging the mesh.
   for (let i = 0; i < spokes; i++) {
-    const angle = i * 2 * Math.PI / spokes;
-    const j = i * 3, next = ((i + 1) % spokes) * 3;
+    const angle = (i * 2 * Math.PI) / spokes;
+    const j = i * 3,
+      next = ((i + 1) % spokes) * 3;
     for (const r of [0.21, 0.64, 1]) {
       positions.push(Math.cos(angle), Math.sin(angle), r);
       corners.push(0, 0);
     }
-    for (let k = 0; k < 2; k++) triangles.push(j+k, next+k, j+k+1, next+k, next+k+1, j+k+1);
+    for (let k = 0; k < 2; k++) triangles.push(j + k, next + k, j + k + 1, next + k, next + k + 1, j + k + 1);
   }
   // Use the same launch direction as the fold they separate from.
   // Negative radii bound the cross-section in metres before exposure.
@@ -603,10 +614,10 @@ function splashShape() {
     const j = positions.length / 3;
     for (let i = 0; i < 3; i++) positions.push(Math.cos(angle), Math.sin(angle), -radius);
     corners.push(-1.73, -1, 1.73, -1, 0, 2);
-    triangles.push(j, j+1, j+2);
+    triangles.push(j, j + 1, j + 2);
   };
   for (let i = 0; i < spokes; i++) {
-    const angle = i * 2 * Math.PI / spokes;
+    const angle = (i * 2 * Math.PI) / spokes;
     drop(angle, 0.0075);
     if (i % 3 === 1) drop(angle, 0.0026);
   }
@@ -745,7 +756,11 @@ class StampPool {
   private expiresAt = 0;
   private nextSweep = 0;
 
-  constructor(shape: THREE.BufferGeometry, material: THREE.ShaderMaterial, private readonly capacity: number) {
+  constructor(
+    shape: THREE.BufferGeometry,
+    material: THREE.ShaderMaterial,
+    private readonly capacity: number
+  ) {
     const geometry = new THREE.InstancedBufferGeometry();
     geometry.index = shape.index;
     for (const [name, attribute] of Object.entries(shape.attributes)) geometry.setAttribute(name, attribute);
@@ -763,8 +778,20 @@ class StampPool {
     this.reset();
   }
 
-  emit(t: number, x: number, y: number, z: number, vx: number, vy: number, vz: number, life: number,
-    size: number, appearance: number, terrainRise: number, seed = Math.random()) {
+  emit(
+    t: number,
+    x: number,
+    y: number,
+    z: number,
+    vx: number,
+    vy: number,
+    vz: number,
+    life: number,
+    size: number,
+    appearance: number,
+    terrainRise: number,
+    seed = Math.random()
+  ) {
     const i = this.cursor;
     this.launch.setXYZW(i, x, y, z, t);
     this.velocity.setXYZW(i, vx, vy, vz, life);
@@ -833,23 +860,62 @@ export class HoofKickback {
   private readonly wetEarth = new THREE.Color("#493b2b");
 
   constructor(sun: THREE.Vector3) {
-    const shared = { clock: this.clock, waterFilm: this.waterFilm, sun: { value: sun.clone().normalize() }, ...noise3DUniform() };
-    this.clods = new StampPool(fragmentShape(), new THREE.ShaderMaterial({
-      vertexShader: CLOD_VERTEX, fragmentShader: CLOD_FRAGMENT, side: THREE.DoubleSide,
-      transparent: true, forceSinglePass: true,
-      uniforms: { ...shared, turfWind: this.turfWind, wet: this.wet, earthColor: { value: this.earthColor }, sandColor: { value: this.sandColor }, grassColor: { value: new THREE.Color("#626634") } },
-    }), 1152);
-    this.cloud = new StampPool(plumeShape(), new THREE.ShaderMaterial({
-      vertexShader: CLOUD_VERTEX, fragmentShader: CLOUD_FRAGMENT, transparent: true, depthWrite: false,
-      uniforms: { ...shared, turfWind: this.turfWind, dustColor: { value: this.dustColor }, wet: this.wet },
-    }), 384);
-    this.prints = new StampPool(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-      vertexShader: PRINT_VERTEX, fragmentShader: PRINT_FRAGMENT, transparent: true, depthWrite: false,
-      polygonOffset: true, polygonOffsetUnits: -2, uniforms: { ...shared, wet: this.wet },
-    }), 384);
+    const shared = {
+      clock: this.clock,
+      waterFilm: this.waterFilm,
+      sun: { value: sun.clone().normalize() },
+      ...noise3DUniform(),
+    };
+    this.clods = new StampPool(
+      fragmentShape(),
+      new THREE.ShaderMaterial({
+        vertexShader: CLOD_VERTEX,
+        fragmentShader: CLOD_FRAGMENT,
+        side: THREE.DoubleSide,
+        transparent: true,
+        forceSinglePass: true,
+        uniforms: {
+          ...shared,
+          turfWind: this.turfWind,
+          wet: this.wet,
+          earthColor: { value: this.earthColor },
+          sandColor: { value: this.sandColor },
+          grassColor: { value: new THREE.Color("#626634") },
+        },
+      }),
+      1152
+    );
+    this.cloud = new StampPool(
+      plumeShape(),
+      new THREE.ShaderMaterial({
+        vertexShader: CLOUD_VERTEX,
+        fragmentShader: CLOUD_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        uniforms: { ...shared, turfWind: this.turfWind, dustColor: { value: this.dustColor }, wet: this.wet },
+      }),
+      384
+    );
+    this.prints = new StampPool(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        vertexShader: PRINT_VERTEX,
+        fragmentShader: PRINT_FRAGMENT,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetUnits: -2,
+        uniforms: { ...shared, wet: this.wet },
+      }),
+      384
+    );
     const water = new THREE.ShaderMaterial({
-      vertexShader: SPLASH_VERTEX, fragmentShader: SPLASH_FRAGMENT, transparent: true, depthWrite: false,
-      side: THREE.DoubleSide, uniforms: shared,
+      vertexShader: SPLASH_VERTEX,
+      fragmentShader: SPLASH_FRAGMENT,
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      uniforms: shared,
     });
     water.forceSinglePass = true;
     this.splash = new StampPool(splashShape(), water, 80);
@@ -873,15 +939,24 @@ export class HoofKickback {
     const wet = THREE.MathUtils.clamp(wetness, 0, 1);
     this.wet.value = wet;
     // Match the threshold for standing water on the dirt material.
-    this.waterFilm.value = THREE.MathUtils.smoothstep(wet, 0.70, 1);
+    this.waterFilm.value = THREE.MathUtils.smoothstep(wet, 0.7, 1);
     this.cloud.mesh.geometry.setDrawRange(0, this.waterFilm.value > 0 ? 12 : 6);
     this.earthColor.set("#4e4128").lerp(this.wetEarth, wet);
     this.sandColor.set("#a78665").lerp(this.wetEarth, wet);
-    this.dustColor.set("#e0c8a2").lerp(this.wetEarth, wet * 0.70);
+    this.dustColor.set("#e0c8a2").lerp(this.wetEarth, wet * 0.7);
     this.reset();
   }
 
-  land(x: number, groundY: number, z: number, speed: number, dirX: number, dirZ: number, grade: number, surface: TrackSurface) {
+  land(
+    x: number,
+    groundY: number,
+    z: number,
+    speed: number,
+    dirX: number,
+    dirZ: number,
+    grade: number,
+    surface: TrackSurface
+  ) {
     if (surface !== "dirt" || this.wet.value <= 0.35 || speed <= 1.5) return;
     // Fix the variation at the point of contact, independent of frame rate.
     const seed = THREE.MathUtils.euclideanModulo(12.37 * x + 5.71 * z, 1);
@@ -890,11 +965,32 @@ export class HoofKickback {
     // A short, compact bruise below the sheet. Do not add a long tear until toe-off.
     const pressure = press * this.waterFilm.value;
     this.prints.emit(this.clock.value, x, groundY + 0.006, z, dirX, -pressure, dirZ, 0.68, 0.089, 0, grade, seed);
-    this.splash.emit(this.clock.value, x, groundY, z, dirX, grade, dirZ, 0.32,
-      press * (0.76 + 0.24 * seed), water * (0.68 + 0.28 * seed), 0, seed);
+    this.splash.emit(
+      this.clock.value,
+      x,
+      groundY,
+      z,
+      dirX,
+      grade,
+      dirZ,
+      0.32,
+      press * (0.76 + 0.24 * seed),
+      water * (0.68 + 0.28 * seed),
+      0,
+      seed
+    );
   }
 
-  emit(x: number, groundY: number, z: number, speed: number, dirX: number, dirZ: number, surface = this.surface, grade = 0) {
+  emit(
+    x: number,
+    groundY: number,
+    z: number,
+    speed: number,
+    dirX: number,
+    dirZ: number,
+    surface = this.surface,
+    grade = 0
+  ) {
     const onGrass = surface === "turf";
     const film = onGrass ? 0 : this.waterFilm.value;
     const wet = this.wet.value;
@@ -904,22 +1000,52 @@ export class HoofKickback {
     const tear = Math.random();
     const sod = onGrass && tear > 0.58 - wet * 0.24;
     const energy = (0.29 + 0.71 * impulse) * (0.82 + 0.18 * tear);
-    this.prints.emit(t, x, groundY + 0.007, z, dirX, tear * impulse, dirZ, 3.4, 0.077 + Math.random() * 0.018, onGrass ? 1 : 0, grade);
+    this.prints.emit(
+      t,
+      x,
+      groundY + 0.007,
+      z,
+      dirX,
+      tear * impulse,
+      dirZ,
+      3.4,
+      0.077 + Math.random() * 0.018,
+      onGrass ? 1 : 0,
+      grade
+    );
     const pieces = onGrass ? 8 : 14;
     for (let i = 0; i < pieces; i++) {
       const tuft = sod && i === 0;
       const speedFraction = Math.random();
       const spread = (Math.random() - 0.5) * (onGrass ? 2.72 : 3.32 + 1.1 * film) * energy;
-      const rise = tuft ? 2.62 + Math.random() * 1.34
+      const rise = tuft
+        ? 2.62 + Math.random() * 1.34
         : 0.85 + speedFraction * 0.92 + Math.random() * (onGrass ? 2.45 : 2.56);
       const scale = Math.random() ** 2;
       const throwback = speed * (0.11 + 0.37 * speedFraction) * (tuft ? 0.78 : 1) * (1 - 0.19 * wet - 0.1 * scale);
       const lift = rise * energy * (1 - 0.15 * wet - 0.1 * scale);
-      const radius = (tuft ? 0.026 + scale * 0.016
-        : onGrass ? 0.005 + scale * 0.013 : 0.0024 + scale * (0.008 + 0.0024 * wet * impulse))
-        * (0.58 + 0.42 * impulse) * (1 + wet * 0.17) * (1 + 0.49 * film * impulse * scale);
-      this.clods.emit(t, x, groundY, z, -dirX * throwback - dirZ * spread, lift,
-        -dirZ * throwback + dirX * spread, 2 * lift / 9.81 + 0.19, radius, onGrass ? 1 : 0, -grade * throwback);
+      const radius =
+        (tuft
+          ? 0.026 + scale * 0.016
+          : onGrass
+            ? 0.005 + scale * 0.013
+            : 0.0024 + scale * (0.008 + 0.0024 * wet * impulse)) *
+        (0.58 + 0.42 * impulse) *
+        (1 + wet * 0.17) *
+        (1 + 0.49 * film * impulse * scale);
+      this.clods.emit(
+        t,
+        x,
+        groundY,
+        z,
+        -dirX * throwback - dirZ * spread,
+        lift,
+        -dirZ * throwback + dirX * spread,
+        (2 * lift) / 9.81 + 0.19,
+        radius,
+        onGrass ? 1 : 0,
+        -grade * throwback
+      );
     }
     // The short turf chute in a dirt race never feeds the sand plume.
     // On a dry grass course share that draw for fine soil (negative size).
@@ -927,8 +1053,20 @@ export class HoofKickback {
       const kick = speed * (0.14 + 0.13 * tear);
       const density = (0.39 + 0.52 * tear) * impulse * (1 - wet / 0.7);
       const lifetime = (0.55 + 0.27 * tear) * (1 - 0.45 * wet);
-      this.cloud.emit(t, x, groundY + 0.032, z, -dirX * kick, energy * (1.12 + 0.72 * tear),
-        -dirZ * kick, lifetime, -0.86 - 0.32 * tear, density, -grade * kick, tear);
+      this.cloud.emit(
+        t,
+        x,
+        groundY + 0.032,
+        z,
+        -dirX * kick,
+        energy * (1.12 + 0.72 * tear),
+        -dirZ * kick,
+        lifetime,
+        -0.86 - 0.32 * tear,
+        density,
+        -grade * kick,
+        tear
+      );
     } else if (!onGrass) {
       // Dry sand hangs in the air. Wet grit produces a shorter splash
       // that settles close to the point of impact.
@@ -946,15 +1084,36 @@ export class HoofKickback {
       const rise = (1.97 + Math.random() * 1.22) * (1 - wet * 0.21 + bite * 0.71) * energy;
       const liftedWater = this.waterFilm.value * THREE.MathUtils.smoothstep(rise, 1.5, 3.6);
       const density = (0.84 - 0.12 * wet + 0.55 * bite) * (0.52 + 0.48 * impulse) * (1 + 0.46 * liftedWater);
-      this.cloud.emit(t, x, groundY + 0.035, z, -dirX * kick - dirZ * cross, rise,
-        -dirZ * kick + dirX * cross, life, 0.42 + Math.random() * 0.22, density, -grade * kick);
+      this.cloud.emit(
+        t,
+        x,
+        groundY + 0.035,
+        z,
+        -dirX * kick - dirZ * cross,
+        rise,
+        -dirZ * kick + dirX * cross,
+        life,
+        0.42 + Math.random() * 0.22,
+        density,
+        -grade * kick
+      );
       const suspension = (1 - wet) * (1 - wet) * impulse;
       if (suspension > 0.04) {
         const drift = (Math.random() - 0.5) * 1.65;
         const lift = (1.39 + Math.random() * 1.32) * (1 - 0.5 * wet);
-        this.cloud.emit(t, x, groundY + 0.073, z, -dirX * kick * 0.31 - dirZ * drift, lift,
-          -dirZ * kick * 0.31 + dirX * drift, (1.55 + Math.random() * 0.40) * (1 - 0.53 * wet),
-          1.04 + Math.random() * 0.69, 0.48 * suspension, -grade * kick * 0.31);
+        this.cloud.emit(
+          t,
+          x,
+          groundY + 0.073,
+          z,
+          -dirX * kick * 0.31 - dirZ * drift,
+          lift,
+          -dirZ * kick * 0.31 + dirX * drift,
+          (1.55 + Math.random() * 0.4) * (1 - 0.53 * wet),
+          1.04 + Math.random() * 0.69,
+          0.48 * suspension,
+          -grade * kick * 0.31
+        );
       }
     }
   }

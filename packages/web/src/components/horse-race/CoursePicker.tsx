@@ -1,12 +1,7 @@
 import type { FC } from "react";
 import { useTranslation } from "react-i18next";
 import { parseWindPreset, WIND_PRESETS, type WindPreset } from "../../utils/raceWind";
-import {
-  TRACK_GOINGS,
-  TRACK_SURFACES,
-  type TrackGoing,
-  type TrackSurface,
-} from "../../utils/raceCourse";
+import { TRACK_GOINGS, TRACK_SURFACES, type TrackGoing, type TrackSurface } from "../../utils/raceCourse";
 
 interface CoursePickerProps {
   surface: TrackSurface;
@@ -34,7 +29,7 @@ export const CoursePicker: FC<CoursePickerProps> = ({
     <div className="race-course">
       <div className="race-course-group" role="group" aria-label={t("race.course.surface")}>
         <span className="race-course-label">{t("race.course.surface")}</span>
-        {TRACK_SURFACES.map((value) => (
+        {TRACK_SURFACES.map(value => (
           <button
             key={value}
             type="button"
@@ -49,7 +44,7 @@ export const CoursePicker: FC<CoursePickerProps> = ({
       </div>
       <div className="race-course-group" role="group" aria-label={t("race.course.going")}>
         <span className="race-course-label">{t("race.course.going")}</span>
-        {TRACK_GOINGS.map((value) => (
+        {TRACK_GOINGS.map(value => (
           <button
             key={value}
             type="button"
@@ -64,9 +59,17 @@ export const CoursePicker: FC<CoursePickerProps> = ({
       </div>
       <label className="race-course-group">
         <span className="race-course-label">{t("race.course.windLabel")}</span>
-        <select className="race-wind-select" value={windPreset} disabled={disabled}
-          onChange={event => onWindChange(parseWindPreset(event.target.value))}>
-          {WIND_PRESETS.map(preset => <option key={preset} value={preset}>{t(`race.course.windOptions.${preset}`)}</option>)}
+        <select
+          className="race-wind-select"
+          value={windPreset}
+          disabled={disabled}
+          onChange={event => onWindChange(parseWindPreset(event.target.value))}
+        >
+          {WIND_PRESETS.map(preset => (
+            <option key={preset} value={preset}>
+              {t(`race.course.windOptions.${preset}`)}
+            </option>
+          ))}
         </select>
       </label>
     </div>

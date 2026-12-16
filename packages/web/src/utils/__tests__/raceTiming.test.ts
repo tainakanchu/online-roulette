@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import {
   displayPositionAt,
   raceTarget,
@@ -31,8 +32,13 @@ const secondsPerUnit = (race: ReturnType<typeof simulateHorseRace>, meters: numb
   winningTimeSeconds(meters, "dirt", "soft") / winnerTime(race);
 
 describe("中継の時計", () => {
-  it.each([1200, 1600, 2500, 3200, 3600])("%im は描画の間隔が変わっても勝ち時計どおりに入線する", (meters) => {
-    const race = simulateHorseRace({ strengths: [1, 1], styles: ["front", "deep"], target: raceTarget(meters), random: seeded(19) });
+  it.each([1200, 1600, 2500, 3200, 3600])("%im は描画の間隔が変わっても勝ち時計どおりに入線する", meters => {
+    const race = simulateHorseRace({
+      strengths: [1, 1],
+      styles: ["front", "deep"],
+      target: raceTarget(meters),
+      random: seeded(19),
+    });
     const duration = winningTimeSeconds(meters, "turf", "firm");
     const rate = winnerTime(race) / duration;
     for (const frameSeconds of [1 / 60, 1 / 12, 0.42]) {
@@ -69,7 +75,7 @@ describe("中継の時計", () => {
       // 画面に描く位置で、しんがりがゴール線を越える時刻
       const first = winnerTime(race);
       let t = first;
-      const unfinished = () => Array.from({ length: n }, (_, i) => displayPositionAt(race, i, t)).some((p) => p < target);
+      const unfinished = () => Array.from({ length: n }, (_, i) => displayPositionAt(race, i, t)).some(p => p < target);
       while (unfinished() && t < first * 3) t += 0.05;
       worst = Math.max(worst, (t - first) * secondsPerUnit(race, meters));
     }
@@ -81,8 +87,13 @@ describe("中継の時計", () => {
 });
 
 describe("ニュースの VTR", () => {
-  it.each([1200, 1600, 3200, 3600])("%im は本放送と同じ速さで入線し、入線後も2秒続く", (meters) => {
-    const race = simulateHorseRace({ strengths: [1, 1], styles: ["front", "deep"], target: raceTarget(meters), random: seeded(meters) });
+  it.each([1200, 1600, 3200, 3600])("%im は本放送と同じ速さで入線し、入線後も2秒続く", meters => {
+    const race = simulateHorseRace({
+      strengths: [1, 1],
+      styles: ["front", "deep"],
+      target: raceTarget(meters),
+      random: seeded(meters),
+    });
     const finish = winnerTime(race);
     const rate = 1 / secondsPerUnit(race, meters);
     const clip = 9.5;

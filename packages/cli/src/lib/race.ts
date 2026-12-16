@@ -24,7 +24,7 @@ export const STYLE_LABELS: Record<RunningStyle, string> = {
 };
 
 /** 脚質の列の幅 */
-export const STYLE_WIDTH = Math.max(...Object.values(STYLE_LABELS).map((label) => label.length));
+export const STYLE_WIDTH = Math.max(...Object.values(STYLE_LABELS).map(label => label.length));
 
 export interface RaceEntry {
   index: number;
@@ -51,7 +51,7 @@ export const buildRaceField = (
 ): RaceEntry[] => {
   const rating = computeRating(null, null);
   const strength = strengthFromRating(rating);
-  const styles = names.map((name) => runningStyleFor(name));
+  const styles = names.map(name => runningStyleFor(name));
   const probabilities = estimateWinProbabilities(
     names.map(() => strength),
     styles,
@@ -76,26 +76,22 @@ export const buildRaceField = (
 };
 
 /** レースを 1 回走らせる（勝ち馬・着順は core の simulateHorseRace の結果そのまま） */
-export const runRace = (
-  field: RaceEntry[],
-  distance: number,
-  random?: () => number
-): RaceSimulation =>
+export const runRace = (field: RaceEntry[], distance: number, random?: () => number): RaceSimulation =>
   simulateHorseRace({
-    strengths: field.map((e) => e.strength),
-    styles: field.map((e) => e.style),
+    strengths: field.map(e => e.strength),
+    styles: field.map(e => e.style),
     target: raceTarget(distance),
     random,
   });
 
 /** 出走表の各行 */
 export const formatRaceCard = (field: RaceEntry[]): string[] => {
-  const nameWidth = Math.max(4, maxDisplayWidth(field.map((e) => e.name)));
+  const nameWidth = Math.max(4, maxDisplayWidth(field.map(e => e.name)));
   const header = `No  Mk  ${padEndDisplay("Name", nameWidth)}  ${padEndDisplay("Style", STYLE_WIDTH)}   Odds  Pop`;
   return [
     header,
     ...field.map(
-      (e) =>
+      e =>
         `${padStartDisplay(String(e.number), 2)}  ${padEndDisplay(e.mark, 2)}  ${padEndDisplay(e.name, nameWidth)}  ${padEndDisplay(STYLE_LABELS[e.style], STYLE_WIDTH)}  ${padStartDisplay(e.odds.toFixed(1), 5)}  ${padStartDisplay(String(e.popularity), 3)}`
     ),
   ];
@@ -103,7 +99,7 @@ export const formatRaceCard = (field: RaceEntry[]): string[] => {
 
 /** 着順の各行 */
 export const formatRaceResult = (field: RaceEntry[], race: RaceSimulation): string[] => {
-  const nameWidth = maxDisplayWidth(field.map((e) => e.name));
+  const nameWidth = maxDisplayWidth(field.map(e => e.name));
   return race.order.map((horse, rank) => {
     const e = field[horse];
     return `${padStartDisplay(ordinal(rank + 1), 4)}  ${padStartDisplay(String(e.number), 2)}  ${padEndDisplay(e.name, nameWidth)}  ${padStartDisplay(e.odds.toFixed(1), 5)}x  (${ordinal(e.popularity)} favorite)`;
@@ -111,12 +107,7 @@ export const formatRaceResult = (field: RaceEntry[], race: RaceSimulation): stri
 };
 
 /** 非対話モードの競馬の出力 */
-export const formatRace = (
-  field: RaceEntry[],
-  race: RaceSimulation,
-  distance: number,
-  overflow = 0
-): string => {
+export const formatRace = (field: RaceEntry[], race: RaceSimulation, distance: number, overflow = 0): string => {
   const lines = [`Horse race: ${distance}m, ${field.length} runners`];
   if (overflow > 0) lines.push(`(${overflow} entr${overflow === 1 ? "y" : "ies"} over the limit did not run)`);
   lines.push("", ...formatRaceCard(field), "", "Result:", ...formatRaceResult(field, race));
@@ -136,13 +127,11 @@ export const MAX_TAIL_FACTOR = 1.3;
  * 勝ち馬は winnerTime でちょうど 1 になり、各時刻の並びは抽選の結果どおり。
  */
 export const progressAt = (race: RaceSimulation, t: number): number[] =>
-  race.samples.map((_, horse) =>
-    Math.min(1, Math.max(0, runningPositionAt(race, horse, t) / race.target))
-  );
+  race.samples.map((_, horse) => Math.min(1, Math.max(0, runningPositionAt(race, horse, t) / race.target)));
 
 /** アニメーションを止める時刻か（全馬が入線したか、待つ上限を過ぎた） */
 export const raceAnimationDone = (race: RaceSimulation, t: number): boolean =>
-  t >= raceFinishTime(race) * MAX_TAIL_FACTOR || progressAt(race, t).every((p) => p >= 1);
+  t >= raceFinishTime(race) * MAX_TAIL_FACTOR || progressAt(race, t).every(p => p >= 1);
 
 /** 時刻 t での並び（先頭から馬 index）。入線した馬は着順どおり */
 export const runningOrderAt = (race: RaceSimulation, t: number): number[] => {
@@ -163,11 +152,7 @@ export const runningOrderAt = (race: RaceSimulation, t: number): number[] => {
  * コース 1 本分の文字数の割り当て。馬（表示幅 horseWidth）を進み具合に応じて置く。
  * 返り値は馬より前（走ってきた側）と後ろの文字数。
  */
-export const laneLayout = (
-  progress: number,
-  width: number,
-  horseWidth = 2
-): { before: number; after: number } => {
+export const laneLayout = (progress: number, width: number, horseWidth = 2): { before: number; after: number } => {
   const room = Math.max(0, width - horseWidth);
   const before = Math.round(Math.min(1, Math.max(0, progress)) * room);
   return { before, after: room - before };

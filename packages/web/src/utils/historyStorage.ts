@@ -15,10 +15,13 @@ export const historyStorage = {
         return { entries: [] };
       }
       return {
-        entries: history.entries.filter((entry): entry is RouletteHistoryEntry =>
-          entry !== null && typeof entry === "object" &&
-          typeof entry.result === "string" &&
-          typeof entry.timestamp === "number" && Number.isFinite(entry.timestamp)
+        entries: history.entries.filter(
+          (entry): entry is RouletteHistoryEntry =>
+            entry !== null &&
+            typeof entry === "object" &&
+            typeof entry.result === "string" &&
+            typeof entry.timestamp === "number" &&
+            Number.isFinite(entry.timestamp)
         ),
       };
     } catch {
@@ -32,13 +35,13 @@ export const historyStorage = {
       result,
       timestamp: Date.now(),
     };
-    
+
     history.entries.unshift(newEntry);
-    
+
     if (history.entries.length > MAX_HISTORY_SIZE) {
       history.entries = history.entries.slice(0, MAX_HISTORY_SIZE);
     }
-    
+
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(history));
     } catch (error) {

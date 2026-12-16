@@ -16,17 +16,18 @@ export function lowerAfternoonSun(rgba: Uint16Array, width: number, height: numb
   // so that even the interpolated rows need no scratch texture.
   for (let y = Math.floor(height / 2) - 1; y >= 0; y--) {
     const latitude = (height / 2 - y - 0.5) / scale;
-    const weight = MathUtils.smoothstep(latitude, 0, altitude)
-      * (1 - MathUtils.smoothstep(latitude, altitude, Math.PI / 2));
+    const weight =
+      MathUtils.smoothstep(latitude, 0, altitude) * (1 - MathUtils.smoothstep(latitude, altitude, Math.PI / 2));
     const row = Math.max(0, y - (sourceSun - altitude) * scale * weight);
     const top = Math.floor(row);
     const t = row - top;
     if (top === y) continue;
     const offset = (y - top) * stride;
     for (let i = y * stride; i < (y + 1) * stride; i++) {
-      const a = rgba[i - offset], b = rgba[i - offset + stride];
-      rgba[i] = a === b ? a : DataUtils.toHalfFloat(MathUtils.lerp(
-        DataUtils.fromHalfFloat(a), DataUtils.fromHalfFloat(b), t));
+      const a = rgba[i - offset],
+        b = rgba[i - offset + stride];
+      rgba[i] =
+        a === b ? a : DataUtils.toHalfFloat(MathUtils.lerp(DataUtils.fromHalfFloat(a), DataUtils.fromHalfFloat(b), t));
     }
   }
 }

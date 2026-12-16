@@ -61,7 +61,7 @@ export interface ConcreteOptions {
 /** コンクリート（柱・脚・エプロンの舗装）。馬場が濡れていると舗装も濡れる */
 export const createConcreteMaterial = (uniforms: CourseUniforms, options: ConcreteOptions) => {
   const material = new THREE.MeshStandardMaterial({ color: options.color, roughness: 0.9 });
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, noise3DUniform(), {
       uJoints: { value: options.joints ? 1 : 0 },
       uJointSpacing: { value: options.jointSpacing ?? 2 },
@@ -282,15 +282,18 @@ export const ledModuleUniforms = (modules: LedModules) => ({
 /** ターフビジョンの画面（Canvas の映像を LED の粒で表示する） */
 export const createLedScreenMaterial = (map: THREE.Texture, modules: LedModules) => {
   const material = new THREE.MeshBasicMaterial({ map, toneMapped: false });
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, ledModuleUniforms(modules));
     // The panel map covers only the right-hand area. Keep physical LEDs
     // and their reflections in full-screen coordinates across the join.
     const screenUv = "varying vec2 vScreenUv;\n";
-    shader.vertexShader = screenUv + LED_VERTEX_GLSL +
+    shader.vertexShader =
+      screenUv +
+      LED_VERTEX_GLSL +
       shader.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nledView(); vScreenUv = uv;");
     shader.fragmentShader =
-      screenUv + LED_MODULE_GLSL +
+      screenUv +
+      LED_MODULE_GLSL +
       shader.fragmentShader.replace("#include <map_fragment>", "#include <map_fragment>\n" + LED_FRAGMENT);
   };
   return material;

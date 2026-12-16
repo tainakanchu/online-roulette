@@ -7,7 +7,6 @@ interface ResultProps {
   options: string[];
 }
 
-
 export const Result = ({ result, options }: ResultProps) => {
   const { exit } = useApp();
 
@@ -26,14 +25,8 @@ export const Result = ({ result, options }: ResultProps) => {
 
           return (
             <Box key={i}>
-              <Text color={isWinner ? "white" : "gray"}>
-                {isWinner ? " ▶ " : "   "}
-              </Text>
-              <Text
-                bold={isWinner}
-                color={isWinner ? ansiColor : "gray"}
-                inverse={isWinner}
-              >
+              <Text color={isWinner ? "white" : "gray"}>{isWinner ? " ▶ " : "   "}</Text>
+              <Text bold={isWinner} color={isWinner ? ansiColor : "gray"} inverse={isWinner}>
                 {option}
               </Text>
             </Box>
@@ -42,7 +35,10 @@ export const Result = ({ result, options }: ResultProps) => {
       </Box>
       <Box marginTop={1}>
         <Text dimColor>
-          Selected: <Text bold color="white">{result}</Text>
+          Selected:{" "}
+          <Text bold color="white">
+            {result}
+          </Text>
         </Text>
       </Box>
     </Box>

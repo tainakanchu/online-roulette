@@ -10,7 +10,7 @@ import { gallopBeat, gallopStance } from "./horseGallop";
 const baseRate = 1.57;
 const cyclesPerMetre = 0.046;
 const nominalSeed = 2046; // middle of the cadence distribution
-const frequencyScale = (seed: number) => 0.977 + (seed >>> 0) % 4093 * (0.046 / 4093);
+const frequencyScale = (seed: number) => 0.977 + ((seed >>> 0) % 4093) * (0.046 / 4093);
 // Spread the stride phase over the whole cycle, so runners that left the
 // stalls together are not all on the same lead foot at the same moment.
 const phaseOffset = (seed: number) => (Math.imul((seed >>> 0) ^ 0x5bd1e995, 0x9e3779b1) >>> 0) / 4294967296;
@@ -30,30 +30,34 @@ function supportMotion(stride: number, start: number, stance: number) {
   const beat = stride - start;
   const t = beat - Math.floor(beat);
   const mean = 1 / 12 - stance / 4 + stance * stance * (0.25 - 1 / (Math.PI * Math.PI));
-  const position = t < stance
-    ? t * (stance - t) - stance / Math.PI * Math.sin(Math.PI * t / stance)
-    : (t - stance) * (1 - t);
+  const position =
+    t < stance ? t * (stance - t) - (stance / Math.PI) * Math.sin((Math.PI * t) / stance) : (t - stance) * (1 - t);
   return 0.5 * position - mean;
 }
 
 function pairMotion(phase: number, speedFraction: number, front: boolean) {
   const stride = phase / TAU;
   const stance = gallopStance(front, speedFraction * 16);
-  return 0.5 * (supportMotion(stride, gallopBeat(front, 0), stance)
-    + supportMotion(stride, gallopBeat(front, 1), stance));
+  return (
+    0.5 * (supportMotion(stride, gallopBeat(front, 0), stance) + supportMotion(stride, gallopBeat(front, 1), stance))
+  );
 }
 
 // A faster cadence reduces the vertical excursion but increases the
 // transfer of pitch from the hind push to the forehand. The measured
 // withers and the rigid trunk pivot here have different ranges of motion.
 // https://pubmed.ncbi.nlm.nih.gov/16985191/
-export function gallopElevation(phase: number, speedFraction: number, seed = nominalSeed,
-  cadence = gallopCadence(speedFraction, seed)) {
+export function gallopElevation(
+  phase: number,
+  speedFraction: number,
+  seed = nominalSeed,
+  cadence = gallopCadence(speedFraction, seed)
+) {
   const hind = pairMotion(phase, speedFraction, false);
   const fore = pairMotion(phase, speedFraction, true);
-  const weight = 0.49 + ((seed >>> 11) % 71) * 0.04 / 70;
+  const weight = 0.49 + (((seed >>> 11) % 71) * 0.04) / 70;
   const run = MathUtils.smootherstep(speedFraction, 0.16, 0.65);
-  return -0.063 + MathUtils.lerp(hind, fore, weight) * 9.81 * run / (cadence * cadence);
+  return -0.063 + (MathUtils.lerp(hind, fore, weight) * 9.81 * run) / (cadence * cadence);
 }
 
 export function gallopPitch(phase: number, speedFraction: number, seed = nominalSeed) {
@@ -61,8 +65,7 @@ export function gallopPitch(phase: number, speedFraction: number, seed = nominal
   const fore = pairMotion(phase, speedFraction, true);
   const reach = MathUtils.smoothstep(speedFraction, 0.25, 1.12);
   const balance = 0.97 + ((seed >>> 19) % 61) * 0.001;
-  return (fore - hind) * balance * (0.57 + 0.79 * reach)
-    * MathUtils.smootherstep(speedFraction, 0.1, 0.49);
+  return (fore - hind) * balance * (0.57 + 0.79 * reach) * MathUtils.smootherstep(speedFraction, 0.1, 0.49);
 }
 
 // The poll moves down and forward as the horse reaches. The jaw opens
@@ -73,11 +76,12 @@ export const RACE_FACE = -0.724;
 /** Both ears sweep back under drive. One occasionally swivels out,
  * independently of the stride. Use the unwrapped phase for replay cuts. */
 export function gallopEarTurn(phase: number, seed: number, side: number, effort: number, runOut: number, straight = 0) {
-  const carriage = (seed >>> 4) % 131 / 130;
+  const carriage = ((seed >>> 4) % 131) / 130;
   const offset = (seed % 937) * 0.069;
   // The jockey's drive depends on rank. Even a trailing horse listens
   // back and then pricks an ear again over several strides in the stretch.
-  const focus = straight > 0 ? straight * (1 - runOut) * (0.67 - 0.15 * Math.cos(0.082 * phase + offset + 0.33 * side)) : 0;
+  const focus =
+    straight > 0 ? straight * (1 - runOut) * (0.67 - 0.15 * Math.cos(0.082 * phase + offset + 0.33 * side)) : 0;
   const intent = Math.max(effort, focus);
   const listen = MathUtils.smootherstep(Math.cos(phase * (0.115 + 0.013 * side) + offset + side), 0.42, 0.99);
   const pitch = 0.19 + 0.37 * carriage + 0.42 * intent + 0.047 * Math.sin(phase - 0.49);
@@ -85,7 +89,7 @@ export function gallopEarTurn(phase: number, seed: number, side: number, effort:
   // At full drive the ears listen back towards the rider, but the two
   // cups need not lie equally flat. Release as the horse takes a pull.
   const drive = MathUtils.smootherstep(intent, 0.28, 0.96) * (1 - runOut);
-  return MathUtils.clamp(MathUtils.lerp(turn, 0.98 - 0.065 * listen, 0.70 * drive), 0, 1);
+  return MathUtils.clamp(MathUtils.lerp(turn, 0.98 - 0.065 * listen, 0.7 * drive), 0, 1);
 }
 
 // Set the long axis first, then swivel the cup about it. With a fixed
@@ -98,7 +102,7 @@ export function poseEar(ear: Object3D, seed: number, side: number, turn: number,
   // Sweep the ears either side of the crest, not into the mane. Their
   // roots are fixed to the skull so the pinnae follow the nod of the poll.
   // https://www.jra.go.jp/datafile/seiseki/g1/sprint/result/photo/2024-1.jpg
-  const pin = gallop * MathUtils.smootherstep(turn, 0.50, 0.98);
+  const pin = gallop * MathUtils.smootherstep(turn, 0.5, 0.98);
   const upright = 0.49 + 0.24 * pitch + 0.18 * side * bias + (0.19 + 0.88 * gallop) * turn;
   // A shorter ear also has a shallower base inside the skull. Limit
   // its backwards tilt so the buried end stays under the skin.
@@ -124,9 +128,9 @@ export class GallopCarriage {
   private readonly offset: number;
 
   constructor(seed: number) {
-    this.height = ((seed >>> 8) % 113 / 112 - 0.5) * 0.112;
-    this.poll = ((seed >>> 16) % 97 / 96 - 0.5) * 0.092;
-    this.delay = ((seed >>> 5) % 89 / 88 - 0.5) * 0.42;
+    this.height = (((seed >>> 8) % 113) / 112 - 0.5) * 0.112;
+    this.poll = (((seed >>> 16) % 97) / 96 - 0.5) * 0.092;
+    this.delay = (((seed >>> 5) % 89) / 88 - 0.5) * 0.42;
     this.offset = (seed % 937) * 0.069;
   }
 
@@ -144,15 +148,23 @@ export class GallopCarriage {
     const sweep = p + 0.42 * drive;
     const lift = Math.cos(sweep - 0.91);
     const reach = race * (1 - runOut) * (1 - lift) * 0.5;
-    this.neck = settle + runOut * (0.084 + race * 0.069) - extend * 0.044 - 0.042 * reach + fraction * (
-      (0.073 + 0.025 * extend) * lift - 0.021 * Math.cos(sweep * 2 + 0.09)
-    ) - drive * (0.060 + 0.24 * this.height + 0.009 * lift);
+    this.neck =
+      settle +
+      runOut * (0.084 + race * 0.069) -
+      extend * 0.044 -
+      0.042 * reach +
+      fraction * ((0.073 + 0.025 * extend) * lift - 0.021 * Math.cos(sweep * 2 + 0.09)) -
+      drive * (0.06 + 0.24 * this.height + 0.009 * lift);
     // The neck absorbs part of the rotation of the trunk. The poll
     // compensates further so the line of sight stays comparatively still.
     this.neck -= (0.79 - 0.32 * race + 0.08 * drive) * pitch;
-    const face = RACE_FACE + this.poll + extend * 0.052 - 0.40 * pitch
-      + drive * (0.012 - 0.068 * lift)
-      - fraction * (0.031 * Math.cos(p - 0.41) + 0.045 * Math.sin(p - 0.86));
+    const face =
+      RACE_FACE +
+      this.poll +
+      extend * 0.052 -
+      0.4 * pitch +
+      drive * (0.012 - 0.068 * lift) -
+      fraction * (0.031 * Math.cos(p - 0.41) + 0.045 * Math.sin(p - 0.86));
     this.head = face - this.neck;
   }
 
@@ -161,8 +173,7 @@ export class GallopCarriage {
   // https://pmc.ncbi.nlm.nih.gov/articles/PMC2768006/
   balance(phase: number, bank: number, roll: number, freedom: number) {
     const stride = phase - this.delay;
-    const line = 0.017 * Math.sin(0.113 * stride + this.offset)
-      + 0.008 * Math.sin(0.049 * stride - this.offset);
+    const line = 0.017 * Math.sin(0.113 * stride + this.offset) + 0.008 * Math.sin(0.049 * stride - this.offset);
     // Positive bank leans towards +Z. The horse faces +X, so a turn
     // in that direction has negative yaw. The poll trails the shoulder.
     this.neckYaw = freedom * (line - 0.22 * bank + 0.012 * Math.sin(stride - 0.79));
@@ -170,7 +181,8 @@ export class GallopCarriage {
     const counter = -freedom * (0.27 * bank + 0.61 * roll);
     // The skull is a child of the inclined neck. Transform the two
     // small rotations into that frame before applying the jaw pitch.
-    const c = Math.cos(this.neck), s = Math.sin(this.neck);
+    const c = Math.cos(this.neck),
+      s = Math.sin(this.neck);
     this.headRoll = c * counter + s * yaw;
     this.headYaw = c * yaw - s * counter;
   }
@@ -186,7 +198,13 @@ export class HorseWalk {
   readonly stride: number;
   readonly foreBeat: number;
   readonly feet = Array.from({ length: 4 }, () => ({
-    reach: 0, lift: 0, pitch: 0, lateral: 0, driftX: 0, driftZ: 0, cycle: 1,
+    reach: 0,
+    lift: 0,
+    pitch: 0,
+    lateral: 0,
+    driftX: 0,
+    driftZ: 0,
+    cycle: 1,
   }));
   readonly ears = [0, 0];
   active = false;
@@ -211,12 +229,13 @@ export class HorseWalk {
   constructor(seed: number) {
     this.stride = 1.77 + (seed % 17) * 0.009;
     this.foreBeat = 0.242 + (seed % 9) * 0.002;
-    this.carriage = ((seed >>> 6) % 17 - 8) / 8;
+    this.carriage = (((seed >>> 6) % 17) - 8) / 8;
     this.delay = (seed % 137) * 0.13;
   }
 
   advance(dt: number, speed: number, position: { x: number; z: number }, yaw: number) {
-    const dx = position.x - this.prevX, dz = position.z - this.prevZ;
+    const dx = position.x - this.prevX,
+      dz = position.z - this.prevZ;
     const distance = Math.hypot(dx, dz);
     // The ring's follow speed is damped. Use actual travel for footfalls,
     // excluding the first frame and cuts to a different part of the ring.
@@ -233,7 +252,7 @@ export class HorseWalk {
     if (!follow || distance > 1e-6) this.stopping = 0;
     else if (speed > 0.85 || this.stopping > 0) this.stopping += dt;
     this.weight = this.stopping ? 1 - smoothstep(this.stopping, 0, 0.49) : smoothstep(speed, 0.05, 0.85);
-    return TAU * this.travel / this.stride;
+    return (TAU * this.travel) / this.stride;
   }
 
   pose(phase: number, time: number) {
@@ -247,10 +266,11 @@ export class HorseWalk {
     // The poll extends ahead of the shoulder on the downbeat. The muzzle
     // follows a fraction later, keeping gentle contact with the lead rope.
     const nod = Math.cos(fore - 0.08) + 0.087 * Math.sin(2 * fore);
-    const lift = (0.101 + 0.010 * Math.sin(0.82 * t)) * nod * this.weight;
+    const lift = (0.101 + 0.01 * Math.sin(0.82 * t)) * nod * this.weight;
     const look = 0.018 * Math.sin(0.93 * t) + 0.012 * Math.sin(1.43 * t);
     const neck = 0.869 + 0.027 * this.carriage + 0.018 * Math.sin(0.72 * t) + lift;
-    const face = -0.79 + 0.026 * this.carriage + 0.034 * Math.cos(fore - 0.58) * this.weight + 0.021 * Math.sin(0.89 * t);
+    const face =
+      -0.79 + 0.026 * this.carriage + 0.034 * Math.cos(fore - 0.58) * this.weight + 0.021 * Math.sin(0.89 * t);
     this.neckPitch = lerp(0.95 + 0.06 * Math.sin(time * 0.9 + phase), neck, this.weight) - this.pitch;
     this.headPitch = lerp(-1.65, face - neck, this.weight);
     this.neckYaw = (look + 0.024 * Math.sin(phase + 0.21)) * this.weight;
@@ -262,7 +282,8 @@ export class HorseWalk {
   }
 
   foot(index: number, phase: number, hipX: number, hipZ: number) {
-    const foot = this.feet[index], front = index >= 2;
+    const foot = this.feet[index],
+      front = index >= 2;
     // Left hind, left fore, right hind, right fore. Front feet bear weight
     // for slightly longer. The hind hoof reaches underneath the barrel.
     const cycle = MathUtils.euclideanModulo(phase / TAU - (index % 2) * 0.5 - (front ? this.foreBeat : 0), 1);
@@ -277,8 +298,10 @@ export class HorseWalk {
     } else if (cycle <= stance) {
       // Preserve the planted point on a bend in the new local frame. Bound
       // the correction during the turn out of the narrow entry lane.
-      const x = hipX + flat + this.travel + foot.driftX, z = hipZ + foot.driftZ;
-      const c = Math.cos(this.turn), s = Math.sin(this.turn);
+      const x = hipX + flat + this.travel + foot.driftX,
+        z = hipZ + foot.driftZ;
+      const c = Math.cos(this.turn),
+        s = Math.sin(this.turn);
       foot.driftX = clamp(x * c - z * s - this.forward - hipX - flat, -0.06, 0.06);
       foot.driftZ = clamp(x * s + z * c - this.sideways - hipZ, -0.085, 0.085);
     }
@@ -291,9 +314,9 @@ export class HorseWalk {
     // Roll from the heel onto the sole, then off the toe in the last fifth
     // of stance. The ankle moves around the planted point, not vice versa.
     const heel = 0.042 * (1 - smoothstep(cycle, 0, 0.036) + smoothstep(swing, 0.72, 0.94));
-    const toe = 0.31 * smoothstep(cycle, stance * 0.80, stance) * (1 - smoothstep(swing, 0.15, 0.78));
+    const toe = 0.31 * smoothstep(cycle, stance * 0.8, stance) * (1 - smoothstep(swing, 0.15, 0.78));
     const fold = (front ? 0.61 : 0.47) * smoothstep(swing, 0, 0.29) * (1 - smoothstep(swing, 0.29, 0.81));
-    const pitch = foot.pitch = (heel - toe - fold) * weight;
+    const pitch = (foot.pitch = (heel - toe - fold) * weight);
     const pivot = SOLE_CENTER + (pitch <= 0 ? 0.069 : -0.069);
     const roll = pivot * (1 - Math.cos(pitch)) - SOLE_DEPTH * Math.sin(pitch);
     const reach = flat + foot.driftX * (1 - progress);

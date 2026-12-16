@@ -30,9 +30,7 @@ const MODE_ALIASES: Record<string, Mode> = {
 
 /** モード名（別名を含む）を正規化する。知らない名前なら null */
 export const parseMode = (value: string): Mode | null =>
-  Object.prototype.hasOwnProperty.call(MODE_ALIASES, value.toLowerCase())
-    ? MODE_ALIASES[value.toLowerCase()]
-    : null;
+  Object.prototype.hasOwnProperty.call(MODE_ALIASES, value.toLowerCase()) ? MODE_ALIASES[value.toLowerCase()] : null;
 
 export const DEFAULT_DRAWS = 100;
 export const MAX_DRAWS = 1_000_000_000;
@@ -86,10 +84,7 @@ const isPositiveInteger = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 1;
 
 /** フラグを検証して設定にまとめる。項目数に依存する検証は validateItems で行う */
-export const resolveConfig = (
-  flags: RawFlags,
-  terminal: TerminalInfo
-): Resolved<Config> => {
+export const resolveConfig = (flags: RawFlags, terminal: TerminalInfo): Resolved<Config> => {
   const mode = parseMode(flags.mode ?? "roulette");
   if (!mode) {
     return {
@@ -137,8 +132,7 @@ export const resolveConfig = (
   }
 
   const shuffleCount = flags.shuffleCount ?? 1;
-  const interactive =
-    !flags.plain && !flags.json && terminal.stdinIsTTY && terminal.stdoutIsTTY;
+  const interactive = !flags.plain && !flags.json && terminal.stdinIsTTY && terminal.stdoutIsTTY;
 
   return {
     ok: true,
@@ -171,19 +165,13 @@ export const groupCountFor = (itemCount: number, settings: Settings): number => 
 export const minItemsFor = (mode: Mode, settings: Settings): number => {
   if (mode === "group") {
     // --size N なら N+1 人で 2 グループになる
-    return settings.groupSize !== undefined
-      ? settings.groupSize + 1
-      : (settings.groupCount ?? DEFAULT_GROUP_COUNT);
+    return settings.groupSize !== undefined ? settings.groupSize + 1 : (settings.groupCount ?? DEFAULT_GROUP_COUNT);
   }
   return 2;
 };
 
 /** 項目数がモードの条件を満たすか。満たさなければエラーメッセージ */
-export const validateItems = (
-  mode: Mode,
-  items: string[],
-  settings: Settings
-): string | null => {
+export const validateItems = (mode: Mode, items: string[], settings: Settings): string | null => {
   const min = Math.max(2, minItemsFor(mode, settings));
   if (items.length < min) {
     if (mode === "group") {

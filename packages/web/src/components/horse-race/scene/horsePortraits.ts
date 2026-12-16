@@ -7,7 +7,9 @@ import { COURSE_REFLECTION } from "./courseReflection";
 
 /** All runners share the mane and portrait maps. The coat renders while the photographs load. */
 let users = 0;
-let plates: { coat: THREE.Texture; neck: THREE.Texture; horse: THREE.Texture; rider: THREE.Texture; hair: THREE.Texture } | undefined;
+let plates:
+  | { coat: THREE.Texture; neck: THREE.Texture; horse: THREE.Texture; rider: THREE.Texture; hair: THREE.Texture }
+  | undefined;
 export function acquirePortraits() {
   if (!plates) {
     const loader = new THREE.TextureLoader();
@@ -17,48 +19,71 @@ export function acquirePortraits() {
       map.anisotropy = 8;
       return map;
     };
-    plates = { coat: get("thoroughbred-coat"), neck: get("thoroughbred-neck"),
-      horse: get("thoroughbred-head"), rider: get("paddock-grooms"), hair: maneTexture() };
+    plates = {
+      coat: get("thoroughbred-coat"),
+      neck: get("thoroughbred-neck"),
+      horse: get("thoroughbred-head"),
+      rider: get("paddock-grooms"),
+      hair: maneTexture(),
+    };
   }
   users++;
-  return { ...plates, dispose() {
-    if (--users === 0) {
-      plates?.coat.dispose();
-      plates?.neck.dispose();
-      plates?.horse.dispose();
-      plates?.rider.dispose();
-      plates?.hair.dispose();
-      plates = undefined;
-    }
-  } };
+  return {
+    ...plates,
+    dispose() {
+      if (--users === 0) {
+        plates?.coat.dispose();
+        plates?.neck.dispose();
+        plates?.horse.dispose();
+        plates?.rider.dispose();
+        plates?.hair.dispose();
+        plates = undefined;
+      }
+    },
+  };
 }
 
 // Local X stations on the sculpt with the corresponding photographic outline,
 // and an interior anatomical landmark (eye, cheekbone, nostril or lip).
 const PROFILE = [
-  [-0.09, 0.002, 0.42, 0.93, 0.012, 0.66], [-0.012, 0.085, 0.269, 0.95, 0.03, 0.54],
-  [0.083, 0.214, 0.183, 0.988, 0.046, 0.47], [EYE.x, 0.350, 0.213, 0.981, EYE.y, 0.411],
-  [0.309, 0.477, 0.292, 0.964, 0.034, 0.49], [0.425, 0.653, 0.354, 0.950, 0.007, 0.54],
-  [0.53, 0.774, 0.376, 0.916, 0.0, 0.533], [0.624, 0.924, 0.426, 0.913, 0.006, 0.566],
-  [0.68, 0.958, 0.456, 0.889, -0.015, 0.623], [0.722, 0.995, 0.593, 0.797, -0.045, 0.731],
+  [-0.09, 0.002, 0.42, 0.93, 0.012, 0.66],
+  [-0.012, 0.085, 0.269, 0.95, 0.03, 0.54],
+  [0.083, 0.214, 0.183, 0.988, 0.046, 0.47],
+  [EYE.x, 0.35, 0.213, 0.981, EYE.y, 0.411],
+  [0.309, 0.477, 0.292, 0.964, 0.034, 0.49],
+  [0.425, 0.653, 0.354, 0.95, 0.007, 0.54],
+  [0.53, 0.774, 0.376, 0.916, 0.0, 0.533],
+  [0.624, 0.924, 0.426, 0.913, 0.006, 0.566],
+  [0.68, 0.958, 0.456, 0.889, -0.015, 0.623],
+  [0.722, 0.995, 0.593, 0.797, -0.045, 0.731],
 ];
 
 /** Project the same face plate onto both sides. UVs follow the model's actual
  * cross-sections so that the eye, nostril cavity and lips sit on their relief. */
 export function fitHeadPortrait(geometry: THREE.BufferGeometry, sides: number) {
-  const uv = geometry.getAttribute("uv"), position = geometry.getAttribute("position");
+  const uv = geometry.getAttribute("uv"),
+    position = geometry.getAttribute("position");
   let index = 1;
   for (let first = 0; first < position.count; first += sides) {
-    const x = position.getX(first), top = position.getY(first), bottom = position.getY(first + sides / 2);
+    const x = position.getX(first),
+      top = position.getY(first),
+      bottom = position.getY(first + sides / 2);
     while (index < PROFILE.length - 1 && x > PROFILE[index][0]) index++;
-    const a = PROFILE[index - 1], b = PROFILE[index];
+    const a = PROFILE[index - 1],
+      b = PROFILE[index];
     const t = THREE.MathUtils.clamp((x - a[0]) / (b[0] - a[0]), 0, 1);
     const field = (i: number) => THREE.MathUtils.lerp(a[i], b[i], t);
-    const u = field(1), brow = field(2), jaw = field(3), relief = field(4), mid = field(5);
+    const u = field(1),
+      brow = field(2),
+      jaw = field(3),
+      relief = field(4),
+      mid = field(5);
     for (let j = 0; j < sides; j++) {
       const y = position.getY(first + j);
-      const v = y >= relief ? THREE.MathUtils.lerp(mid, brow, (y - relief) / Math.max(0.001, top - relief))
-        : THREE.MathUtils.lerp(jaw, mid, (y - bottom) / Math.max(0.001, relief - bottom));
+      const v =
+        y >= relief
+          ? THREE.MathUtils.lerp(mid, brow, (y - relief) / Math.max(0.001, top - relief))
+          : THREE.MathUtils.lerp(jaw, mid, (y - bottom) / Math.max(0.001, relief - bottom));
       uv.setXY(first + j, u, 1 - v);
     }
   }
@@ -87,7 +112,8 @@ const RIDER_SPRAY = /* glsl */ `
 
 export function createRiderFace(map: THREE.Texture, portrait: number, { uGroom, uSand, uSpray }: RiderSpray) {
   const mat = Object.assign(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.71 }), {
-    expression: { value: new THREE.Vector4(0, 0, 0, 0) }, features: { value: new THREE.Vector3() },
+    expression: { value: new THREE.Vector4(0, 0, 0, 0) },
+    features: { value: new THREE.Vector3() },
   });
   mat.onBeforeCompile = shader => {
     centroidColors(shader);
@@ -96,8 +122,15 @@ export function createRiderFace(map: THREE.Texture, portrait: number, { uGroom, 
     shader.uniforms.uHalf = { value: portrait };
     shader.uniforms.uExpression = mat.expression;
     shader.uniforms.uFeatures = mat.features;
-    const face = "uniform vec4 uExpression; uniform vec3 uFeatures; centroid varying vec3 vSkull, vFaceView; centroid varying float vContact, vLipLine, vBiteY;\n";
-    shader.vertexShader = face + "attribute float contact, lipLine;\n" + shader.vertexShader.replace("#include <begin_vertex>", `
+    const face =
+      "uniform vec4 uExpression; uniform vec3 uFeatures; centroid varying vec3 vSkull, vFaceView; centroid varying float vContact, vLipLine, vBiteY;\n";
+    shader.vertexShader =
+      face +
+      "attribute float contact, lipLine;\n" +
+      shader.vertexShader
+        .replace(
+          "#include <begin_vertex>",
+          `
       #include <begin_vertex>
       // Sample pigment in the resting skull frame. Three moves the jaw
       // and cheek, including their normals, via the expression targets.
@@ -110,14 +143,26 @@ export function createRiderFace(map: THREE.Texture, portrait: number, { uGroom, 
       vFaceView = -(modelViewMatrix * vec4(position, 1.0)).xyz * mat3(modelViewMatrix);
       vContact = contact;
       vLipLine = lipLine;
-    `).replace("#include <morphtarget_vertex>", `
+    `
+        )
+        .replace(
+          "#include <morphtarget_vertex>",
+          `
       #include <morphtarget_vertex>
       // The upper incisors stay with the maxilla, even as the lower
       // lip stretches down. Measure their level on the moving surface.
       vBiteY = transformed.y + 0.052 - 0.0025 * uFeatures.y;
-    `);
-    shader.fragmentShader = NOISE3D_GLSL + RIDER_SPRAY + face + "uniform sampler2D uPortrait; uniform float uHalf;\n" + shader.fragmentShader.replace(
-      "#include <color_fragment>", `
+    `
+        );
+    shader.fragmentShader =
+      NOISE3D_GLSL +
+      RIDER_SPRAY +
+      face +
+      "uniform sampler2D uPortrait; uniform float uHalf;\n" +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
         #include <color_fragment>
         // Match the eye and lip rows to the portrait. Fade the frontal
         // projection out over the zygoma, before the ear and jaw turn away.
@@ -344,10 +389,18 @@ export function createRiderFace(map: THREE.Texture, portrait: number, { uGroom, 
             * (1.0 - smoothstep(-0.014, 0.013, vSkull.y)) * (1.0 - vContact);
           diffuseColor.rgb = mix(diffuseColor.rgb, dirt.rgb, exposed * dirt.a);
         }
-      `).replace("#include <roughnessmap_fragment>", `
+      `
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `
         #include <roughnessmap_fragment>
         roughnessFactor = clamp(roughnessFactor - 0.23 * sweat - 0.44 * shine - 0.23 * lower - 0.12 * pores + 0.12 * stubble, 0.31, 0.9);
-      `).replace("#include <normal_fragment_maps>", `
+      `
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `
         #include <normal_fragment_maps>
         vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition);
         vec3 tx = cross(dy, normal), ty = cross(normal, dx);
@@ -364,7 +417,11 @@ export function createRiderFace(map: THREE.Texture, portrait: number, { uGroom, 
         // almost tangent to the view. Limit the slope, not the colour.
         vec3 slope = (tx * dFdx(relief) + ty * dFdy(relief)) / max(1e-12, abs(det));
         normal = normalize(normal - sign(det) * slope * inversesqrt(1.0 + 4.0 * dot(slope,slope)));
-      `).replace("#include <opaque_fragment>", `
+      `
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `
         // The diffuse sky is also visible on a damp cheek in the
         // shadow of the peak. Keep the highlight tied to its normal.
         vec3 reflection = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
@@ -388,7 +445,8 @@ export function createRiderFace(map: THREE.Texture, portrait: number, { uGroom, 
         outgoingLight *= vec3(1.0) - direct * vec3(0.41, 0.52, 0.54)
           * (lowerFace + 0.13 * tip + 0.18 * philtrum);
         #include <opaque_fragment>
-      `);
+      `
+        );
   };
   return mat;
 }
@@ -397,7 +455,11 @@ export function createRiderFace(map: THREE.Texture, portrait: number, { uGroom, 
  * environment cubemap. Use the reflected view ray so the lights move in a pan. */
 export function goggleMaterial(color: string, { uGroom, uSand, uSpray }: RiderSpray, track: THREE.Vector4) {
   const material = new THREE.MeshPhysicalMaterial({
-    color, roughness: 0.16, specularIntensity: 0.76, clearcoat: 1, clearcoatRoughness: 0.08,
+    color,
+    roughness: 0.16,
+    specularIntensity: 0.76,
+    clearcoat: 1,
+    clearcoatRoughness: 0.08,
   });
   material.customProgramCacheKey = () => "rider-goggle";
   material.onBeforeCompile = shader => {
@@ -406,13 +468,24 @@ export function goggleMaterial(color: string, { uGroom, uSand, uSpray }: RiderSp
       centroid varying vec3 vLens, vBounce;
       centroid varying vec2 vGlass;
     `;
-    shader.vertexShader = lens + shader.vertexShader.replace("#include <begin_vertex>",
-      `#include <begin_vertex>
+    shader.vertexShader =
+      lens +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
       vLens = position;
       vGlass = 2.0 * uv - 1.0;
       vec3 incident = normalize((modelViewMatrix * vec4(position, 1.0)).xyz);
-      vBounce = inverseTransformDirection(reflect(incident, normalize(normalMatrix * normal)), modelViewMatrix);`);
-    shader.fragmentShader = NOISE3D_GLSL + RIDER_SPRAY + COURSE_REFLECTION + lens + shader.fragmentShader.replace("#include <opaque_fragment>", `
+      vBounce = inverseTransformDirection(reflect(incident, normalize(normalMatrix * normal)), modelViewMatrix);`
+      );
+    shader.fragmentShader =
+      NOISE3D_GLSL +
+      RIDER_SPRAY +
+      COURSE_REFLECTION +
+      lens +
+      shader.fragmentShader.replace(
+        "#include <opaque_fragment>",
+        `
       vec3 ray = inverseTransformDirection(reflect(-normalize(vViewPosition), normal), viewMatrix);
       float footprint = min(1.0, length(fwidth(ray)));
       // Intersect the reflected ray with the underside of the peak in
@@ -493,7 +566,8 @@ export function goggleMaterial(color: string, { uGroom, uSand, uSpray }: RiderSp
         diffuseColor.a = mix(diffuseColor.a, 1.0, cover);
       }
       #include <opaque_fragment>
-    `);
+    `
+      );
   };
   return material;
 }

@@ -164,15 +164,24 @@ const SAND = /* glsl */ `
   puddle *= 1.0 - fringe;
 `;
 
-export function createDirtMaterial(uniforms: CourseUniforms, options: {
-  detail: THREE.Texture; trackHalfWidth: number; wetMirror: WetMirror;
-}) {
+export function createDirtMaterial(
+  uniforms: CourseUniforms,
+  options: {
+    detail: THREE.Texture;
+    trackHalfWidth: number;
+    wetMirror: WetMirror;
+  }
+) {
   const material = new THREE.MeshStandardMaterial({ map: options.detail, roughness: 0.95 });
   const grains = createSandRelief();
   const wear = createSandWear();
   const harrow = createSandHarrow();
-  material.addEventListener("dispose", () => { grains.dispose(); wear.dispose(); harrow.dispose(); });
-  material.onBeforeCompile = (shader) => {
+  material.addEventListener("dispose", () => {
+    grains.dispose();
+    wear.dispose();
+    harrow.dispose();
+  });
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms, {
       halfWidth: { value: options.trackHalfWidth },
       uSandRelief: { value: grains },
@@ -183,24 +192,39 @@ export function createDirtMaterial(uniforms: CourseUniforms, options: {
       uMirrorEye: { value: options.wetMirror.eye },
       uNoise3D: { value: getNoise3D() },
     });
-    shader.vertexShader = "attribute vec4 raceCoord;\nvarying vec4 vRaceCoord;\nvarying vec3 vWorld;\n" +
-      shader.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
+    shader.vertexShader =
+      "attribute vec4 raceCoord;\nvarying vec4 vRaceCoord;\nvarying vec3 vWorld;\n" +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
         vRaceCoord = raceCoord;
-        vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`);
-    shader.fragmentShader = `
+        vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;`
+      );
+    shader.fragmentShader =
+      `
       uniform float halfWidth;
       uniform sampler2D uSandRelief, uSandWear, uHarrow, uMirror;
       uniform vec3 uMirrorUv, uMirrorEye;
       varying vec4 vRaceCoord;
       varying vec3 vWorld;
     ` +
-      NOISE3D_GLSL + SURFACE_GLSL + STALL_WEAR_GLSL + TURF_PATCH_COORD_GLSL + SAND_VERGE_GLSL + HOOF_MARKS_GLSL +
+      NOISE3D_GLSL +
+      SURFACE_GLSL +
+      STALL_WEAR_GLSL +
+      TURF_PATCH_COORD_GLSL +
+      SAND_VERGE_GLSL +
+      HOOF_MARKS_GLSL +
       surfaceShadow(shader.fragmentShader)
         .replace("#include <map_fragment>", SAND)
-        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `#include <roughnessmap_fragment>
           roughnessFactor = mix(mix(0.97, 0.68, uWetness) - 0.12 * damp - 0.085 * fines - 0.15 * sheen,
-            0.315, puddle);`)
-        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+            0.315, puddle);`
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `#include <normal_fragment_maps>
           // Differentiate the physical height, not the fwidth-filtered
           // colour above. Nested screen derivatives are undefined in GLSL.
           float height = grain * 0.022 + grit.g * 0.013 + compact * 0.012 + 0.037 * thrown - 0.044 * pit
@@ -211,8 +235,11 @@ export function createDirtMaterial(uniforms: CourseUniforms, options: {
           vec3 bed = mix(n, bumpNormal(vWorld, n, height), 0.74 * closeDetail * (1.0 - 0.80 * puddle));
           vec2 tilt = slope * (0.94 - 0.27 * uWetness) + side * harrow.g * 0.50 * (1.0 - puddle);
           vec3 sandNormal = normalize(bed + vec3(tilt.x, 0.0, tilt.y));
-          normal = normalize(mat3(viewMatrix) * sandNormal);`)
-        .replace("#include <opaque_fragment>", `// A thin sheet of water reflects less of the sand's microstructure than the diffuse layer.
+          normal = normalize(mat3(viewMatrix) * sandNormal);`
+        )
+        .replace(
+          "#include <opaque_fragment>",
+          `// A thin sheet of water reflects less of the sand's microstructure than the diffuse layer.
           vec3 filmNormal = normalize(mix(n, sandNormal, 0.26 + 0.24 * rim));
           // Only the broadcast camera sees this projection. The photo-finish
           // and infield cameras have their own view of the same material.
@@ -275,7 +302,8 @@ export function createDirtMaterial(uniforms: CourseUniforms, options: {
           outgoingLight *= vec3(1.0) - vec3(0.28, 0.34, 0.39) * release;
           outgoingLight = mix(outgoingLight, reflected, fresnel * gloss * visibility);
           outgoingLight *= 1.0 - 0.38 * puddle * (1.0 - visibility);
-          #include <opaque_fragment>`);
+          #include <opaque_fragment>`
+        );
   };
   return material;
 }

@@ -10,8 +10,7 @@ export const QUERY_KEYS = {
   raceGrade: "grade",
 } as const;
 
-export const readQueryParam = (key: string): string | null =>
-  new URLSearchParams(window.location.search).get(key);
+export const readQueryParam = (key: string): string | null => new URLSearchParams(window.location.search).get(key);
 
 /** null を渡すとクエリから取り除く */
 export const writeQueryParams = (params: Record<string, string | null>) => {

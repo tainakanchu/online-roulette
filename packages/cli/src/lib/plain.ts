@@ -1,8 +1,4 @@
-import {
-  createDefaultRouletteLogic,
-  divideIntoGroups,
-  shuffleArray,
-} from "@tainakanchu/roulette-core";
+import { createDefaultRouletteLogic, divideIntoGroups, shuffleArray } from "@tainakanchu/roulette-core";
 import { groupCountFor, limitHorses, type Mode, type Settings } from "./config.js";
 import { formatBattle, runBattle } from "./battle.js";
 import { formatGroups } from "./group.js";

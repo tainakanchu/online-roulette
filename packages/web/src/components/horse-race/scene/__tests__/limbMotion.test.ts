@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { textureImage } from "./textureImage";
 import { Group } from "three";
 import { MAX_HORSES } from "@tainakanchu/roulette-core";
@@ -34,7 +35,7 @@ it("蹄の切り返しでは露光中の速度と前の画面に戻す変位を�
   expect(draw(0.1, 0.08)).toBeCloseTo(0.09);
   expect(draw(0.12, 0.01)).toBeCloseTo(0.02);
   expect(draw(-0.23, 0.01, false)).toBe(0);
-  expect(draw(-0.20, 0.01)).toBeCloseTo(0.03);
+  expect(draw(-0.2, 0.01)).toBeCloseTo(0.03);
   motion.texture.dispose();
 });
 
@@ -85,10 +86,10 @@ it("脚を折りたたむときは前膝と蹄の逆向きの動きを描画の�
   motion.expose(18, false, 1 / 60);
   expect(data[offset + 10]).toBe(0);
   expect(data[offset + 14]).toBe(0);
-  expect([...data.slice(extra + 8, extra + 16)]).toEqual(Array(8).fill(0));
+  expect(Array.from(data.slice(extra + 8, extra + 16))).toEqual(Array(8).fill(0));
   for (let i = 0; i < 4; ++i) {
     const start = upper + 16 * i + 8;
-    expect([...data.slice(start, start + 8)]).toEqual(Array(8).fill(0));
+    expect(Array.from(data.slice(start, start + 8))).toEqual(Array(8).fill(0));
   }
   motion.texture.dispose();
 });

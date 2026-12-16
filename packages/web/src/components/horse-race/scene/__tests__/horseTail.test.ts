@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { barrel } from "../horseAnatomy";
 import { gallopCadence, gallopElevation, gallopPitch } from "../horseGait";
@@ -59,14 +60,16 @@ it("pairs fine and broad locks at one root and lets their ends part under a gall
   }
   expect(roots.length).toBeGreaterThan(0);
   expect(roots.length % 2).toBe(0);
-  const centre = (i: number) => mesh.getVertexPosition(i, new THREE.Vector3())
-    .lerp(mesh.getVertexPosition(i + 1, new THREE.Vector3()), 0.5);
+  const centre = (i: number) =>
+    mesh.getVertexPosition(i, new THREE.Vector3()).lerp(mesh.getVertexPosition(i + 1, new THREE.Vector3()), 0.5);
   for (const speed of [0, 17]) {
     tail.update(0, speed, 0.7, 4, true);
     mesh.updateMatrixWorld(true);
     let split = 0;
     for (let k = 0; k < roots.length; k += 2) {
-      const main = roots[k], fine = roots[k + 1], end = roots[k + 2] ?? position.count;
+      const main = roots[k],
+        fine = roots[k + 1],
+        end = roots[k + 2] ?? position.count;
       expect(fibre.getY(main)).toBeLessThan(fibre.getY(fine));
       expect(centre(main).distanceTo(centre(fine))).toBeLessThan(1e-5);
       if (centre(fine - 2).distanceTo(centre(end - 2)) > 0.02) split++;
@@ -105,7 +108,8 @@ it("keeps the dock inside the rump and lets the switch hang at a walk and stream
     }
     return tip();
   };
-  const halted = update(0), walking = update(1.5);
+  const halted = update(0),
+    walking = update(1.5);
   expect(-halted.y).toBeGreaterThan(3 * Math.abs(halted.x));
   expect(-walking.y).toBeGreaterThan(3 * Math.abs(walking.x));
   tail.setWind(new THREE.Vector3(-2, 0, 4), Math.PI / 6);
@@ -144,9 +148,10 @@ it("全力走の一完歩を通じて尾根は腰の傾斜に沿い、途中か�
   mesh.updateMatrixWorld(true);
   expect(tipsInView()).toBe(true);
   const walking = spread();
-  const angles: number[] = [], widths: number[] = [];
+  const angles: number[] = [],
+    widths: number[] = [];
   for (let i = 0; i < 24; i++) {
-    tail.update(0, 17, 2 * Math.PI * i / 24, 10, true);
+    tail.update(0, 17, (2 * Math.PI * i) / 24, 10, true);
     mesh.updateMatrixWorld(true);
     expect(tipsInView()).toBe(true);
     const joints = mesh.skeleton.bones.map(bone => bone.getWorldPosition(new THREE.Vector3()));
@@ -167,13 +172,14 @@ it("全力走の一完歩を通じて尾根は腰の傾斜に沿い、途中か�
 
 it.each([0.98, 1.02])("直線で歩調が変わっても、リプレイの最初のコマで尻尾に伝わる腰の動きが一致する（%s倍）", rate => {
   const seed = 3303216448;
-  const speed = 18, fraction = speed / 16;
+  const speed = 18,
+    fraction = speed / 16;
   const cadence = rate * gallopCadence(fraction, seed);
   const map = new THREE.Texture();
   const tail = new HorseTail(seed, "#342822", map);
   const phase = (age: number) => 913.1 - age * cadence * 2 * Math.PI;
-  const height = (p: number) => 0.021 + tail.attachmentHeight(
-    gallopElevation(p, fraction, seed, cadence), gallopPitch(p, fraction, seed));
+  const height = (p: number) =>
+    0.021 + tail.attachmentHeight(gallopElevation(p, fraction, seed, cadence), gallopPitch(p, fraction, seed));
   const ages = [0.014, 0.062, 0.117, 0.159];
   for (let i = 45; i >= 0; i--) {
     const p = phase(i / 120);
@@ -213,14 +219,19 @@ it("shows bending along the rendered switch across several steady strides at bro
   const span = (values: number[]) => Math.max(...values) - Math.min(...values);
   function measure(fps: number, heave = 0.09) {
     const tail = new HorseTail(47, "#28211b", new THREE.Texture());
-    const mesh = tail.mesh, position = mesh.geometry.getAttribute("position");
+    const mesh = tail.mesh,
+      position = mesh.geometry.getAttribute("position");
     const bindX = Array.from({ length: position.count }, (_, i) => position.getX(i));
     const end = Math.min(...bindX);
-    const stations = [0.08, 0.50, 0.94].map(t => bindX.reduce((best, x, i) =>
-      Math.abs(x - t * end) < Math.abs(bindX[best] - t * end) ? i : best, 0));
-    const tipHeights: number[] = [], dockHeights: number[] = [], bends: number[] = [];
+    const stations = [0.08, 0.5, 0.94].map(t =>
+      bindX.reduce((best, x, i) => (Math.abs(x - t * end) < Math.abs(bindX[best] - t * end) ? i : best), 0)
+    );
+    const tipHeights: number[] = [],
+      dockHeights: number[] = [],
+      bends: number[] = [];
     for (let frame = 1; frame <= 4 * fps; frame++) {
-      const time = frame / fps, phase = 2 * Math.PI * 2.34 * time;
+      const time = frame / fps,
+        phase = 2 * Math.PI * 2.34 * time;
       // Drive the attachment through a known stride, as HorseModel does after
       // posing the hindquarters. A level attachment isolates the hair flutter.
       tail.update(1 / fps, 17, phase, time, false, heave * Math.sin(phase));
@@ -233,7 +244,8 @@ it("shows bending along the rendered switch across several steady strides at bro
     }
     return { tip: span(tipHeights), dock: span(dockHeights), bend: span(bends) };
   }
-  const broadcast = measure(30), highRate = measure(120);
+  const broadcast = measure(30),
+    highRate = measure(120);
   for (const motion of [broadcast, highRate]) {
     // Body-space measurements exclude camera movement and the horse's bounce.
     expect(motion.tip).toBeGreaterThan(0.14);

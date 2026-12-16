@@ -1,9 +1,4 @@
-import {
-  createBufferedCryptoRandom,
-  drawBattleSequence,
-  findUniqueTop,
-  tallyBattle,
-} from "@tainakanchu/roulette-core";
+import { createBufferedCryptoRandom, drawBattleSequence, findUniqueTop, tallyBattle } from "@tainakanchu/roulette-core";
 import { formatNumber, formatPercent, maxDisplayWidth, padEndDisplay, padStartDisplay, renderBar } from "./text.js";
 
 /** 1 回にまとめて抽選する最大数（配列の確保をこの大きさに抑える） */
@@ -54,10 +49,7 @@ export const createBattleCounter = (
 };
 
 /** サドンデスの 1 抽選。counts に加算して選ばれた index を返す */
-export const suddenDeathDraw = (
-  counts: number[],
-  random: () => number = createBufferedCryptoRandom()
-): number => {
+export const suddenDeathDraw = (counts: number[], random: () => number = createBufferedCryptoRandom()): number => {
   const [pick] = drawBattleSequence(counts.length, 1, random);
   counts[pick] += 1;
   return pick;
@@ -97,15 +89,11 @@ export interface BattleRow {
 }
 
 /** バトルの棒グラフ 1 行ずつ（名前・棒・回数と割合） */
-export const battleRows = (
-  items: string[],
-  counts: number[],
-  barWidth: number
-): BattleRow[] => {
+export const battleRows = (items: string[], counts: number[], barWidth: number): BattleRow[] => {
   const max = Math.max(0, ...counts);
   const total = counts.reduce((sum, c) => sum + c, 0);
   const nameWidth = maxDisplayWidth(items);
-  const countWidth = Math.max(...counts.map((c) => formatNumber(c).length), 1);
+  const countWidth = Math.max(...counts.map(c => formatNumber(c).length), 1);
   return items.map((name, i) => ({
     name,
     label: padEndDisplay(name, nameWidth),
@@ -115,12 +103,7 @@ export const battleRows = (
 };
 
 /** 非対話モードのバトル結果 */
-export const formatBattle = (
-  items: string[],
-  outcome: BattleOutcome,
-  drawCount: number,
-  barWidth = 30
-): string => {
+export const formatBattle = (items: string[], outcome: BattleOutcome, drawCount: number, barWidth = 30): string => {
   const lines = [`Battle: ${formatNumber(drawCount)} draws`, ""];
   battleRows(items, outcome.counts, barWidth).forEach((row, i) => {
     const marker = i === outcome.winner ? "▶" : " ";
@@ -128,7 +111,9 @@ export const formatBattle = (
   });
   lines.push("");
   if (outcome.suddenDeath > 0) {
-    lines.push(`Tie at the top! Decided by sudden death (${outcome.suddenDeath} extra draw${outcome.suddenDeath === 1 ? "" : "s"}).`);
+    lines.push(
+      `Tie at the top! Decided by sudden death (${outcome.suddenDeath} extra draw${outcome.suddenDeath === 1 ? "" : "s"}).`
+    );
   }
   lines.push(`Winner: ${items[outcome.winner]}`);
   return lines.join("\n");

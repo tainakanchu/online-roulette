@@ -8,12 +8,7 @@ interface SnackbarProps {
   duration?: number;
 }
 
-export const Snackbar: React.FC<SnackbarProps> = ({
-  message,
-  isVisible,
-  onClose,
-  duration = 2500,
-}) => {
+export const Snackbar: React.FC<SnackbarProps> = ({ message, isVisible, onClose, duration = 2500 }) => {
   const [isExiting, setIsExiting] = useState(false);
 
   useEffect(() => {

@@ -15,5 +15,4 @@ export const toTerminalColor = (hex: string): string => {
 };
 
 /** 項目 index ごとの表示色 */
-export const colorForIndex = (index: number): string =>
-  toTerminalColor(COLORS[index % COLORS.length]);
+export const colorForIndex = (index: number): string => toTerminalColor(COLORS[index % COLORS.length]);

@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { createCourseWoods } from "../courseWoods";
 import { racePlantings } from "../infieldLayout";
@@ -5,8 +6,11 @@ import { createCourseUniforms } from "../surfaceCommon";
 
 // One isolated crown and one low shrub. No neighbouring canopy can
 // account for an exposure difference between the sides of this tree.
-jest.mock("../infieldLayout", () => ({
-  racePlantings: jest.fn(() => [{ x: 0, z: 0, height: 12 }, { x: 15, z: 0, height: 2, shrub: true }]),
+vi.mock("../infieldLayout", () => ({
+  racePlantings: vi.fn(() => [
+    { x: 0, z: 0, height: 12 },
+    { x: 15, z: 0, height: 2, shrub: true },
+  ]),
 }));
 
 it("grounds the lower roadside growth without changing subsequent trees or adding draws", () => {
@@ -16,8 +20,11 @@ it("grounds the lower roadside growth without changing subsequent trees or addin
   const skirt = { x: 4.3, z: 9.4 };
   const tree = { x: 41, z: 12, height: 11 };
   const make = () => createCourseWoods(map, createCourseUniforms(new THREE.Vector3(0, 1, 0)), true, ground);
-  jest.mocked(racePlantings).mockReturnValueOnce([shrub, tree]).mockReturnValueOnce([{ ...shrub, skirt }, tree]);
-  const base = make(), verge = make();
+  vi.mocked(racePlantings)
+    .mockReturnValueOnce([shrub, tree])
+    .mockReturnValueOnce([{ ...shrub, skirt }, tree]);
+  const base = make(),
+    verge = make();
   try {
     expect(verge.group.children).toHaveLength(2);
     const [wood, foliage] = verge.group.children as THREE.InstancedMesh[];
@@ -46,7 +53,7 @@ it("grounds the lower roadside growth without changing subsequent trees or addin
 it.each([true, false])("connects each street tree fork to its own spray above the hedge (detailed=%s)", detailed => {
   const map = new THREE.Texture();
   const ground = 0.38;
-  jest.mocked(racePlantings).mockReturnValueOnce([{ x: 4, z: 9, height: 12, roadside: true }]);
+  vi.mocked(racePlantings).mockReturnValueOnce([{ x: 4, z: 9, height: 12, roadside: true }]);
   const stand = createCourseWoods(map, createCourseUniforms(new THREE.Vector3(0, 1, 0)), detailed, () => ground);
   try {
     expect(stand.group.children).toHaveLength(2);
@@ -58,7 +65,7 @@ it.each([true, false])("connects each street tree fork to its own spray above th
     // The cylindrical meshes overlap by four percent at each end.
     function end(i: number, side: number) {
       wood.getMatrixAt(i, pose);
-      return new THREE.Vector3(0, side * 0.5 / 1.08, 0).applyMatrix4(pose);
+      return new THREE.Vector3(0, (side * 0.5) / 1.08, 0).applyMatrix4(pose);
     }
     const fork = end(1, 1);
     expect(fork.y).toBeGreaterThan(ground + 3.4);
@@ -85,7 +92,8 @@ it.each([true, false])("connects the trunk to the root flare without a gap or a 
   const stand = createCourseWoods(map, createCourseUniforms(new THREE.Vector3(1, 1, 0)), detailed, () => ground);
   try {
     const wood = stand.group.children[0] as THREE.InstancedMesh<THREE.CylinderGeometry>;
-    const flare = new THREE.Matrix4(), trunk = new THREE.Matrix4();
+    const flare = new THREE.Matrix4(),
+      trunk = new THREE.Matrix4();
     wood.getMatrixAt(0, flare);
     wood.getMatrixAt(1, trunk);
     const top = new THREE.Vector3(0, 0.5, 0);
@@ -98,7 +106,8 @@ it.each([true, false])("connects the trunk to the root flare without a gap or a 
     expect(top.clone().applyMatrix4(flare).y).toBeGreaterThan(soil.getX(0));
     expect(top.applyMatrix4(flare).y).toBeGreaterThan(foot.applyMatrix4(trunk).y);
     const { radiusTop, radiusBottom } = wood.geometry.parameters;
-    const diameter = (matrix: THREE.Matrix4, r: number) => 2 * r * new THREE.Vector3().setFromMatrixColumn(matrix, 0).length();
+    const diameter = (matrix: THREE.Matrix4, r: number) =>
+      2 * r * new THREE.Vector3().setFromMatrixColumn(matrix, 0).length();
     const ratio = diameter(flare, radiusTop) / diameter(trunk, radiusBottom);
     expect(ratio).toBeGreaterThan(0.92);
     expect(ratio).toBeLessThan(1.08);
@@ -110,9 +119,10 @@ it.each([true, false])("connects the trunk to the root flare without a gap or a 
 
 it.each([true, false])("shades the far side of each fork without moving the branches (detailed=%s)", detailed => {
   const map = new THREE.Texture();
-  const make = (sunX: number) => createCourseWoods(map,
-    createCourseUniforms(new THREE.Vector3(sunX, 1, 0)), detailed, () => 0);
-  const east = make(1), west = make(-1);
+  const make = (sunX: number) =>
+    createCourseWoods(map, createCourseUniforms(new THREE.Vector3(sunX, 1, 0)), detailed, () => 0);
+  const east = make(1),
+    west = make(-1);
   try {
     const forks = detailed ? 3 : 2;
     expect(east.group.children).toHaveLength(2);

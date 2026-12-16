@@ -1,12 +1,16 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { fitCoatUV } from "../coatProjection";
 import { barrel, NECK_ANGLE, NECK_ROOT, NECK_SECTIONS } from "../horseAnatomy";
 
 it("keeps the shoulder and croup on the same coat landmarks on both sides", () => {
-  const mesh = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([
-    -0.65, 1.45, -0.30, -0.65, 1.45, 0.30, 0.52, 1.45, -0.29,
-    1.20, 2.1, -0.26, -0.67, 0.41, 0.23, 0.52, 1.45, 0,
-  ], 3));
+  const mesh = new THREE.BufferGeometry().setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(
+      [-0.65, 1.45, -0.3, -0.65, 1.45, 0.3, 0.52, 1.45, -0.29, 1.2, 2.1, -0.26, -0.67, 0.41, 0.23, 0.52, 1.45, 0],
+      3
+    )
+  );
   const uv = fitCoatUV(mesh).getAttribute("coatProjection");
   expect(uv.getX(0)).toBeCloseTo(338 / 1536);
   expect(uv.getX(2)).toBeCloseTo(1176 / 1536);
@@ -25,12 +29,16 @@ it("fades both profile photographs into the underside of the throat before their
     for (const t of [0, 0.03, 0.12, 0.24, 0.5]) {
       const y = THREE.MathUtils.lerp(bottom, top, t);
       const z = radius * 2 * Math.sqrt(t * (1 - t));
-      vertices.push(NECK_ROOT[0] + x * Math.cos(NECK_ANGLE) - y * Math.sin(NECK_ANGLE),
-        NECK_ROOT[1] + x * Math.sin(NECK_ANGLE) + y * Math.cos(NECK_ANGLE), z);
+      vertices.push(
+        NECK_ROOT[0] + x * Math.cos(NECK_ANGLE) - y * Math.sin(NECK_ANGLE),
+        NECK_ROOT[1] + x * Math.sin(NECK_ANGLE) + y * Math.cos(NECK_ANGLE),
+        z
+      );
     }
   }
-  const mesh = fitCoatUV(new THREE.BufferGeometry()
-    .setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3)));
+  const mesh = fitCoatUV(
+    new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3))
+  );
   const neck = mesh.getAttribute("neckProjection");
   const body = mesh.getAttribute("coatProjection");
   for (let i = 0; i < neck.count; i += 5) {
@@ -59,10 +67,27 @@ it("attaches bounded coordinates without moving vertices or changing saddle UVs"
 it("shades a recessed shoulder on both sides without darkening the exposed muscle or moving legs", () => {
   const exposure = (side: number, shoulder: number, lip: number) => {
     const geometry = new THREE.BufferGeometry();
-    const points = [[0, 0], [-0.09, 0], [0.09, 0], [0, -0.09], [0, 0.09]];
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(points.flatMap(([x, y], i) =>
-      [0.62 + x, shoulder + y, side * (0.25 + (i ? lip : 0))]), 3));
-    geometry.setAttribute("normal", new THREE.Float32BufferAttribute(points.flatMap(() => [0, 0, side]), 3));
+    const points = [
+      [0, 0],
+      [-0.09, 0],
+      [0.09, 0],
+      [0, -0.09],
+      [0, 0.09],
+    ];
+    geometry.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(
+        points.flatMap(([x, y], i) => [0.62 + x, shoulder + y, side * (0.25 + (i ? lip : 0))]),
+        3
+      )
+    );
+    geometry.setAttribute(
+      "normal",
+      new THREE.Float32BufferAttribute(
+        points.flatMap(() => [0, 0, side]),
+        3
+      )
+    );
     const projection = fitCoatUV(geometry).getAttribute("coatProjection");
     geometry.dispose();
     return projection.getW(0);
@@ -77,10 +102,16 @@ it("shades a recessed shoulder on both sides without darkening the exposed muscl
 });
 
 it("spreads highlights along both shoulder blades but not over the chest, limbs or jaw", () => {
-  const mesh = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([
-    0.62, 1.45, 0.28, 0.62, 1.45, -0.28, 0.55, 1.67, 0.25,
-    0.83, 1.67, 0.25, 0.62, 1.45, 0, 0.62, 0.62, 0.25, 1.20, 1.95, 0.19,
-  ], 3));
+  const mesh = new THREE.BufferGeometry().setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(
+      [
+        0.62, 1.45, 0.28, 0.62, 1.45, -0.28, 0.55, 1.67, 0.25, 0.83, 1.67, 0.25, 0.62, 1.45, 0, 0.62, 0.62, 0.25, 1.2,
+        1.95, 0.19,
+      ],
+      3
+    )
+  );
   const neck = fitCoatUV(mesh).getAttribute("neckProjection");
   expect(neck.getW(0)).toBe(1);
   expect(neck.getW(1)).toBe(neck.getW(0));
@@ -91,10 +122,13 @@ it("spreads highlights along both shoulder blades but not over the chest, limbs 
 });
 
 it("softens the gluteal groove on both sides while keeping the croup and hock glossy", () => {
-  const mesh = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([
-    -0.70, 1.41, 0.32, -0.70, 1.41, -0.32, -0.70, 1.82, 0.10,
-    -0.67, 0.75, 0.20, -0.63, 1.55, 0.28, 0.62, 1.45, 0.28,
-  ], 3));
+  const mesh = new THREE.BufferGeometry().setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute(
+      [-0.7, 1.41, 0.32, -0.7, 1.41, -0.32, -0.7, 1.82, 0.1, -0.67, 0.75, 0.2, -0.63, 1.55, 0.28, 0.62, 1.45, 0.28],
+      3
+    )
+  );
   const spread = fitCoatUV(mesh).getAttribute("neckProjection");
   expect(spread.getW(0)).toBe(spread.getW(1));
   expect(spread.getW(4)).toBeGreaterThan(0);
@@ -105,9 +139,10 @@ it("softens the gluteal groove on both sides while keeping the croup and hock gl
 });
 
 it("blends the shoulder into the throat without double exposing the two plates", () => {
-  const mesh = new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute([
-    0.12, 1.42, 0.32, 0.78, 1.58, 0.24, 1.07, 1.91, 0.18, 1.07, 1.91, -0.18,
-  ], 3));
+  const mesh = new THREE.BufferGeometry().setAttribute(
+    "position",
+    new THREE.Float32BufferAttribute([0.12, 1.42, 0.32, 0.78, 1.58, 0.24, 1.07, 1.91, 0.18, 1.07, 1.91, -0.18], 3)
+  );
   const coat = fitCoatUV(mesh).getAttribute("coatProjection");
   const neck = mesh.getAttribute("neckProjection");
   expect(neck.getZ(0)).toBe(0);

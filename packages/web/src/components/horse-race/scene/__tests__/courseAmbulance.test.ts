@@ -1,3 +1,4 @@
+import { afterAll, expect, it } from "vitest";
 import * as THREE from "three";
 import { ambulanceContacts, courseAmbulance, seatAmbulance } from "../courseAmbulance";
 
@@ -42,8 +43,10 @@ it("両側の塗装の文字を進行方向に合わせ、タイヤの開口を�
 it("四輪の平らな接地面と影の中心を一致させ、道路の縦横の傾きにも追従させる", () => {
   const tires = part("Tire").attributes.position;
   const road = (x: number, z: number) => 1.8 + 0.041 * x - 0.023 * z;
-  const transform = new THREE.Matrix4().makeRotationY(1.22)
-    .scale(new THREE.Vector3(0.78, 0.78, 0.78)).setPosition(43, 0, -12);
+  const transform = new THREE.Matrix4()
+    .makeRotationY(1.22)
+    .scale(new THREE.Vector3(0.78, 0.78, 0.78))
+    .setPosition(43, 0, -12);
   seatAmbulance(transform, road);
   expect(ambulanceContacts).toHaveLength(4);
   const point = new THREE.Vector3();

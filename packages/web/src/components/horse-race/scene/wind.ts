@@ -44,7 +44,8 @@ export class CourseWind {
     const wave = Math.sin(0.42 * t) + 0.58 * Math.sin(0.79 * t + 0.9) + 0.24 * Math.sin(0.17 * t - 1.2);
     const pulse = Math.sign(wave) * THREE.MathUtils.smoothstep(Math.abs(wave), 0.55, 1.45);
     const speed = this.speed * (1 + 0.64 * pulse + 0.045 * Math.sin(0.74 * t + 0.9));
-    const veer = 0.08 * Math.sin(0.21 * t) + 0.25 * pulse * Math.sin(0.19 * t + 1.1) + 0.038 * Math.sin(1.15 * t + across * 0.07);
+    const veer =
+      0.08 * Math.sin(0.21 * t) + 0.25 * pulse * Math.sin(0.19 * t + 1.1) + 0.038 * Math.sin(1.15 * t + across * 0.07);
     const cos = Math.cos(veer);
     const sin = Math.sin(veer);
     const dx = this.direction.x * cos - this.direction.y * sin;

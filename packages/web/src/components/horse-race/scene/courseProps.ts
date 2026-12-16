@@ -22,48 +22,52 @@ import { fitCameraParasol } from "./cameraParasol";
 function finishCrest() {
   const horse = new THREE.Shape();
   horse.moveTo(-0.63, 0.47);
-  horse.bezierCurveTo(-0.86,0.67,-1.14,0.34,-1.46,0.53);
-  horse.bezierCurveTo(-1.27,0.27,-0.97,0.47,-0.78,0.4);
-  horse.lineTo(-0.85,0.28);
-  horse.lineTo(-1.29,0.09);
-  horse.lineTo(-1.37,0.0);
-  horse.lineTo(-0.79,0.17);
-  horse.lineTo(-0.51,0.30);
-  horse.lineTo(-0.56,0.19);
-  horse.lineTo(-0.89,0.0);
-  horse.lineTo(-0.74,0.0);
-  horse.lineTo(-0.43,0.12);
-  horse.lineTo(-0.27,0.25);
-  horse.bezierCurveTo(-0.14,0.20,0.14,0.21,0.27,0.28);
-  horse.lineTo(0.62,0.02);
-  horse.lineTo(0.77,0.0);
-  horse.lineTo(0.45,0.29);
-  horse.lineTo(0.77,0.22);
-  horse.lineTo(1.21,0.30);
-  horse.lineTo(1.32,0.39);
-  horse.lineTo(0.83,0.33);
-  horse.lineTo(0.59,0.44);
-  horse.lineTo(0.95,0.60);
-  horse.lineTo(1.24,0.46);
-  horse.lineTo(1.32,0.56);
-  horse.lineTo(1.08,0.81);
-  horse.lineTo(1.13,0.94);
-  horse.lineTo(0.95,0.83);
-  horse.bezierCurveTo(0.69,0.83,0.46,0.62,0.13,0.56);
-  horse.lineTo(0.08,0.70);
-  horse.lineTo(0.32,0.83);
-  horse.lineTo(0.52,0.74);
-  horse.lineTo(0.36,0.94);
-  horse.absarc(0.41,1.019,0.118,-0.92,Math.PI*1.11,false);
-  horse.bezierCurveTo(0.21,1.04,-0.16,0.93,-0.25,0.83);
-  horse.quadraticCurveTo(-0.36,0.72,-0.11,0.63);
-  horse.lineTo(-0.20,0.53);
-  horse.quadraticCurveTo(-0.52,0.64,-0.63,0.47);
+  horse.bezierCurveTo(-0.86, 0.67, -1.14, 0.34, -1.46, 0.53);
+  horse.bezierCurveTo(-1.27, 0.27, -0.97, 0.47, -0.78, 0.4);
+  horse.lineTo(-0.85, 0.28);
+  horse.lineTo(-1.29, 0.09);
+  horse.lineTo(-1.37, 0.0);
+  horse.lineTo(-0.79, 0.17);
+  horse.lineTo(-0.51, 0.3);
+  horse.lineTo(-0.56, 0.19);
+  horse.lineTo(-0.89, 0.0);
+  horse.lineTo(-0.74, 0.0);
+  horse.lineTo(-0.43, 0.12);
+  horse.lineTo(-0.27, 0.25);
+  horse.bezierCurveTo(-0.14, 0.2, 0.14, 0.21, 0.27, 0.28);
+  horse.lineTo(0.62, 0.02);
+  horse.lineTo(0.77, 0.0);
+  horse.lineTo(0.45, 0.29);
+  horse.lineTo(0.77, 0.22);
+  horse.lineTo(1.21, 0.3);
+  horse.lineTo(1.32, 0.39);
+  horse.lineTo(0.83, 0.33);
+  horse.lineTo(0.59, 0.44);
+  horse.lineTo(0.95, 0.6);
+  horse.lineTo(1.24, 0.46);
+  horse.lineTo(1.32, 0.56);
+  horse.lineTo(1.08, 0.81);
+  horse.lineTo(1.13, 0.94);
+  horse.lineTo(0.95, 0.83);
+  horse.bezierCurveTo(0.69, 0.83, 0.46, 0.62, 0.13, 0.56);
+  horse.lineTo(0.08, 0.7);
+  horse.lineTo(0.32, 0.83);
+  horse.lineTo(0.52, 0.74);
+  horse.lineTo(0.36, 0.94);
+  horse.absarc(0.41, 1.019, 0.118, -0.92, Math.PI * 1.11, false);
+  horse.bezierCurveTo(0.21, 1.04, -0.16, 0.93, -0.25, 0.83);
+  horse.quadraticCurveTo(-0.36, 0.72, -0.11, 0.63);
+  horse.lineTo(-0.2, 0.53);
+  horse.quadraticCurveTo(-0.52, 0.64, -0.63, 0.47);
   horse.closePath();
   const geometry = new THREE.ExtrudeGeometry(horse, {
-    depth: 0.115, bevelThickness: 0.013, bevelSize: 0.01, bevelSegments: 2, curveSegments: 8,
+    depth: 0.115,
+    bevelThickness: 0.013,
+    bevelSize: 0.01,
+    bevelSegments: 2,
+    curveSegments: 8,
   });
-  return geometry.translate(0, 5.60, 0.046);
+  return geometry.translate(0, 5.6, 0.046);
 }
 
 export interface CoursePropModels {
@@ -166,7 +170,7 @@ export class CourseProps {
     this.cameras.length = 0;
     this.regularPost = undefined;
     this.eventPost.mesh.removeFromParent();
-    this.instanceDisposables.forEach((d) => d.dispose());
+    this.instanceDisposables.forEach(d => d.dispose());
     this.instanceDisposables = [];
   }
 
@@ -182,13 +186,31 @@ export class CourseProps {
     let material: THREE.Material;
     switch (name) {
       case "PaintWhite":
-        material = createRustyMetalMaterial({ paint: "#f4f4f1", rust: 0.1, scale: 1.6, roughness: 0.45, metalness: 0.08 });
+        material = createRustyMetalMaterial({
+          paint: "#f4f4f1",
+          rust: 0.1,
+          scale: 1.6,
+          roughness: 0.45,
+          metalness: 0.08,
+        });
         break;
       case "PaintRed":
-        material = createRustyMetalMaterial({ paint: "#d32f2f", rust: 0.1, scale: 1.6, roughness: 0.4, metalness: 0.08 });
+        material = createRustyMetalMaterial({
+          paint: "#d32f2f",
+          rust: 0.1,
+          scale: 1.6,
+          roughness: 0.4,
+          metalness: 0.08,
+        });
         break;
       case "SteelGrey":
-        material = createRustyMetalMaterial({ paint: "#9ea3a8", rust: 0.22, scale: 1.2, roughness: 0.5, metalness: 0.4 });
+        material = createRustyMetalMaterial({
+          paint: "#9ea3a8",
+          rust: 0.22,
+          scale: 1.2,
+          roughness: 0.5,
+          metalness: 0.4,
+        });
         break;
       case "Dark":
         material = new THREE.MeshStandardMaterial({ color: "#26282c", roughness: 0.55, metalness: 0.3 });
@@ -235,7 +257,9 @@ export class CourseProps {
   private signMaterial(key: string, texture: THREE.Texture) {
     const cached = this.materials.get(key);
     if (cached) return cached;
-    const material = this.track(new THREE.MeshStandardMaterial({ map: texture, roughness: 0.5, side: THREE.DoubleSide }));
+    const material = this.track(
+      new THREE.MeshStandardMaterial({ map: texture, roughness: 0.5, side: THREE.DoubleSide })
+    );
     this.materials.set(key, material);
     return material;
   }
@@ -275,7 +299,7 @@ export class CourseProps {
     group.add(regular, this.eventPost.mesh);
     const archFrame = new THREE.Group();
     // Keep the crest above the sight slit but within the finish-line camera.
-    archFrame.scale.set(0.89, 0.80, 1);
+    archFrame.scale.set(0.89, 0.8, 1);
     regular.add(archFrame);
     const post = this.build(this.models.finishPost, { material: this.signMaterial("finish", this.finishArt.texture) });
     post.scale.set(0.63, 0.84, 1).multiply(archFrame.scale);
@@ -294,8 +318,13 @@ export class CourseProps {
     arch.lineTo(2.32, 0.4);
     arch.lineTo(2.65, 0.4);
     arch.closePath();
-    const archGeometry = new THREE.ExtrudeGeometry(arch, { depth: 0.3, bevelThickness: 0.045,
-      bevelSize: 0.045, bevelSegments: 2, curveSegments: 48 });
+    const archGeometry = new THREE.ExtrudeGeometry(arch, {
+      depth: 0.3,
+      bevelThickness: 0.045,
+      bevelSize: 0.045,
+      bevelSegments: 2,
+      curveSegments: 48,
+    });
     this.instanceDisposables.push(archGeometry);
     const archMesh = new THREE.Mesh(archGeometry, this.material("FinishBlue", new THREE.Color("#155981")));
     archMesh.castShadow = true;
@@ -322,7 +351,8 @@ export class CourseProps {
     // The green silvering picks up the turf along its lower edge and
     // the brighter grandstand above, under the environment reflection.
     const tint = new THREE.BufferAttribute(new Float32Array(silver.attributes.position.count * 3), 3);
-    const turf = new THREE.Color("#327054"), sky = new THREE.Color("#9abdb1");
+    const turf = new THREE.Color("#327054"),
+      sky = new THREE.Color("#9abdb1");
     const glassTint = new THREE.Color();
     for (let i = 0; i < tint.count; i++) {
       const y = silver.attributes.position.getY(i);
@@ -332,19 +362,31 @@ export class CourseProps {
     }
     silver.setAttribute("color", tint);
     const glass = new THREE.MeshStandardMaterial({
-      vertexColors: true, metalness: 0.78, roughness: 0.12, envMapIntensity: 0.67,
+      vertexColors: true,
+      metalness: 0.78,
+      roughness: 0.12,
+      envMapIntensity: 0.67,
     });
     // The environment map lacks the opposite rail and shaded grandstand.
     // Project the local viewing ray onto those two planes. The very narrow
     // mirror needs no second scene render or offscreen texture.
     glass.onBeforeCompile = shader => {
       const varying = "varying vec3 vSlit;\n";
-      shader.vertexShader = varying + shader.vertexShader.replace("#include <begin_vertex>", `
+      shader.vertexShader =
+        varying +
+        shader.vertexShader.replace(
+          "#include <begin_vertex>",
+          `
         #include <begin_vertex>
         vec3 localView = -(modelViewMatrix * vec4(position, 1.0)).xyz * mat3(modelViewMatrix);
         vSlit = vec3(position.y + 2.295, localView.y, localView.z);
-      `);
-      shader.fragmentShader = varying + shader.fragmentShader.replace("#include <opaque_fragment>", `
+      `
+        );
+      shader.fragmentShader =
+        varying +
+        shader.fragmentShader.replace(
+          "#include <opaque_fragment>",
+          `
         float slope = -vSlit.y / max(1.0, vSlit.z);
         float rail = vSlit.x + 1.5 * slope - 1.05;
         float gallery = vSlit.x + 42.0 * slope;
@@ -354,7 +396,8 @@ export class CourseProps {
         outgoingLight += vec3(0.082, 0.14, 0.11) *
           (1.0 - smoothstep(0.026, 0.102 + fwidth(rail), abs(rail)));
         #include <opaque_fragment>
-      `);
+      `
+        );
     };
     const mirror = new THREE.Mesh(silver, glass);
     mirror.position.set(0, 2.295, 0.198);
@@ -364,7 +407,11 @@ export class CourseProps {
     this.addFinishHardware(group, regular);
 
     const planter = new THREE.BoxGeometry();
-    const bed = new THREE.InstancedMesh(planter, this.material("PlantingBorder", new THREE.Color("#2f443e")), finishPlanters.length);
+    const bed = new THREE.InstancedMesh(
+      planter,
+      this.material("PlantingBorder", new THREE.Color("#2f443e")),
+      finishPlanters.length
+    );
     finishPlanters.forEach(({ x, height, z, width, depth }, index) => {
       bed.setMatrixAt(index, new THREE.Matrix4().makeScale(width, height, depth).setPosition(x, height * 0.5, z));
     });
@@ -381,29 +428,33 @@ export class CourseProps {
     // Keep the arch fittings separate from the permanent timing slit
     // and banner supports when changing the fascia between races.
     type Block = [number, number, number, number, number, number, string];
-    const arch: Block[] = [], blocks: Block[] = [];
+    const arch: Block[] = [],
+      blocks: Block[] = [];
     for (const side of [-1, 1]) {
       const x = side * 2.21;
       arch.push(
         [side * 2.127, 1.42, 0.318, 0.055, 1.89, 0.063, "#d4dfdc"],
         [x, 0.58, 0.15, 0.406, 0.38, 0.49, "#143853"],
         [x, 0.78, 0.15, 0.416, 0.047, 0.507, "#8ca1a4"],
-        [x, 2.36, 0.15, 0.383, 0.026, 0.414, "#0c3148"],
+        [x, 2.36, 0.15, 0.383, 0.026, 0.414, "#0c3148"]
       );
       blocks.push(
         [side * 0.119, 2.22, 0.181, 0.033, 3.84, 0.136, "#c3cfbd"],
         [side * 0.158, 2.22, 0.145, 0.047, 3.84, 0.117, "#226553"],
-        [side * 8.23, 0.535, 0.27, 6.42, 0.566, 0.089, "#274539"],
+        [side * 8.23, 0.535, 0.27, 6.42, 0.566, 0.089, "#274539"]
       );
     }
     blocks.push(
       [0, 4.118, 0.18, 0.354, 0.093, 0.164, "#193347"],
       [0, 0.48, 0.06, 0.54, 0.34, 0.47, "#315146"],
-      [0, 0.652, 0.08, 0.55, 0.035, 0.48, "#a7aba0"],
+      [0, 0.652, 0.08, 0.55, 0.035, 0.48, "#a7aba0"]
     );
     const block = new THREE.BoxGeometry();
     const paint = this.material("FinishHardware", new THREE.Color(0xffffff));
-    for (const [parent, pieces] of [[group, blocks], [regular, arch]] as const) {
+    for (const [parent, pieces] of [
+      [group, blocks],
+      [regular, arch],
+    ] as const) {
       const hardware = new THREE.InstancedMesh(block, paint, pieces.length);
       pieces.forEach(([x, y, z, w, h, d, tint], i) => {
         hardware.setMatrixAt(i, new THREE.Matrix4().makeScale(w, h, d).setPosition(x, y, z));
@@ -420,7 +471,8 @@ export class CourseProps {
     for (const [i, geometry] of [left, panels].entries()) {
       const { position, uv } = geometry.attributes;
       for (let v = 0; v < position.count; v++) {
-        const u = uv.getX(v), t = uv.getY(v);
+        const u = uv.getX(v),
+          t = uv.getY(v);
         const belly = Math.sin(5 * Math.PI * u) ** 2 * Math.sin(Math.PI * t);
         position.setZ(v, 0.027 * belly + 0.005 * Math.sin(87 * u + 3 * t));
         uv.setY(v, (1 - i + 0.01 + 0.98 * t) / 2);
@@ -469,7 +521,7 @@ export class CourseProps {
     }
     const flag = this.build(this.models.starterFlag);
     flag.position.copy(this.models.flagAttachment);
-    flag.traverse((object) => {
+    flag.traverse(object => {
       object.castShadow = false;
     });
     group.add(flag);
@@ -478,10 +530,10 @@ export class CourseProps {
 
   dispose() {
     this.releaseInstances();
-    this.disposables.forEach((d) => d.dispose());
+    this.disposables.forEach(d => d.dispose());
     const { furlongPole, finishPost, patrolTower, starterStand, starterFlag, cameraPlatform } = this.models;
     for (const node of [furlongPole, finishPost, patrolTower, starterStand, starterFlag, cameraPlatform]) {
-      node.parts.forEach((part) => part.geometry.dispose());
+      node.parts.forEach(part => part.geometry.dispose());
     }
   }
 }

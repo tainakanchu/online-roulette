@@ -13,13 +13,11 @@ export const TRACK_GOINGS = ["firm", "good", "yielding", "soft"] as const;
 export type TrackGoing = (typeof TRACK_GOINGS)[number];
 
 export const parseSurface = (value: unknown): TrackSurface | null =>
-  TRACK_SURFACES.find((surface) => surface === value) ?? null;
+  TRACK_SURFACES.find(surface => surface === value) ?? null;
 
-export const parseGoing = (value: unknown): TrackGoing | null =>
-  TRACK_GOINGS.find((going) => going === value) ?? null;
+export const parseGoing = (value: unknown): TrackGoing | null => TRACK_GOINGS.find(going => going === value) ?? null;
 
-export const loadSurface = (): TrackSurface =>
-  parseSurface(readLocalStorage(SURFACE_KEY)) ?? "turf";
+export const loadSurface = (): TrackSurface => parseSurface(readLocalStorage(SURFACE_KEY)) ?? "turf";
 
 export const saveSurface = (surface: TrackSurface) => {
   writeLocalStorage(SURFACE_KEY, surface);

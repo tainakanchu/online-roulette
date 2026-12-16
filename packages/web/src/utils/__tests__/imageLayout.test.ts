@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { sortBattleRows, truncateLabel } from "../imageLayout";
 
 // 1文字10pxの単純な計測関数（jsdomにはcanvasの実装がないため注入する）
@@ -6,18 +7,18 @@ const measure = (value: string) => Array.from(value).length * 10;
 describe("sortBattleRows", () => {
   it("当選回数の多い順に並べ替える", () => {
     const rows = sortBattleRows(["a", "b", "c"], [1, 5, 3]);
-    expect(rows.map((row) => row.label)).toEqual(["b", "c", "a"]);
-    expect(rows.map((row) => row.count)).toEqual([5, 3, 1]);
+    expect(rows.map(row => row.label)).toEqual(["b", "c", "a"]);
+    expect(rows.map(row => row.count)).toEqual([5, 3, 1]);
   });
 
   it("元のインデックスを保持する（色の決定に使う）", () => {
     const rows = sortBattleRows(["a", "b", "c"], [1, 5, 3]);
-    expect(rows.map((row) => row.index)).toEqual([1, 2, 0]);
+    expect(rows.map(row => row.index)).toEqual([1, 2, 0]);
   });
 
   it("同数の場合は元の並び順を維持する", () => {
     const rows = sortBattleRows(["a", "b", "c"], [2, 2, 2]);
-    expect(rows.map((row) => row.label)).toEqual(["a", "b", "c"]);
+    expect(rows.map(row => row.label)).toEqual(["a", "b", "c"]);
   });
 
   it("countsが不足している場合は0として扱う", () => {

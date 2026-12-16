@@ -8,8 +8,12 @@ import { CLOUD_GLSL, type CourseUniforms } from "./surfaceCommon";
 export const SUN_DIRECTION = new THREE.Vector3(-0.53, 0.34, -0.47).normalize();
 export { STANDS };
 export const ROOF = {
-  back: STANDS.front - 25, span: (STANDS.end - STANDS.start) / 2 + 1.5,
-  height: 4.1, rise: 1.7, sweep: 4.6, depth: 23,
+  back: STANDS.front - 25,
+  span: (STANDS.end - STANDS.start) / 2 + 1.5,
+  height: 4.1,
+  rise: 1.7,
+  sweep: 4.6,
+  depth: 23,
   lip: { y: 25.06, z: 22.78, height: 0.16, depth: 0.95 },
 };
 
@@ -23,16 +27,16 @@ const depth = ROOF.lip.z + ROOF.lip.depth / 2;
 const footprint = {
   center: (STANDS.start + STANDS.end) / 2 + sx * height,
   front: ROOF.back + depth + sz * height,
-  bowX: sx * ROOF.rise * depth / ROOF.depth,
-  bowZ: (ROOF.sweep + sz * ROOF.rise) * depth / ROOF.depth,
+  bowX: (sx * ROOF.rise * depth) / ROOF.depth,
+  bowZ: ((ROOF.sweep + sz * ROOF.rise) * depth) / ROOF.depth,
 };
 
 // Signed distance at the metering point. The iris averages several lanes
 // while fragments use the much narrower penumbra of the actual lip.
 export function standShadeMargin(p: THREE.Vector3) {
   const u = (p.x + p.y * sx - footprint.center) / ROOF.span;
-  const t = u - (1 - u*u) * footprint.bowX / ROOF.span;
-  const edge = footprint.front + footprint.bowZ * (1 - t*t);
+  const t = u - ((1 - u * u) * footprint.bowX) / ROOF.span;
+  const edge = footprint.front + footprint.bowZ * (1 - t * t);
   return Math.min(p.z - STANDS.front, (1 - Math.abs(u)) * ROOF.span, edge - p.z - p.y * sz);
 }
 
@@ -58,32 +62,46 @@ const visibility = `
 
 const lights = THREE.ShaderChunk.lights_fragment_begin.replace(
   "getDirectionalLightInfo( directionalLight, directLight );",
-  "$&\n directLight.color *= standSun;",
+  "$&\n directLight.color *= standSun;"
 );
 const receivers = new WeakSet<THREE.Material>();
 
 // Keep skylight, wet reflections and lights on the finish board intact.
 // The tack and eyes also have small solar glints outside Three's BRDF.
 function receive(material: THREE.Material, weather: CourseUniforms) {
-  if (receivers.has(material) || !(material instanceof THREE.MeshStandardMaterial
-    || material instanceof THREE.MeshPhongMaterial || material instanceof THREE.MeshLambertMaterial)) return;
+  if (
+    receivers.has(material) ||
+    !(
+      material instanceof THREE.MeshStandardMaterial ||
+      material instanceof THREE.MeshPhongMaterial ||
+      material instanceof THREE.MeshLambertMaterial
+    )
+  )
+    return;
   receivers.add(material);
   const prepare = material.onBeforeCompile;
   const key = material.customProgramCacheKey();
   material.customProgramCacheKey = () => key + "-stand";
-  material.onBeforeCompile = function(shader, renderer) {
+  material.onBeforeCompile = function (shader, renderer) {
     prepare.call(this, shader, renderer);
     // Reuse the volume already bound for the coat, wood and turf.
     // Sample at the lit surface, before reflections and emission are added.
     shader.uniforms.uCloudDrift = weather.uCloudDrift;
     shader.uniforms.uNoise3D ??= { value: getNoise3D() };
-    shader.fragmentShader = NOISE3D_GLSL + CLOUD_GLSL + visibility + shader.fragmentShader
-      .replace(NOISE3D_GLSL, "")
-      .replace(/directionalLights\[0\]\.color/g, "(directionalLights[0].color * standSun)")
-      .replace("#include <lights_fragment_begin>", `
+    shader.fragmentShader =
+      NOISE3D_GLSL +
+      CLOUD_GLSL +
+      visibility +
+      shader.fragmentShader
+        .replace(NOISE3D_GLSL, "")
+        .replace(/directionalLights\[0\]\.color/g, "(directionalLights[0].color * standSun)")
+        .replace(
+          "#include <lights_fragment_begin>",
+          `
         vec3 litPoint = cameraPosition - vViewPosition * mat3(viewMatrix);
         float standSun = standVisibility(litPoint) * cloudVisibility(litPoint);
-        ${lights}`);
+        ${lights}`
+        );
   };
 }
 

@@ -82,7 +82,7 @@ export const createWornPaintMaterial = (options: WornPaintOptions) => {
     roughness: options.roughness,
     metalness: options.metalness,
   });
-  material.onBeforeCompile = (shader) => {
+  material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, noise3DUniform(), {
       uWornDetail: { value: options.detail },
       uWornScale: { value: options.scale },
@@ -98,11 +98,14 @@ export const createWornPaintMaterial = (options: WornPaintOptions) => {
       shader.fragmentShader
         .replace("#include <color_fragment>", "#include <color_fragment>\n" + WORN_COLOR)
         .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n" + WORN_ROUGHNESS)
-        .replace("#include <aomap_fragment>", `
+        .replace(
+          "#include <aomap_fragment>",
+          `
           #include <aomap_fragment>
           reflectedLight.indirectDiffuse *= 1.0 - gateShelter;
           reflectedLight.indirectSpecular *= 1.0 - gateShelter;
-        `)
+        `
+        )
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + WORN_NORMAL);
   };
   return material;
@@ -116,12 +119,23 @@ export function gateCushion(detail: THREE.Data3DTexture) {
   material.onBeforeCompile = shader => {
     shader.uniforms.uPad = { value: detail };
     const coord = "centroid varying vec3 vPad;\n";
-    shader.vertexShader = coord + shader.vertexShader.replace("#include <begin_vertex>", `
+    shader.vertexShader =
+      coord +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
       #include <begin_vertex>
       vPad = position;
-    `);
-    shader.fragmentShader = coord + "uniform sampler3D uPad;\n" + BUMP_GLSL + shader.fragmentShader
-      .replace("#include <color_fragment>", `
+    `
+      );
+    shader.fragmentShader =
+      coord +
+      "uniform sampler3D uPad;\n" +
+      BUMP_GLSL +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
         #include <color_fragment>
         vec2 edge = vec2(abs(mod(vPad.x + 0.575, 1.15) - 0.575), 0.6 - abs(vPad.y - 1.17));
         float seam = min(edge.x, edge.y);
@@ -134,20 +148,30 @@ export function gateCushion(detail: THREE.Data3DTexture) {
         float opening = smoothstep(-1.9, 2.34, vPad.x);
         diffuseColor.rgb *= (0.37 + 0.57 * rim + 0.21 * cord) * (0.57 + 0.42 * opening + 0.18 * rub.g);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.095, 0.059), 0.33 * soil);
-      `)
-      .replace("#include <roughnessmap_fragment>", `
+      `
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `
         #include <roughnessmap_fragment>
         roughnessFactor += 0.16 * soil - 0.19 * buff;
-      `)
-      .replace("#include <normal_fragment_maps>", `
+      `
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `
         #include <normal_fragment_maps>
         float loft = (0.018 * rim + 0.003 * cord + 0.002 * rub.g) * smoothstep(0.002, 0.04, seam);
         normal = bumpNormal(-vViewPosition, normal, loft);
-      `)
-      .replace("#include <aomap_fragment>", `
+      `
+        )
+        .replace(
+          "#include <aomap_fragment>",
+          `
         #include <aomap_fragment>
         reflectedLight.indirectSpecular *= 0.27 + 0.56 * rim;
-      `);
+      `
+        );
   };
   return material;
 }

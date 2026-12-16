@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { FINISH_S, TURF_HALF_WIDTH } from "../../../../utils/trackPath";
 import { receiveStandShadow, ROOF, STANDS, standShadeMargin, SUN_DIRECTION } from "../standCanopy";
@@ -8,11 +9,11 @@ it("follows the curved roof edge at hoof and helmet height, including on the uph
   const center = (STANDS.start + STANDS.end) / 2;
   const depth = ROOF.lip.z + ROOF.lip.depth / 2;
   for (const u of [-0.99, -0.75, -0.3, 0, 0.45, 0.81, 0.99]) {
-    const arc = (1 - u*u) * depth / ROOF.depth;
+    const arc = ((1 - u * u) * depth) / ROOF.depth;
     const edge = new THREE.Vector3(
       center + u * ROOF.span,
       ROOF.lip.y + ROOF.lip.height / 2 + ROOF.height + ROOF.rise * arc,
-      ROOF.back + depth + ROOF.sweep * arc,
+      ROOF.back + depth + ROOF.sweep * arc
     );
     for (const y of [-2.2, 0, 1.4, 2.6]) {
       const point = edge.clone().addScaledVector(SUN_DIRECTION, (y - edge.y) / SUN_DIRECTION.y);
@@ -42,7 +43,9 @@ it("shades sunlight once per shared material and preserves the close shadow filt
   const material = new THREE.MeshStandardMaterial();
   const display = new THREE.MeshBasicMaterial();
   const prepare = display.onBeforeCompile;
-  material.onBeforeCompile = shader => { shader.fragmentShader = surfaceShadow(shader.fragmentShader); };
+  material.onBeforeCompile = shader => {
+    shader.fragmentShader = surfaceShadow(shader.fragmentShader);
+  };
   material.customProgramCacheKey = () => "turf";
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(), [material, display, material]);
   const weather = createCourseUniforms(SUN_DIRECTION);

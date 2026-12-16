@@ -26,16 +26,19 @@ export function racingStirrup() {
     [0.058, 0.015, -0.006, 0.004, 0.008],
     [0.058, -0.004, 0, 0.004, 0.015],
   ]);
-  const eye = sweptForm([
-    [-0.009, 0.096, 0, 0.003, 0.004],
-    [-0.016, 0.101, 0, 0.003, 0.004],
-    [-0.016, 0.110, 0, 0.003, 0.004],
-    [-0.010, 0.112, 0, 0.003, 0.004],
-    [0.010, 0.112, 0, 0.003, 0.004],
-    [0.016, 0.110, 0, 0.003, 0.004],
-    [0.016, 0.101, 0, 0.003, 0.004],
-    [0.009, 0.096, 0, 0.003, 0.004],
-  ], 6).translate(eyeOffset, 0, 0);
+  const eye = sweptForm(
+    [
+      [-0.009, 0.096, 0, 0.003, 0.004],
+      [-0.016, 0.101, 0, 0.003, 0.004],
+      [-0.016, 0.11, 0, 0.003, 0.004],
+      [-0.01, 0.112, 0, 0.003, 0.004],
+      [0.01, 0.112, 0, 0.003, 0.004],
+      [0.016, 0.11, 0, 0.003, 0.004],
+      [0.016, 0.101, 0, 0.003, 0.004],
+      [0.009, 0.096, 0, 0.003, 0.004],
+    ],
+    6
+  ).translate(eyeOffset, 0, 0);
 
   // Both leaves of the leather disappear under the front skirt of
   // the saddle. Run down the front of the shin and double back around
@@ -44,21 +47,23 @@ export function racingStirrup() {
     [-0.213, 0.132, 0.055, 0.003, 0.014],
     [-0.165, 0.127, 0.012, 0.003, 0.014],
     [-0.125, 0.119, -0.041, 0.003, 0.014],
-    [-0.070, 0.111, -0.055, 0.0026, 0.014],
+    [-0.07, 0.111, -0.055, 0.0026, 0.014],
     [-0.019, 0.108, -eyeOffset, 0.0024, 0.012],
     [0, 0.107, -eyeOffset, 0.0022, 0.012],
     [0.0056, 0.111, -eyeOffset, 0.0022, 0.012],
     [0.004, 0.116, -eyeOffset, 0.0022, 0.012],
     [-0.003, 0.1175, -eyeOffset, 0.0022, 0.012],
-    [-0.020, 0.117, -eyeOffset, 0.0024, 0.012],
-    [-0.070, 0.119, -0.057, 0.0026, 0.014],
+    [-0.02, 0.117, -eyeOffset, 0.0024, 0.012],
+    [-0.07, 0.119, -0.057, 0.0026, 0.014],
     [-0.125, 0.127, -0.043, 0.003, 0.014],
-    [-0.165, 0.135, 0.010, 0.003, 0.014],
-    [-0.213, 0.140, 0.055, 0.003, 0.014],
+    [-0.165, 0.135, 0.01, 0.003, 0.014],
+    [-0.213, 0.14, 0.055, 0.003, 0.014],
   ]);
   // Keep stitch spacing constant through the tight fold around the eye.
   const { uv, position } = strap.attributes;
-  const previous = new THREE.Vector3(), center = new THREE.Vector3(), opposite = new THREE.Vector3();
+  const previous = new THREE.Vector3(),
+    center = new THREE.Vector3(),
+    opposite = new THREE.Vector3();
   let distance = 0;
   for (let i = 0; i < uv.count; i += sides) {
     center.fromBufferAttribute(position, i).lerp(opposite.fromBufferAttribute(position, i + sides / 2), 0.5);
@@ -68,11 +73,17 @@ export function racingStirrup() {
       uv.setXY(i + k, 5 + distance, Math.sin(2 * Math.PI * uv.getX(i + k)));
     }
   }
-  const tread = contour([
-    [-0.022, -0.002, -0.006, 0.052], [-0.019, 0, -0.009, 0.060],
-    [-0.015, 0, -0.009, 0.062], [0.015, 0, -0.009, 0.062],
-    [0.019, 0, -0.009, 0.060], [0.022, -0.002, -0.006, 0.052],
-  ], 16);
+  const tread = contour(
+    [
+      [-0.022, -0.002, -0.006, 0.052],
+      [-0.019, 0, -0.009, 0.06],
+      [-0.015, 0, -0.009, 0.062],
+      [0.015, 0, -0.009, 0.062],
+      [0.019, 0, -0.009, 0.06],
+      [0.022, -0.002, -0.006, 0.052],
+    ],
+    16
+  );
   const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.035, 0.28, "YXZ"));
   const { x, y, z } = STIRRUP_TREAD;
   for (const part of [branches, eye, tread, strap]) part.applyQuaternion(rotation).translate(x, y, z);

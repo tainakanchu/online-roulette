@@ -60,7 +60,7 @@ async function measure(backend: "webgl" | "webgpu") {
   const horses = Array.from({ length: count }, (_, i) => {
     const color = colors[i % colors.length];
     const horse = new HorseModel({ number: i + 1, name: String(i + 1), seed: 31 * (i + 1), color });
-    horse.root.position.set((i % 3 - 1) * 3, 0, (i - (count - 1) / 2) * 1.2);
+    horse.root.position.set(((i % 3) - 1) * 3, 0, (i - (count - 1) / 2) * 1.2);
     scene.add(horse.root);
     return horse;
   });
@@ -75,7 +75,9 @@ async function measure(backend: "webgl" | "webgpu") {
   });
 
   let interrupted = document.hidden;
-  const onVisibility = () => { interrupted ||= document.hidden; };
+  const onVisibility = () => {
+    interrupted ||= document.hidden;
+  };
   document.addEventListener("visibilitychange", onVisibility);
   const intervals: number[] = [];
   let previous = 0;
@@ -106,7 +108,7 @@ async function measure(backend: "webgl" | "webgpu") {
       renderer.render(scene, camera);
     }
     const elapsed = intervals.reduce((sum, interval) => sum + interval, 0);
-    const fps = intervals.length * 1000 / elapsed;
+    const fps = (intervals.length * 1000) / elapsed;
     const p95 = intervals.sort((a, b) => a - b)[Math.ceil(intervals.length * 0.95) - 1];
     status.textContent = `${label}（three.js r${THREE.REVISION}） / ${fps.toFixed(2)} FPS / p95 ${p95.toFixed(2)} ms / ${intervals.length} フレーム`;
   } finally {

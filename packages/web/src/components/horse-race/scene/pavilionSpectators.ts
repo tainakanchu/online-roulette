@@ -6,7 +6,7 @@ const edge = pavilion.z - pavilion.depth / 2;
 const roofRows = [
   { offset: -1.55, spread: 0.31, light: 0.95, active: 0.24 },
   { offset: -0.43, spread: 0.29, light: 0.78, active: 0 },
-  { offset:  0.76, spread: 0.37, light: 0.63, active: 0 },
+  { offset: 0.76, spread: 0.37, light: 0.63, active: 0 },
 ];
 
 function clearOfColumns(x: number, z: number) {
@@ -20,7 +20,8 @@ function clearOfColumns(x: number, z: number) {
   return true;
 }
 
-const lawnCount = 198, lawnModels = 42;
+const lawnCount = 198,
+  lawnModels = 42;
 const start = pavilion.x - pavilion.width / 2 + 0.4;
 const end = pavilion.x + pavilion.width / 2 - 0.4;
 
@@ -28,8 +29,10 @@ const end = pavilion.x + pavilion.width / 2 - 0.4;
  * remaining frontage between parties, keeping some wide, shared gaps. */
 function lawnPlaces(random: () => number) {
   const parties = [];
-  const pitch = 0.82, clearance = 1.17;
-  let frontage = end - start + clearance, spaces = 0;
+  const pitch = 0.82,
+    clearance = 1.17;
+  let frontage = end - start + clearance,
+    spaces = 0;
   // Four to nine people, at most three abreast for five people: even
   // that widest arrangement uses only 2.81 m per five, including the
   // shared gap. The last party can be smaller and still fit the lawn.
@@ -57,7 +60,7 @@ function lawnPlaces(random: () => number) {
     const angle = Math.max(-0.26, (x - FINISH_S + 14) / 114) + (random() - 0.5) * 0.32;
     const reverse = random() < 0.5;
     for (let i = 0; i < count; i++) {
-      const column = reverse ? across - 1 - i % across : i % across;
+      const column = reverse ? across - 1 - (i % across) : i % across;
       const along = across > 1 ? column / (across - 1) - 0.5 : 0;
       const rank = Math.floor(i / across);
       const z = front + step * rank + tilt * along + 0.16 * (random() - 0.5);
@@ -66,7 +69,7 @@ function lawnPlaces(random: () => number) {
       const side = pitch * column + stagger + 0.17 * (random() - 0.5);
       places.push({ x: x + side, z, angle: angle + along * 0.2 });
     }
-    x += span + clearance + frontage * gap / spaces;
+    x += span + clearance + (frontage * gap) / spaces;
   }
   // Keep paths to the entrance steps open. Re-seat only the people
   // standing on them, in the nearest gap beside their friends. Keep the
@@ -83,7 +86,7 @@ function lawnPlaces(random: () => number) {
         const rows = dx > 34.9 && dx < 47.5 ? 3 : 5;
         for (let k = 0; k < rows; k++) {
           const z = edge - 7.74 + ((k + Math.round(p.z)) % rows) * 0.93;
-          if (clear.some(q => (x-q.x)**2 + (z-q.z)**2 < 0.73**2)) continue;
+          if (clear.some(q => (x - q.x) ** 2 + (z - q.z) ** 2 < 0.73 ** 2)) continue;
           p.x = x;
           p.z = z;
           clear.push(p);
@@ -96,27 +99,55 @@ function lawnPlaces(random: () => number) {
 }
 
 export function pavilionSpectators(groundAt: (x: number, z: number) => number, seed = 411) {
-  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const models: RaceViewer[] = [];
   const portraits: {
-    x: number; y: number; z: number; height: number; width: number; yaw: number;
-    exposure: number; phase: number; energy: number; tint: number; variant: number;
+    x: number;
+    y: number;
+    z: number;
+    height: number;
+    width: number;
+    yaw: number;
+    exposure: number;
+    phase: number;
+    energy: number;
+    tint: number;
+    variant: number;
   }[] = [];
   const place = (x: number, y: number, z: number, angle: number, light: number, active: number) => {
-    const phase = 2 * Math.PI * random(), energy = 0.17 + 0.82 * random();
+    const phase = 2 * Math.PI * random(),
+      energy = 0.17 + 0.82 * random();
     const yaw = Math.PI + Math.max(-0.62, Math.min(0.62, angle + (random() - 0.5) * 0.44));
     if (random() < active) {
       let style = Math.floor(random() * gestures.length);
       if (models.at(-1)?.gesture === gestures[style]) style = (style + 1) % gestures.length;
       models.push({
-        x, z, terraceY: y, infield: true, phase, energy, yaw,
-        gesture: gestures[style], throwAt: 1000,
+        x,
+        z,
+        terraceY: y,
+        infield: true,
+        phase,
+        energy,
+        yaw,
+        gesture: gestures[style],
+        throwAt: 1000,
       });
     } else {
       const height = z < edge - 2.33 ? 0.94 + 0.26 * random() : 0.96 + 0.18 * random();
       const exposure = light * (0.79 + 0.34 * random());
-      portraits.push({ x, y, z, yaw, height, width: height * (0.89 + 0.24 * random()),
-        phase, energy, exposure, tint: random(), variant: random() });
+      portraits.push({
+        x,
+        y,
+        z,
+        yaw,
+        height,
+        width: height * (0.89 + 0.24 * random()),
+        phase,
+        energy,
+        exposure,
+        tint: random(),
+        variant: random(),
+      });
     }
   };
   for (const row of roofRows) {

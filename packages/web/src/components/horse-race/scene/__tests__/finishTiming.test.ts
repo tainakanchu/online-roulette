@@ -1,21 +1,34 @@
+// @vitest-environment jsdom
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { createFinishTiming } from "../finishTiming";
 
 it("keeps the timekeepers' rigs behind the flowers, leaving the sight line open as the clock advances", () => {
-  const context = jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
-    createLinearGradient: () => ({ addColorStop() {} }), translate() {}, fillRect() {},
-    beginPath() {}, arc() {}, fill() {}, rotate() {}, fillText() {}, save() {}, restore() {},
+  const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+    createLinearGradient: () => ({ addColorStop() {} }),
+    translate() {},
+    fillRect() {},
+    beginPath() {},
+    arc() {},
+    fill() {},
+    rotate() {},
+    fillText() {},
+    save() {},
+    restore() {},
   } as unknown as CanvasRenderingContext2D);
   try {
     const timing = createFinishTiming();
     timing.group.updateMatrixWorld();
-    const hits = (x: number, y: number) => new THREE.Raycaster(
-      new THREE.Vector3(x, y, 8), new THREE.Vector3(0, 0, -1)
-    ).intersectObject(timing.group);
+    const hits = (x: number, y: number) =>
+      new THREE.Raycaster(new THREE.Vector3(x, y, 8), new THREE.Vector3(0, 0, -1)).intersectObject(timing.group);
     for (const y of [0.8, 2.4, 3.52, 4.15]) {
       for (const x of [-0.49, 0, 0.49]) expect(hits(x, y)).toEqual([]);
     }
-    for (const [x, y] of [[2.52, 3.54], [2.52, 4.84], [-1.86, 3.87]]) {
+    for (const [x, y] of [
+      [2.52, 3.54],
+      [2.52, 4.84],
+      [-1.86, 3.87],
+    ]) {
       const targets = hits(x, y);
       expect(targets.length).toBeGreaterThan(0);
       expect(targets[0].point.z).toBeLessThan(-0.69);
@@ -25,8 +38,9 @@ it("keeps the timekeepers' rigs behind the flowers, leaving the sight line open 
     // All four mountings touch the barrel back and their uprights,
     // without protruding through the barrel. Keep the rig in one batch.
     expect(timing.group.children).toHaveLength(3);
-    const frame = timing.group.children.find(child => child instanceof THREE.InstancedMesh
-      && child.geometry instanceof THREE.BoxGeometry) as THREE.InstancedMesh;
+    const frame = timing.group.children.find(
+      child => child instanceof THREE.InstancedMesh && child.geometry instanceof THREE.BoxGeometry
+    ) as THREE.InstancedMesh;
     const unit = new THREE.Box3().setFromBufferAttribute(frame.geometry.attributes.position as THREE.BufferAttribute);
     const parts = Array.from({ length: frame.count }, (_, i) => {
       const matrix = new THREE.Matrix4();
@@ -45,15 +59,17 @@ it("keeps the timekeepers' rigs behind the flowers, leaving the sight line open 
     }
     // The centre pin, bezel and both blades sit in front of the printed
     // face. Each blade clears the other even when their angles coincide.
-    const front = (offset: number) => hits(2.52, 3.54 + offset)
-      .find(hit => hit.object === clock)!.point.z - clock.position.z;
+    const front = (offset: number) =>
+      hits(2.52, 3.54 + offset).find(hit => hit.object === clock)!.point.z - clock.position.z;
     const dial = front(0.34);
     const pin = front(0);
     expect(front(0.615)).toBeGreaterThan(dial + 0.08);
     const depths = [0, 1].map(index => {
       const transform = new THREE.Matrix4();
       hands.getMatrixAt(index, transform);
-      const depth = new THREE.Box3().setFromBufferAttribute(hands.geometry.attributes.position as THREE.BufferAttribute);
+      const depth = new THREE.Box3().setFromBufferAttribute(
+        hands.geometry.attributes.position as THREE.BufferAttribute
+      );
       return depth.applyMatrix4(transform);
     });
     expect(depths[0].min.z).toBeGreaterThan(dial);
@@ -81,8 +97,14 @@ it("keeps the timekeepers' rigs behind the flowers, leaving the sight line open 
     verifyAlignment();
     const minute = new THREE.Matrix4();
     hands.getMatrixAt(1, minute);
-    expect(Math.acos(new THREE.Vector3().setFromMatrixColumn(pose, 1).normalize()
-      .dot(new THREE.Vector3().setFromMatrixColumn(minute, 1).normalize()))).toBeCloseTo(Math.PI / 30);
+    expect(
+      Math.acos(
+        new THREE.Vector3()
+          .setFromMatrixColumn(pose, 1)
+          .normalize()
+          .dot(new THREE.Vector3().setFromMatrixColumn(minute, 1).normalize())
+      )
+    ).toBeCloseTo(Math.PI / 30);
     timing.dispose();
   } finally {
     context.mockRestore();

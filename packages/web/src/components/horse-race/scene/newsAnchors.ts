@@ -29,7 +29,7 @@ const createRandom = (seed: number) => {
 const readJoint = (gltf: GLTF, bodyName: string, key: string): THREE.Vector3 | null => {
   const body = gltf.scene.getObjectByName(bodyName);
   const value = body?.userData?.[key] as unknown;
-  const isPoint = Array.isArray(value) && value.length === 3 && value.every((v) => typeof v === "number");
+  const isPoint = Array.isArray(value) && value.length === 3 && value.every(v => typeof v === "number");
   return isPoint ? new THREE.Vector3(value[0], value[1], value[2]) : null;
 };
 
@@ -138,11 +138,12 @@ export class NewsAnchor {
     const damping = 4.5;
     const frequency = Math.sqrt(60 - damping * damping);
     const decay = Math.exp(-damping * dt);
-    const sine = Math.sin(frequency * dt), cosine = Math.cos(frequency * dt);
+    const sine = Math.sin(frequency * dt),
+      cosine = Math.cos(frequency * dt);
     const displacement = this.nod;
     const velocity = this.nodVelocity;
-    this.nod = decay * (displacement * cosine + (velocity + damping * displacement) / frequency * sine);
-    this.nodVelocity = decay * (velocity * cosine - (60 * displacement + damping * velocity) / frequency * sine);
+    this.nod = decay * (displacement * cosine + ((velocity + damping * displacement) / frequency) * sine);
+    this.nodVelocity = decay * (velocity * cosine - ((60 * displacement + damping * velocity) / frequency) * sine);
     this.yaw += (this.targetYaw - this.yaw) * (1 - Math.exp(-dt * 3.5));
     const t = this.time;
     const idle = this.role === "main" ? 0 : 1.7;
@@ -197,7 +198,7 @@ export class NewsAnchor {
 
   dispose() {
     this.portrait.material.dispose();
-    this.group.traverse((object) => {
+    this.group.traverse(object => {
       if (object instanceof THREE.Mesh) object.geometry.dispose();
     });
   }

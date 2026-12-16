@@ -117,14 +117,13 @@ export function divideIntoGroups(
   items: string[],
   groupCount: number,
   method: GroupingMethod = "random",
-  random: () => number = cryptoRandom,
+  random: () => number = cryptoRandom
 ): GroupResult[] {
   if (groupCount < 2) throw new Error("groupCount must be >= 2");
-  if (groupCount > items.length)
-    throw new Error("groupCount must be <= items.length");
+  if (groupCount > items.length) throw new Error("groupCount must be <= items.length");
 
   // ランダムスコアを割り当ててソート
-  const scored = items.map((item) => ({ item, score: random() }));
+  const scored = items.map(item => ({ item, score: random() }));
   scored.sort((a, b) => a.score - b.score);
 
   // グループメタデータ（ラベル、色）を取得
@@ -132,7 +131,7 @@ export function divideIntoGroups(
   const groupMeta = criteria.getGroupMeta(groupCount);
 
   // グループ初期化
-  const groups: GroupResult[] = groupMeta.map((meta) => ({
+  const groups: GroupResult[] = groupMeta.map(meta => ({
     ...meta,
     items: [],
   }));
@@ -153,16 +152,9 @@ export function divideIntoGroups(
 }
 
 /** 利用可能なグループ分けテーマの一覧 */
-export const GROUPING_METHODS: GroupingMethod[] = [
-  "random",
-  "zodiac",
-  "element",
-  "color",
-];
+export const GROUPING_METHODS: GroupingMethod[] = ["random", "zodiac", "element", "color"];
 
 /** 文字列がGroupingMethodかどうかを判定 */
-export function isValidGroupingMethod(
-  method: string,
-): method is GroupingMethod {
+export function isValidGroupingMethod(method: string): method is GroupingMethod {
   return (GROUPING_METHODS as string[]).includes(method);
 }

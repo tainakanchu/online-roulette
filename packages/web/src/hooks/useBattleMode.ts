@@ -31,14 +31,8 @@ export interface BattleResult {
   counts: number[];
 }
 
-export const useBattleMode = ({
-  options,
-  drawCount,
-  onFinish,
-}: UseBattleModeProps) => {
-  const [counts, setCounts] = useState<number[]>(() =>
-    new Array(options.length).fill(0)
-  );
+export const useBattleMode = ({ options, drawCount, onFinish }: UseBattleModeProps) => {
+  const [counts, setCounts] = useState<number[]>(() => new Array(options.length).fill(0));
   const [processedCount, setProcessedCount] = useState(0);
   const [suddenDeathCount, setSuddenDeathCount] = useState(0);
   const [isRunning, setIsRunning] = useState(false);
@@ -142,10 +136,7 @@ export const useBattleMode = ({
         const uniqueTop = findUniqueTop();
         if (uniqueTop !== null) {
           // 勝者が出ても一拍タメてから結果を出す
-          const holdId = window.setTimeout(
-            () => finishWith(uniqueTop),
-            SUDDEN_DEATH_HOLD_MS
-          );
+          const holdId = window.setTimeout(() => finishWith(uniqueTop), SUDDEN_DEATH_HOLD_MS);
           cancelRef.current = () => window.clearTimeout(holdId);
           return;
         }

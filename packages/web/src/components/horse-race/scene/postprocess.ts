@@ -223,10 +223,7 @@ export class DepthFogPass extends Pass {
     this.material.uniforms.uDensity.value = this.baseDensity * scale;
   }
 
-  render(
-    renderer: THREE.WebGLRenderer,
-    writeBuffer: THREE.WebGLRenderTarget,
-  ) {
+  render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget) {
     const u = this.material.uniforms;
     u.tDiffuse.value = this.sceneImage.texture;
     u.tDepth.value = this.sceneImage.depthTexture;
@@ -405,11 +402,7 @@ export class LensFlarePass extends Pass {
     this.quad = new FullScreenQuad(this.material);
   }
 
-  render(
-    renderer: THREE.WebGLRenderer,
-    _writeBuffer: THREE.WebGLRenderTarget,
-    readBuffer: THREE.WebGLRenderTarget
-  ) {
+  render(renderer: THREE.WebGLRenderer, _writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
     const strength = this.sunStrength() * this.intensityScale;
     const depth = this.depth();
     if (strength <= 0.001 || !depth) return;
@@ -454,8 +447,10 @@ function aperturePattern(samples: number) {
   const pattern = new Float32Array(samples * 4);
   for (let i = 0; i < samples; i++) {
     const radius = Math.sqrt((i + 0.5) / samples);
-    pattern.set([radius * Math.cos(i * 2.39996), radius * Math.sin(i * 2.39996),
-      radius, ((i * 7) % samples + 0.5) / samples], i * 4);
+    pattern.set(
+      [radius * Math.cos(i * 2.39996), radius * Math.sin(i * 2.39996), radius, (((i * 7) % samples) + 0.5) / samples],
+      i * 4
+    );
   }
   return pattern;
 }
@@ -827,7 +822,7 @@ const BLUR_FRAGMENT = (samples: number) => /* glsl */ `
 export function broadcastCocScale(distance: number, fieldHeight: number) {
   if (distance <= 0 || fieldHeight <= 0) return 0;
   const sensorHeight = 0.0054;
-  const focalLength = distance * sensorHeight / (fieldHeight + sensorHeight);
+  const focalLength = (distance * sensorHeight) / (fieldHeight + sensorHeight);
   const pupil = Math.min(0.2, focalLength / 2);
   return pupil / (2 * fieldHeight);
 }
@@ -956,11 +951,7 @@ export class CinematicBlurPass extends Pass {
     this.elapsed = 0;
   }
 
-  render(
-    renderer: THREE.WebGLRenderer,
-    writeBuffer: THREE.WebGLRenderTarget,
-    readBuffer: THREE.WebGLRenderTarget
-  ) {
+  render(renderer: THREE.WebGLRenderer, writeBuffer: THREE.WebGLRenderTarget, readBuffer: THREE.WebGLRenderTarget) {
     this.viewProjection.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     const u = this.material.uniforms;
     if (!this.hasPrevious) {
@@ -970,7 +961,9 @@ export class CinematicBlurPass extends Pass {
     // Compare rendered poses, even when several simulation steps occurred
     // between frames. Keep the same exposure time at 30, 60 and 120 Hz.
     for (let i = 0; i < u.uCount.value; i++) {
-      const p = this.positions[i], prev = this.previous[i], delta = this.travel[i];
+      const p = this.positions[i],
+        prev = this.previous[i],
+        delta = this.travel[i];
       if (!this.hasPrevious) prev.set(p.x, p.y, p.z);
       delta.set(p.x - prev.x, p.y - prev.y, p.z - prev.z, delta.w);
       prev.set(p.x, p.y, p.z);
@@ -1275,16 +1268,24 @@ export class CinemaGradePass extends Pass {
     this.quad = new FullScreenQuad(this.material);
   }
 
-  setAmount(amount: number, broadcast: boolean, focusDistance: number, backlight: number, standShade: number, sunshine: number) {
+  setAmount(
+    amount: number,
+    broadcast: boolean,
+    focusDistance: number,
+    backlight: number,
+    standShade: number,
+    sunshine: number
+  ) {
     // Meter the field, never the passing whites in the viewfinder. Allow
     // for the long path across the infield and the stand shadow, without
     // bringing the previous camera's gain into the next shot. Even the
     // inside runner is in open shade at the line. The shader already
     // fills the shadows, so keep the iris lift below the overcast one.
     const distance = THREE.MathUtils.smoothstep(focusDistance, 92, 250);
-    this.material.uniforms.uIrisLift.value = broadcast && focusDistance > 0
-      ? 0.235 + 0.19 * distance + 0.17 * standShade + 0.095 * backlight + 0.22 * (1 - sunshine)
-      : 0;
+    this.material.uniforms.uIrisLift.value =
+      broadcast && focusDistance > 0
+        ? 0.235 + 0.19 * distance + 0.17 * standShade + 0.095 * backlight + 0.22 * (1 - sunshine)
+        : 0;
     this.material.uniforms.uFocus.value = focusDistance;
     this.material.uniforms.uBacklight.value = backlight;
     this.material.uniforms.uStandShade.value = standShade;

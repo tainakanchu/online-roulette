@@ -6,9 +6,10 @@ import { projectNeck } from "./neckSurface";
 // Store the skin normal in RGB and half-width in A. It is shared by every
 // runner at the same LOD. Sample in the plane of the nod, not in view space.
 const SIZE = 128;
-const SPAN = 0.50;
+const SPAN = 0.5;
 const WIDTH = 0.25;
-const c = Math.cos(NECK_ANGLE), s = Math.sin(NECK_ANGLE);
+const c = Math.cos(NECK_ANGLE),
+  s = Math.sin(NECK_ANGLE);
 const profiles = new WeakMap<THREE.BufferGeometry, THREE.DataTexture>();
 
 export function pollProfile(geometry: THREE.BufferGeometry) {
@@ -17,14 +18,18 @@ export function pollProfile(geometry: THREE.BufferGeometry) {
   const n = geometry.getAttribute("normal");
   const uv = geometry.getAttribute("neckProjection");
   const data = new Uint8Array(SIZE * SIZE * 8);
-  const normal = new THREE.Vector3(), term = new THREE.Vector3();
+  const normal = new THREE.Vector3(),
+    term = new THREE.Vector3();
   projectNeck(geometry, SIZE, SPAN, NECK_LENGTH, (i, z, ia, ib, id, u, v, w) => {
     const offset = i * 4;
     const depth = Math.round(Math.min(1, z / WIDTH) * 255);
     if (depth <= data[offset + 3]) return;
-    normal.fromBufferAttribute(n, ia).multiplyScalar(u)
+    normal
+      .fromBufferAttribute(n, ia)
+      .multiplyScalar(u)
       .addScaledVector(term.fromBufferAttribute(n, ib), v)
-      .addScaledVector(term.fromBufferAttribute(n, id), w).normalize();
+      .addScaledVector(term.fromBufferAttribute(n, id), w)
+      .normalize();
     data[offset] = Math.round((normal.x * c + normal.y * s + 1) * 127.5);
     data[offset + 1] = Math.round((normal.y * c - normal.x * s + 1) * 127.5);
     data[offset + 2] = Math.round((normal.z + 1) * 127.5);
@@ -33,8 +38,9 @@ export function pollProfile(geometry: THREE.BufferGeometry) {
     // texture. This preserves the shape of the jugular groove.
     const texel = offset + SIZE * SIZE * 4;
     for (let k = 0; k < 3; ++k) {
-      data[texel + k] = Math.round(255 * (u * uv.getComponent(ia, k) + v * uv.getComponent(ib, k)
-        + w * uv.getComponent(id, k)));
+      data[texel + k] = Math.round(
+        255 * (u * uv.getComponent(ia, k) + v * uv.getComponent(ib, k) + w * uv.getComponent(id, k))
+      );
     }
   });
   // The first occupied texel in each column locates the underside of
@@ -44,11 +50,11 @@ export function pollProfile(geometry: THREE.BufferGeometry) {
   for (let x = 0; x < SIZE; x++) {
     let y = 0;
     while (y < SIZE / 2 && !data[(y * SIZE + x) * 4 + 3]) y++;
-    underside[x] = 1 - y * 2 / SIZE;
+    underside[x] = 1 - (y * 2) / SIZE;
   }
   for (let x = 2; x < SIZE - 2; x++) {
     const sum = underside[x - 2] + underside[x - 1] + underside[x] + underside[x + 1] + underside[x + 2];
-    data[(SIZE * SIZE + x) * 4 + 3] = Math.round(255 * sum / 5);
+    data[(SIZE * SIZE + x) * 4 + 3] = Math.round((255 * sum) / 5);
   }
   const map = new THREE.DataTexture(data, SIZE, SIZE * 2);
   map.magFilter = map.minFilter = THREE.LinearFilter;

@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { nearestCoursePoint } from "../../../../utils/trackPath";
 import { boundaryHouses, boundaryPoles, gardenLanes, parkingBays, streetPoles, vergeGardens } from "../courseBoundary";
 import { racePlantings } from "../infieldLayout";
@@ -19,7 +20,8 @@ it.each([0, 3])("外周の路地はつながり、生垣と出入口が走路や
 });
 
 it("keeps the buildings and power line behind the course and its start chutes", () => {
-  const plots = boundaryHouses(), poles = boundaryPoles();
+  const plots = boundaryHouses(),
+    poles = boundaryPoles();
   expect(plots.length).toBeGreaterThan(0);
   expect(poles.length).toBeGreaterThan(0);
   for (const p of plots) {
@@ -29,7 +31,8 @@ it("keeps the buildings and power line behind the course and its start chutes", 
 });
 
 it("keeps roof edges apart and trunks outside the residential plots", () => {
-  const plots = boundaryHouses(), trees = racePlantings();
+  const plots = boundaryHouses(),
+    trees = racePlantings();
   plots.forEach((p, index) => {
     for (const other of plots.slice(index + 1)) {
       expect(Math.hypot(p.x - other.x, p.z - other.z)).toBeGreaterThanOrEqual(p.radius + other.radius);
@@ -40,20 +43,25 @@ it("keeps roof edges apart and trunks outside the residential plots", () => {
 
 it("routes the residential lane and covered bays between the existing poles, trees and houses", () => {
   const obstacles = [...streetPoles(), ...racePlantings(), ...boundaryHouses()];
-  let laneGap = Infinity, bayGap = Infinity;
+  let laneGap = Infinity,
+    bayGap = Infinity;
   for (const obstacle of obstacles) {
     const { x, z } = obstacle;
-    const u = 0.8 * x + 0.6 * z, v = 0.8 * z - 0.6 * x;
+    const u = 0.8 * x + 0.6 * z,
+      v = 0.8 * z - 0.6 * x;
     const angle = "angle" in obstacle ? obstacle.angle + Math.atan2(0.6, 0.8) : 0;
-    const c = Math.cos(angle), s = Math.sin(angle);
+    const c = Math.cos(angle),
+      s = Math.sin(angle);
     const w = "width" in obstacle ? obstacle.width / 2 + 0.5 : 0.21;
     const d = "depth" in obstacle ? obstacle.depth / 2 + 0.55 : 0.21;
-    const du = w * Math.abs(c) + d * Math.abs(s), dv = w * Math.abs(s) + d * Math.abs(c);
+    const du = w * Math.abs(c) + d * Math.abs(s),
+      dv = w * Math.abs(s) + d * Math.abs(c);
     for (const [a, b, width] of parkingBays)
       bayGap = Math.min(bayGap, Math.max(Math.abs(a - u) - width / 2 - du, Math.abs(b - v) - 2.6 - dv));
     for (const lane of gardenLanes) {
       for (let i = 1; i < lane.length; i++) {
-        const [a, b] = lane[i - 1], [end, far] = lane[i];
+        const [a, b] = lane[i - 1],
+          [end, far] = lane[i];
         if (end < u - du || a > u + du) continue;
         // Project the roof onto the perpendicular of the sloping verge.
         const slope = (far - b) / (end - a);
@@ -67,7 +75,9 @@ it("routes the residential lane and covered bays between the existing poles, tre
 });
 
 it("routes the lane cable between roofs and keeps the perimeter circuit continuous", () => {
-  const houses = boundaryHouses(), poles = streetPoles(), front = boundaryPoles();
+  const houses = boundaryHouses(),
+    poles = streetPoles(),
+    front = boundaryPoles();
   for (let i = 1; i < front.length; i++) expect(front[i].s - front[i - 1].s).toBeLessThanOrEqual(32);
   expect(poles.filter(p => p.drop).length).toBeGreaterThan(5);
   let gap = Infinity;
@@ -80,7 +90,8 @@ it("routes the lane cable between roofs and keeps the perimeter circuit continuo
     }
     const q = poles[index + 1];
     if (!q) continue;
-    const dx = q.x - p.x, dz = q.z - p.z;
+    const dx = q.x - p.x,
+      dz = q.z - p.z;
     for (const h of houses) {
       const t = Math.max(0, Math.min(1, ((h.x - p.x) * dx + (h.z - p.z) * dz) / (dx * dx + dz * dz)));
       gap = Math.min(gap, Math.hypot(p.x + t * dx - h.x, p.z + t * dz - h.z) - h.radius);

@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import {
   FINISH_S,
   NAKAYAMA_DIRT,
@@ -26,9 +27,11 @@ describe("中山Aコースの距離とスタンド通過", () => {
   it("内ラチ沿いの位置と向きが、曲線の継ぎ目と周回境界でも連続する", () => {
     const delta = 0.001;
     for (const path of [NAKAYAMA_INNER, NAKAYAMA_OUTER, NAKAYAMA_DIRT]) {
-      let maxTravel = 0, maxTurn = 0;
+      let maxTravel = 0,
+        maxTurn = 0;
       for (let s = FINISH_S; s <= FINISH_S + path.circumference; s += 0.011) {
-        const a = path.pointAt(s - delta, 10), b = path.pointAt(s, 10);
+        const a = path.pointAt(s - delta, 10),
+          b = path.pointAt(s, 10);
         maxTravel = Math.max(maxTravel, Math.hypot(a.x - b.x, a.z - b.z));
         maxTurn = Math.max(maxTurn, Math.abs(a.dirX * b.dirZ - a.dirZ * b.dirX));
       }
@@ -169,8 +172,7 @@ describe("中山Aコースの距離とスタンド通過", () => {
         for (let run = 1; run <= meters; run++) {
           const p = path.pointAt(FINISH_S - meters + run);
           total += Math.hypot(p.x - prev.x, p.z - prev.z);
-          if (run % 40 === 0)
-            maxDistanceToRoad = Math.max(maxDistanceToRoad, nearestCoursePoint(p.x, p.z).distance);
+          if (run % 40 === 0) maxDistanceToRoad = Math.max(maxDistanceToRoad, nearestCoursePoint(p.x, p.z).distance);
           prev = p;
         }
         expect(Math.abs(total - meters)).toBeLessThan(0.12);
@@ -190,14 +192,16 @@ describe("外回りから共通走路への合流", () => {
       const start = FINISH_S - meters;
       expect(route.pointAt(start, lane)).toEqual(course.pointAt(start, lane));
       expect(route.pointAt(post - 690, lane)).toEqual(course.pointAt(post - 690, lane));
-      let maxYaw = 0, maxSpeedError = 0;
+      let maxYaw = 0,
+        maxSpeedError = 0;
       for (let s = post - 811; s < post - 690; s++) {
-        const a = route.pointAt(s, lane), b = route.pointAt(s + 1, lane);
+        const a = route.pointAt(s, lane),
+          b = route.pointAt(s + 1, lane);
         maxSpeedError = Math.max(maxSpeedError, Math.abs(1 - Math.hypot(b.x - a.x, b.z - a.z)));
         maxYaw = Math.max(maxYaw, Math.abs(a.dirX * b.dirZ - b.dirX * a.dirZ));
       }
       expect(maxSpeedError).toBeLessThan(0.06);
-      expect(maxYaw).toBeLessThan(Math.sin(0.4 * Math.PI / 180));
+      expect(maxYaw).toBeLessThan(Math.sin((0.4 * Math.PI) / 180));
     }
   });
 
@@ -205,7 +209,8 @@ describe("外回りから共通走路への合流", () => {
     const early = runningPathFor("turf", 2600);
     let maxStep = 0;
     for (let s = FINISH_S - 2600; s < FINISH_S - 2535; s++) {
-      const a = early.pointAt(s, 12), b = early.pointAt(s + 1, 12);
+      const a = early.pointAt(s, 12),
+        b = early.pointAt(s + 1, 12);
       maxStep = Math.max(maxStep, Math.hypot(a.x - b.x, a.z - b.z));
     }
     expect(maxStep).toBeLessThan(1.16);

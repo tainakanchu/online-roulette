@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { CameraOperator, focusHunt, type OperatorFrame, ZOOM_MAX_RATE } from "../cameraOperator";
 
 const DT = 1 / 60;
@@ -139,7 +140,7 @@ describe("パドック中継のカメラマン（人が手で操作するカメ�
   it("ピントの探りは、振り出しで外れ、行き過ぎて反対へ外れてから 0 に収まる", () => {
     expect(focusHunt(0, 0.4)).toBe(0);
     expect(focusHunt(0.45, 0.4)).toBeCloseTo(0.4);
-    const opposite = Math.min(...[0.6, 0.7, 0.8, 0.9, 1].map((t) => focusHunt(t, 0.4)));
+    const opposite = Math.min(...[0.6, 0.7, 0.8, 0.9, 1].map(t => focusHunt(t, 0.4)));
     expect(opposite).toBeLessThan(0);
     expect(Math.abs(focusHunt(3, 0.4))).toBeLessThan(0.001);
   });

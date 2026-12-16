@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { JockeyArticulation } from "../jockeyPose";
 import { jockeyShade, shadeClothes } from "../jockeyShade";
@@ -6,17 +7,20 @@ import { PackLight } from "../packLight";
 it("鐙に荷重した側の膝のしわだけが深まり、シーク後も同じ姿勢で元に戻る", () => {
   const rider = new THREE.Group();
   const rig = new JockeyArticulation(rider, 47);
-  const silk = new THREE.MeshPhysicalMaterial(), breeches = new THREE.MeshStandardMaterial();
+  const silk = new THREE.MeshPhysicalMaterial(),
+    breeches = new THREE.MeshStandardMaterial();
   const jacket = new THREE.Mesh(new THREE.BufferGeometry(), silk);
   const reach = new THREE.Uniform(new THREE.Vector2(0.11, 0.23));
-  silk.onBeforeCompile = shader => { shader.uniforms.uStrain = reach; };
+  silk.onBeforeCompile = shader => {
+    shader.uniforms.uStrain = reach;
+  };
   const pack = new PackLight();
   shadeClothes(rig, jacket, silk, breeches, pack);
   const compile = (mat: THREE.Material) => {
     const shader = { ...THREE.ShaderLib.standard, uniforms: {} } as Parameters<typeof mat.onBeforeCompile>[0];
     mat.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
     expect(shader.uniforms.uCrest.value).toBe(rig.crest);
-    for (const [slot,index] of [0,1,4,5].entries()) {
+    for (const [slot, index] of [0, 1, 4, 5].entries()) {
       expect(shader.uniforms.uFlanks.value[slot]).toBe(pack.lobes[index]);
     }
     return shader.uniforms.uStrain;
@@ -27,13 +31,13 @@ it("鐙に荷重した側の膝のしわだけが深まり、シーク後も同�
   rig.pose(input);
   const press = knees.value.clone();
   const crest = rig.crest.clone();
-  rig.pose({...input, neckPitch: 0.31});
+  rig.pose({ ...input, neckPitch: 0.31 });
   expect(rig.crest.y).toBeLessThan(crest.y - 0.07);
   expect(rig.crest.x).toBeGreaterThan(crest.x + 0.025);
   rig.pose(input);
   expect(rig.crest).toEqual(crest);
   const left = rig.sides[0];
-  left.ankle.position.y -= 0.10;
+  left.ankle.position.y -= 0.1;
   expect(knees.value.x).toBeLessThan(press.x);
   expect(knees.value.y).toBe(press.y);
   rig.pose({ ...input, phase: 4.3, bodyLift: -0.03, bodyPitch: -0.012 });

@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import { textureImage } from "./textureImage";
 import * as THREE from "three";
 import { acquireHorseFur } from "../horseFur";
@@ -9,7 +10,12 @@ import { createCourseUniforms } from "../surfaceCommon";
 it("輪郭の一部だけを覆う三角形でも毛艶の反射幅が負にならない", () => {
   const texture = new THREE.DataTexture();
   const material = createCoatMaterial(createCoatUniforms(texture, 42), {
-    color: "#6e4130", roughness: 0.5, dapple: false, gear: raceGear(42), space: "horse", neck: texture,
+    color: "#6e4130",
+    roughness: 0.5,
+    dapple: false,
+    gear: raceGear(42),
+    space: "horse",
+    neck: texture,
     skin: { socks: 0, darkPoints: true, webbing: 0, trim: "#fff", coat: texture },
   });
   const shader = { ...THREE.ShaderLib.physical, uniforms: {} } as Parameters<typeof material.onBeforeCompile>[0];
@@ -33,7 +39,12 @@ it("前腕の毛と艶が同じ方向を向き、遠景では前腕専用の読�
   const texture = new THREE.DataTexture();
   const seed = 3303216448;
   const material = createCoatMaterial(createCoatUniforms(texture, seed), {
-    color: racingCoat(seed).body, roughness: 0.64, dapple: true, gear: raceGear(seed), space: "part", neck: texture,
+    color: racingCoat(seed).body,
+    roughness: 0.64,
+    dapple: true,
+    gear: raceGear(seed),
+    space: "part",
+    neck: texture,
     skin: { socks: 0, darkPoints: false, webbing: 0, trim: "#fff", coat: texture },
   });
   const shader = { ...THREE.ShaderLib.physical, uniforms: {} } as Parameters<typeof material.onBeforeCompile>[0];
@@ -61,10 +72,17 @@ it("前腕の毛と艶が同じ方向を向き、遠景では前腕専用の読�
 });
 
 it("庇が直射光を遮っても空の反射は残り、手綱と隣の馬の陰では弱まる", () => {
-  const seed = 4115619848, coat = racingCoat(seed), texture = new THREE.DataTexture();
+  const seed = 4115619848,
+    coat = racingCoat(seed),
+    texture = new THREE.DataTexture();
   const uniforms = createCoatUniforms(texture, seed);
   const material = createCoatMaterial(uniforms, {
-    color: coat.body, roughness: 0.64, dapple: coat.dapple, gear: raceGear(seed), space: "part", neck: texture,
+    color: coat.body,
+    roughness: 0.64,
+    dapple: coat.dapple,
+    gear: raceGear(seed),
+    space: "part",
+    neck: texture,
     skin: { socks: 0, darkPoints: coat.darkPoints, webbing: 0, trim: "#fff", coat: texture },
   });
   const runner = new THREE.Mesh(new THREE.BufferGeometry(), material);
@@ -100,7 +118,8 @@ it("庇が直射光を遮っても空の反射は残り、手綱と隣の馬の�
 });
 
 it("同じ毛色でも濃淡を分け、パドックとレースで個体の色を保つ", () => {
-  const lighter = racingCoat(3741071818), darker = racingCoat(3303216448);
+  const lighter = racingCoat(3741071818),
+    darker = racingCoat(3303216448);
   expect(lighter.dapple && darker.dapple).toBe(true);
   expect(lighter.body).not.toEqual(darker.body);
   expect(lighter.mane).toEqual(darker.mane);
@@ -109,13 +128,21 @@ it("同じ毛色でも濃淡を分け、パドックとレースで個体の色�
 });
 
 it("芦毛の頬と首の境目で毛根と筋肉の陰影を同じ変形前の座標から描く", () => {
-  const seed = 3303216448, coat = racingCoat(seed), texture = new THREE.DataTexture();
+  const seed = 3303216448,
+    coat = racingCoat(seed),
+    texture = new THREE.DataTexture();
   const uniforms = createCoatUniforms(texture, seed);
   const common = {
-    color: coat.body, roughness: 0.64, dapple: coat.dapple, gear: raceGear(seed), space: "part" as const, neck: texture,
+    color: coat.body,
+    roughness: 0.64,
+    dapple: coat.dapple,
+    gear: raceGear(seed),
+    space: "part" as const,
+    neck: texture,
   };
   const skin = createCoatMaterial(uniforms, {
-    ...common, skin: { socks: 0, darkPoints: false, webbing: 0, trim: "#fff", coat: texture },
+    ...common,
+    skin: { socks: 0, darkPoints: false, webbing: 0, trim: "#fff", coat: texture },
   });
   const face = createCoatMaterial(uniforms, { ...common, facePlate: texture, marking: "blaze" });
   for (const material of [skin, face]) {
@@ -163,9 +190,16 @@ it("芦毛の頬と首の境目で毛根と筋肉の陰影を同じ変形前の�
 });
 
 it("芦毛の前躯は毛の細部を保ち、陰では肩の向きに応じて馬場と空の反射を受ける", () => {
-  const seed = 3741071818, coat = racingCoat(seed), texture = new THREE.DataTexture();
+  const seed = 3741071818,
+    coat = racingCoat(seed),
+    texture = new THREE.DataTexture();
   const material = createCoatMaterial(createCoatUniforms(texture, seed), {
-    color: coat.body, roughness: 0.64, dapple: coat.dapple, gear: raceGear(seed), space: "part", neck: texture,
+    color: coat.body,
+    roughness: 0.64,
+    dapple: coat.dapple,
+    gear: raceGear(seed),
+    space: "part",
+    neck: texture,
     skin: { socks: 0, darkPoints: false, webbing: 0, trim: "#fff", coat: texture },
   });
   const shader = { ...THREE.ShaderLib.physical, uniforms: {} } as Parameters<typeof material.onBeforeCompile>[0];
@@ -184,12 +218,20 @@ it("芦毛の前躯は毛の細部を保ち、陰では肩の向きに応じて�
 });
 
 it("脚と顔の泥粒は変形前の座標に固定し、遠くの細粒は画素の大きさに応じて平均化する", () => {
-  const seed = 4077630024, texture = new THREE.DataTexture(), uniforms = createCoatUniforms(texture, seed);
+  const seed = 4077630024,
+    texture = new THREE.DataTexture(),
+    uniforms = createCoatUniforms(texture, seed);
   const common = {
-    color: racingCoat(seed).body, roughness: 0.64, dapple: false, gear: raceGear(seed), space: "part" as const, neck: texture,
+    color: racingCoat(seed).body,
+    roughness: 0.64,
+    dapple: false,
+    gear: raceGear(seed),
+    space: "part" as const,
+    neck: texture,
   };
   const skin = createCoatMaterial(uniforms, {
-    ...common, skin: { socks: 0, darkPoints: true, webbing: 0, trim: "#fff", coat: texture },
+    ...common,
+    skin: { socks: 0, darkPoints: true, webbing: 0, trim: "#fff", coat: texture },
   });
   const face = createCoatMaterial(uniforms, { ...common, facePlate: texture });
   for (const material of [skin, face]) {
@@ -248,11 +290,16 @@ it("keeps the locks long along the hair and averages their reflected slopes to n
   const { data, width, height } = textureImage(fur.texture);
   expect(fur.texture.format).toBe(THREE.RGBAFormat);
   const count = width * height;
-  let along = 0, across = 0, slope = 0, volume = 0, aligned = 0;
+  let along = 0,
+    across = 0,
+    slope = 0,
+    volume = 0,
+    aligned = 0;
   for (let i = 0; i < count; i++) {
-    const h = data[4*i+3], b = data[4*i+2] - 128;
-    const row = i - i % width;
-    const next = data[4 * (row + (i+1) % width) + 3];
+    const h = data[4 * i + 3],
+      b = data[4 * i + 2] - 128;
+    const row = i - (i % width);
+    const next = data[4 * (row + ((i + 1) % width)) + 3];
     const above = data[4 * ((i + width) % count) + 3];
     const below = data[4 * ((i + count - width) % count) + 3];
     along += Math.abs(next - h);
@@ -270,8 +317,9 @@ it("keeps the locks long along the hair and averages their reflected slopes to n
 });
 
 it("shares the same coat tile across a field and disposes it after the last horse leaves", () => {
-  const first = acquireHorseFur(), second = acquireHorseFur();
-  const disposed = jest.fn();
+  const first = acquireHorseFur(),
+    second = acquireHorseFur();
+  const disposed = vi.fn();
   first.texture.addEventListener("dispose", disposed);
   expect(second.texture).toBe(first.texture);
   first.dispose();
@@ -281,7 +329,8 @@ it("shares the same coat tile across a field and disposes it after the last hors
 
   const replay = acquireHorseFur();
   expect(replay.texture).not.toBe(first.texture);
-  const previous = textureImage(first.texture).data, current = textureImage(replay.texture).data;
+  const previous = textureImage(first.texture).data,
+    current = textureImage(replay.texture).data;
   expect(current.length).toBe(previous.length);
   expect(current.every((value, i) => value === previous[i])).toBe(true);
   expect(replay.texture.generateMipmaps).toBe(true);

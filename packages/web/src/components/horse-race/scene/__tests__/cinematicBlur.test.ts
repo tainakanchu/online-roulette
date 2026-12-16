@@ -1,7 +1,8 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { broadcastCocScale, CinemaGradePass, CinematicBlurPass } from "../postprocess";
 
-jest.mock("three/examples/jsm/postprocessing/Pass.js", () => ({
+vi.mock("three/examples/jsm/postprocessing/Pass.js", () => ({
   Pass: class {},
   FullScreenQuad: class {
     render() {}
@@ -70,7 +71,7 @@ it.each([10, 16])("追走中の露光は描画間隔に追従し、カット時�
   const camera = new THREE.PerspectiveCamera(6, 16 / 9, 0.1, 900);
   const depth = new THREE.Texture();
   const buffer = new THREE.WebGLRenderTarget(64, 36);
-  const renderer = { setRenderTarget: jest.fn(), copyFramebufferToTexture: jest.fn() } as unknown as THREE.WebGLRenderer;
+  const renderer = { setRenderTarget: vi.fn(), copyFramebufferToTexture: vi.fn() } as unknown as THREE.WebGLRenderer;
   const pass = new CinematicBlurPass(camera, depth, samples);
   pass.temporalSampling = true;
   const u = pass["material"].uniforms;

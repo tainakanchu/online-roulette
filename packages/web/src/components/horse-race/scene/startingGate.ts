@@ -123,7 +123,7 @@ function gateSigns(numbers: number[]) {
         ctx.arc(x + dx, y, 4.8, 0, Math.PI * 2);
         ctx.fill();
         ctx.fillStyle = "#eee5bc";
-        ctx.fillRect(x + dx-2, y-3, 4, 3);
+        ctx.fillRect(x + dx - 2, y - 3, 4, 3);
       }
     }
   });
@@ -140,26 +140,44 @@ function signFinish(map: THREE.CanvasTexture) {
   material.onBeforeCompile = shader => {
     shader.uniforms.uFinish = { value: getGateDetail() };
     const coord = "centroid varying vec2 vSign;\n";
-    shader.vertexShader = coord + shader.vertexShader.replace("#include <begin_vertex>", `
+    shader.vertexShader =
+      coord +
+      shader.vertexShader.replace(
+        "#include <begin_vertex>",
+        `
       #include <begin_vertex>
       vSign = position.zy;
-    `);
-    shader.fragmentShader = coord + "uniform sampler3D uFinish;\n" + BUMP_GLSL + shader.fragmentShader
-      .replace("#include <color_fragment>", `
+    `
+      );
+    shader.fragmentShader =
+      coord +
+      "uniform sampler3D uFinish;\n" +
+      BUMP_GLSL +
+      shader.fragmentShader
+        .replace(
+          "#include <color_fragment>",
+          `
         #include <color_fragment>
         vec4 paint = texture(uFinish, vec3(vSign.x * 0.19, vSign.y * 0.58, vSign.x * 0.77));
         float letters = step(4.2, vSign.y) * smoothstep(0.18, 0.53, diffuseColor.b);
         float wash = smoothstep(0.28, 0.81, paint.b);
         diffuseColor.rgb *= (1.0 - 0.24 * wash + 0.11 * (paint.g - 0.5));
-      `)
-      .replace("#include <roughnessmap_fragment>", `
+      `
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          `
         #include <roughnessmap_fragment>
         roughnessFactor += 0.16 * wash + 0.11 * letters;
-      `)
-      .replace("#include <normal_fragment_maps>", `
+      `
+        )
+        .replace(
+          "#include <normal_fragment_maps>",
+          `
         #include <normal_fragment_maps>
         normal = bumpNormal(-vViewPosition, normal, 0.0038 * letters + 0.0015 * paint.a);
-      `);
+      `
+        );
   };
   return material;
 }
@@ -283,7 +301,9 @@ export class StartingGate {
         // 枠入り確認ランプ。点いている間はブルームで少し光って見える明るさ、消えている間は暗い赤のレンズ
         material = new THREE.MeshStandardMaterial({ color: "#ef1c0d", emissive: "#ff1809", roughness: 0.21 });
         material.onBeforeCompile = shader => {
-          shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", `
+          shader.fragmentShader = shader.fragmentShader.replace(
+            "#include <emissivemap_fragment>",
+            `
             #include <emissivemap_fragment>
             // A bright reflector centre behind a darker glass shoulder.
             float lens = clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
@@ -291,7 +311,8 @@ export class StartingGate {
             float ring = 1.0 - smoothstep(0.018, 0.108, abs(lens - 0.83));
             totalEmissiveRadiance *= 0.065 + 0.63 * pow(lens, 3.6) + 0.35 * ring;
             totalEmissiveRadiance.g += 0.059 * totalEmissiveRadiance.r * pow(lens, 18.0);
-          `);
+          `
+          );
         };
         this.applyLamp(material as THREE.MeshStandardMaterial);
         break;
@@ -315,37 +336,55 @@ export class StartingGate {
       for (const part of node.parts) {
         if (part.materialName === "GateSign") continue;
         // Only the end frames have tyres. Keep the rubber lamp surrounds.
-        if (part.materialName === "GateRubber" && (node === model.endFrameLeft || node === model.endFrameRight)) continue;
+        if (part.materialName === "GateRubber" && (node === model.endFrameLeft || node === model.endFrameRight))
+          continue;
         // Replace the flat red end cap with a convex glass lens. The bezel
         // and wiring retain the partition's original position and timing.
-        const geometry = part.materialName === "GateLamp"
-          ? new THREE.SphereGeometry(1, 20, 7, 0, 2*Math.PI, 0, Math.PI/2)
-            .scale(0.071, 0.046, 0.071).rotateZ(-Math.PI/2)
-            .translate(STALL_FRONT + 0.202, 3.21, position.z).deleteAttribute("uv")
-          : part.geometry.clone().applyMatrix4(this.matrix);
+        const geometry =
+          part.materialName === "GateLamp"
+            ? new THREE.SphereGeometry(1, 20, 7, 0, 2 * Math.PI, 0, Math.PI / 2)
+                .scale(0.071, 0.046, 0.071)
+                .rotateZ(-Math.PI / 2)
+                .translate(STALL_FRONT + 0.202, 3.21, position.z)
+                .deleteAttribute("uv")
+            : part.geometry.clone().applyMatrix4(this.matrix);
         const list = staticParts.get(part.materialName) ?? [];
         list.push(geometry);
         staticParts.set(part.materialName, list);
       }
     };
-    const header = gateEnamel(lanes.length * laneWidth, GATE_HEADER.height, lanes.length)
-      .translate(STALL_FRONT + GATE_HEADER.forward, GATE_HEADER.y, (top + bottom) * 0.5);
+    const header = gateEnamel(lanes.length * laneWidth, GATE_HEADER.height, lanes.length).translate(
+      STALL_FRONT + GATE_HEADER.forward,
+      GATE_HEADER.y,
+      (top + bottom) * 0.5
+    );
     const label = header.getAttribute("uv");
     for (let i = 0; i < label.count; i++) label.setY(i, 0.804 + label.getY(i) * 0.193);
     signs.push(header);
     lanes.forEach((z, bay) => {
       place(model.trussBay, new THREE.Vector3(0, 0, z), true);
       place(model.signPanel, new THREE.Vector3(0, 0, z), true);
-      const plate = gateEnamel(NUMBER_PLATE.width, NUMBER_PLATE.height, 1)
-        .translate(STALL_FRONT + NUMBER_PLATE.forward, NUMBER_PLATE.y, z);
+      const plate = gateEnamel(NUMBER_PLATE.width, NUMBER_PLATE.height, 1).translate(
+        STALL_FRONT + NUMBER_PLATE.forward,
+        NUMBER_PLATE.y,
+        z
+      );
       const uv = plate.getAttribute("uv");
       for (let i = 0; i < uv.count; i++) {
         uv.setXY(i, (bay + uv.getX(i)) / lanes.length, 0.01 + 0.78 * uv.getY(i));
       }
       signs.push(plate);
       // 後扉は閉じたまま
-      place(model.rearDoorLeft, new THREE.Vector3(model.rearDoorLeft.origin.x, 0, z + model.rearDoorLeft.origin.z * scaleZ), true);
-      place(model.rearDoorRight, new THREE.Vector3(model.rearDoorRight.origin.x, 0, z + model.rearDoorRight.origin.z * scaleZ), true);
+      place(
+        model.rearDoorLeft,
+        new THREE.Vector3(model.rearDoorLeft.origin.x, 0, z + model.rearDoorLeft.origin.z * scaleZ),
+        true
+      );
+      place(
+        model.rearDoorRight,
+        new THREE.Vector3(model.rearDoorRight.origin.x, 0, z + model.rearDoorRight.origin.z * scaleZ),
+        true
+      );
     });
     // 仕切りは馬房の境目ごと（頭数 + 1 枚）。厚みは変えない
     for (let i = 0; i <= lanes.length; i += 1) {
@@ -356,7 +395,7 @@ export class StartingGate {
     this.addFrameDetails(lanes, top, bottom, laneWidth, staticParts);
     for (const [name, geometries] of staticParts) {
       const merged = mergeGeometries(geometries);
-      geometries.forEach((g) => g.dispose());
+      geometries.forEach(g => g.dispose());
       if (!merged) continue;
       const mesh = new THREE.Mesh(this.track(merged), this.material(name));
       mesh.castShadow = true;
@@ -372,8 +411,14 @@ export class StartingGate {
     const steel = this.track(gateLeafFinish(getGateDetail()));
     for (const [node, openAngle] of doors) {
       const side = Math.sign(openAngle);
-      const hinges = lanes.map((z) => new THREE.Vector3(node.origin.x + GATE_PIN.forward, node.origin.y,
-        z + (node.origin.z + side * GATE_PIN.lateral) * scaleZ));
+      const hinges = lanes.map(
+        z =>
+          new THREE.Vector3(
+            node.origin.x + GATE_PIN.forward,
+            node.origin.y,
+            z + (node.origin.z + side * GATE_PIN.lateral) * scaleZ
+          )
+      );
       const geometry = this.track(gateLeaf(side));
       const mesh = this.track(new THREE.InstancedMesh(geometry, steel, lanes.length));
       mesh.castShadow = mesh.receiveShadow = true;
@@ -384,8 +429,13 @@ export class StartingGate {
     this.apply();
   }
 
-  private addFrameDetails(lanes: number[], top: number, bottom: number, laneWidth: number,
-    parts: Map<string, THREE.BufferGeometry[]>) {
+  private addFrameDetails(
+    lanes: number[],
+    top: number,
+    bottom: number,
+    laneWidth: number,
+    parts: Map<string, THREE.BufferGeometry[]>
+  ) {
     // The GLB has no UVs on the painted parts. Batch the hardware with
     // those same parts so it gets the same sun shadows and worn finish.
     function add(name: string, geometry: THREE.BufferGeometry, x: number, y: number, z: number) {
@@ -412,29 +462,34 @@ export class StartingGate {
         wheels.setMatrixAt(index++, this.matrix.makeTranslation(x, axleHeight, axleZ));
         feet.place(x, axleZ, 1.39, 0.97, 0.88);
         fittings.jack(x, edge, side);
-        const column = edge + side*0.24;
+        const column = edge + side * 0.24;
         steel(x, 0.59, column, 0.28, 0.54, 0.29);
-        for (const y of [0.42, 0.75, 3.69, 4.10]) {
-          for (const sign of [-1, 1]) bolt(x + 0.155, y, column + sign*0.08, 0.016);
+        for (const y of [0.42, 0.75, 3.69, 4.1]) {
+          for (const sign of [-1, 1]) bolt(x + 0.155, y, column + sign * 0.08, 0.016);
         }
         // The polished piston slides into the green sleeve above the jack.
         add("GateWhite", new THREE.CylinderGeometry(0.046, 0.046, 0.49, 10), x + 0.128, 1.29, column);
         add("GateGreen", new THREE.CylinderGeometry(0.077, 0.077, 0.93, 10), x + 0.128, 1.95, column);
-        for (const y of [1.52, 2.38]) steel(x+0.086, y, column, 0.29, 0.078, 0.227);
+        for (const y of [1.52, 2.38]) steel(x + 0.086, y, column, 0.29, 0.078, 0.227);
       }
     }
     for (let i = 0; i <= lanes.length; i++) {
-      const z = top - i*laneWidth;
+      const z = top - i * laneWidth;
       feet.place(0, z, 6.48, 1.11, 0.43, 0.56);
       for (const x of [STALL_FRONT, 0, STALL_BACK]) feet.place(x, z, 0.71, 0.57, 0.79);
       steel(STALL_FRONT + 0.074, 3.85, z, 0.053, 0.59, 0.13);
       fittings.lamp(STALL_FRONT, z);
-      add("GateRubber", new THREE.TorusGeometry(0.077, 0.009, 5, 20).rotateY(Math.PI/2),
-        STALL_FRONT + 0.202, 3.21, z);
+      add(
+        "GateRubber",
+        new THREE.TorusGeometry(0.077, 0.009, 5, 20).rotateY(Math.PI / 2),
+        STALL_FRONT + 0.202,
+        3.21,
+        z
+      );
       for (const y of [3.63, 4.11]) bolt(STALL_FRONT + 0.115, y, z, 0.016);
       steel(STALL_FRONT + 0.052, 2.68, z, 0.066, 0.071, 0.147);
       // Forks hold both moving barrels without crossing their sweep.
-      const span = 2 * GATE_PIN.lateral * laneWidth / MODULE_PITCH + 0.08;
+      const span = (2 * GATE_PIN.lateral * laneWidth) / MODULE_PITCH + 0.08;
       for (const y of GATE_PIN.heights) {
         for (const dy of [-0.132, 0.132]) {
           steel(STALL_FRONT + 0.097, y + dy, z, 0.091, 0.049, 0.05);
@@ -489,13 +544,20 @@ export class StartingGate {
       }
     }
     // 前扉（中央から両開き）
-    lanes.forEach((laneZ) => {
+    lanes.forEach(laneZ => {
       for (const dir of [-1, 1]) {
         const pivot = new THREE.Group();
-        pivot.position.set(STALL_FRONT + GATE_PIN.forward, 1.35,
-          laneZ + dir * (laneWidth / 2 - GATE_PIN.lateral * laneWidth / MODULE_PITCH));
+        pivot.position.set(
+          STALL_FRONT + GATE_PIN.forward,
+          1.35,
+          laneZ + dir * (laneWidth / 2 - (GATE_PIN.lateral * laneWidth) / MODULE_PITCH)
+        );
         const door = add(new THREE.BoxGeometry(0.06, 1.1, laneWidth / 2 - 0.08), whiteMat, pivot);
-        door.position.set(0.089 - GATE_PIN.forward, 0, -dir * (laneWidth / 4 - GATE_PIN.lateral * laneWidth / MODULE_PITCH));
+        door.position.set(
+          0.089 - GATE_PIN.forward,
+          0,
+          -dir * (laneWidth / 4 - (GATE_PIN.lateral * laneWidth) / MODULE_PITCH)
+        );
         this.group.add(pivot);
         this.simpleDoors.push({ pivot, dir });
       }
@@ -552,7 +614,7 @@ export class StartingGate {
     for (const { pivot, dir } of this.simpleDoors) {
       // Match the model even when it loads in the middle of the start:
       // the simple pivot's sign denotes its side, not its swing direction.
-      pivot.rotation.y = -dir * eased * Math.PI / 2;
+      pivot.rotation.y = (-dir * eased * Math.PI) / 2;
     }
     const scale = new THREE.Vector3();
     for (const { mesh, hinges, openAngle, scaleZ } of this.modelDoors) {
@@ -567,6 +629,6 @@ export class StartingGate {
   }
 
   dispose() {
-    this.disposables.forEach((d) => d.dispose());
+    this.disposables.forEach(d => d.dispose());
   }
 }

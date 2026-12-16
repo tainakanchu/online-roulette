@@ -14,8 +14,8 @@ const FONT = `Arial, "Hiragino Sans", "Noto Sans JP", "Noto Sans TC", sans-serif
 const VIDEO_SHARE = VIDEO_WIDTH / BOARD_WIDTH;
 // Match the LED pitch on the portion carrying names, numbers and margins.
 // The live image on the left already has its own texture.
-const PANEL_HEIGHT = Math.round(VISION_HEIGHT / LED_MODULE_SIZE * LEDS_PER_MODULE);
-const PANEL_WIDTH = Math.round((VISION_WIDTH - VISION_VIDEO_WIDTH) / LED_MODULE_SIZE * LEDS_PER_MODULE);
+const PANEL_HEIGHT = Math.round((VISION_HEIGHT / LED_MODULE_SIZE) * LEDS_PER_MODULE);
+const PANEL_WIDTH = Math.round(((VISION_WIDTH - VISION_VIDEO_WIDTH) / LED_MODULE_SIZE) * LEDS_PER_MODULE);
 
 export interface VisionLabels extends MarginLabels {
   /** 「第」「レース」のように、レース番号の前後に付ける言葉 */
@@ -196,7 +196,8 @@ export class TurfVision {
         bool inside = all(greaterThanEqual(st, vec2(0.))) && all(lessThanEqual(st, vec2(1.)));
         gl_FragColor = inside ? texture2D(frame, st) : vec4(0., 0., 0., 1.);
       }`,
-    depthTest: false, depthWrite: false,
+    depthTest: false,
+    depthWrite: false,
   });
   private readonly programQuad = new FullScreenQuad(this.programMaterial);
   private readonly videoTarget = new THREE.WebGLRenderTarget(640, 360, { type: THREE.HalfFloatType, samples: 2 });
@@ -246,20 +247,22 @@ export class TurfVision {
 
     // 中継、写真判定、入線写真は左の 16:9 画面に切り替えて映す。
     const videoWidth = VISION_VIDEO_WIDTH;
-    this.videoMaterial = this.track(new THREE.ShaderMaterial({
-      vertexShader: VIDEO_VERTEX,
-      fragmentShader: VIDEO_FRAGMENT,
-      uniforms: {
-        uVideo: { value: this.videoTarget.texture },
-        uOverlay: { value: this.overlayTexture },
-        uFrameScale: { value: new THREE.Vector2(1, 1) },
-        uStill: { value: false },
-        uStillLevels: { value: this.stillLevels },
-        uVideoShare: { value: VIDEO_SHARE },
-        uLedDrive: { value: this.drive },
-        ...ledModuleUniforms(modules),
-      },
-    }));
+    this.videoMaterial = this.track(
+      new THREE.ShaderMaterial({
+        vertexShader: VIDEO_VERTEX,
+        fragmentShader: VIDEO_FRAGMENT,
+        uniforms: {
+          uVideo: { value: this.videoTarget.texture },
+          uOverlay: { value: this.overlayTexture },
+          uFrameScale: { value: new THREE.Vector2(1, 1) },
+          uStill: { value: false },
+          uStillLevels: { value: this.stillLevels },
+          uVideoShare: { value: VIDEO_SHARE },
+          uLedDrive: { value: this.drive },
+          ...ledModuleUniforms(modules),
+        },
+      })
+    );
     const video = new THREE.Mesh(this.track(new THREE.PlaneGeometry(videoWidth, VISION_HEIGHT)), this.videoMaterial);
     video.position.x = (videoWidth - VISION_WIDTH) / 2;
     this.videoMeshes = [video];
@@ -304,7 +307,10 @@ export class TurfVision {
     ) {
       this.panelDirty = true;
     }
-    if (s.mode !== prev.mode || (s.mode === "live" && (s.clock !== prev.clock || visibleChange(s.liveOrder, prev.liveOrder)))) {
+    if (
+      s.mode !== prev.mode ||
+      (s.mode === "live" && (s.clock !== prev.clock || visibleChange(s.liveOrder, prev.liveOrder)))
+    ) {
       this.overlayDirty = true;
     }
     if (s.mode !== prev.mode) this.selectFrame();
@@ -337,7 +343,9 @@ export class TurfVision {
    */
   setPhoto(texture: THREE.Texture, marks: PhotoMark[], judgeX: number) {
     const changed =
-      texture !== this.photoTexture || judgeX !== this.judgeX || marks.length !== this.photoMarks.length ||
+      texture !== this.photoTexture ||
+      judgeX !== this.judgeX ||
+      marks.length !== this.photoMarks.length ||
       marks.some((mark, i) => mark.index !== this.photoMarks[i].index || mark.x !== this.photoMarks[i].x);
     this.photoTexture = texture;
     this.photoMarks = marks;
@@ -366,7 +374,7 @@ export class TurfVision {
   /** During the finish, the infield screen takes the same live feed as the broadcast truck. */
   copyBroadcast(renderer: THREE.WebGLRenderer, source: THREE.WebGLRenderTarget) {
     const previous = renderer.getRenderTarget();
-    const ratio = (source.width / source.height) / (this.videoTarget.width / this.videoTarget.height);
+    const ratio = source.width / source.height / (this.videoTarget.width / this.videoTarget.height);
     this.programMaterial.uniforms.frame.value = source.texture;
     this.programMaterial.uniforms.scale.value.set(Math.max(1, 1 / ratio), Math.max(1, ratio));
     renderer.setRenderTarget(this.videoTarget);
@@ -398,7 +406,7 @@ export class TurfVision {
     this.drive.setScalar(1.34 - 0.34 * cloud);
     // Linear midtone and peak white gains for the developed photo only.
     // Leave headroom for the reflection from the glass and module gain.
-    this.stillLevels.set(0.70 - 0.025 * cloud, 0.97 - 0.055 * cloud);
+    this.stillLevels.set(0.7 - 0.025 * cloud, 0.97 - 0.055 * cloud);
   }
 
   /** 変わった所の Canvas を描き直す（毎フレーム呼んでよい） */
@@ -497,6 +505,6 @@ export class TurfVision {
   dispose() {
     this.programMaterial.dispose();
     this.programQuad.dispose();
-    this.disposables.forEach((d) => d.dispose());
+    this.disposables.forEach(d => d.dispose());
   }
 }

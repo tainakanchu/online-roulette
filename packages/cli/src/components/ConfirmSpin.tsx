@@ -13,13 +13,7 @@ interface ConfirmSpinProps {
   renderOptions?: (options: string[]) => ReactNode;
 }
 
-export const ConfirmSpin = ({
-  options,
-  onShuffle,
-  onSpin,
-  actionLabel = "spin",
-  renderOptions,
-}: ConfirmSpinProps) => {
+export const ConfirmSpin = ({ options, onShuffle, onSpin, actionLabel = "spin", renderOptions }: ConfirmSpinProps) => {
   useInput((input, key) => {
     if (input === "s" || input === "S") {
       onShuffle(shuffleArray(options));

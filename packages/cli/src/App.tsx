@@ -8,13 +8,7 @@ import { Result } from "./components/Result.js";
 import { GroupDivision } from "./components/GroupDivision.js";
 import { BattleRun } from "./components/BattleRun.js";
 import { HorseRace, RaceCard } from "./components/HorseRace.js";
-import {
-  groupCountFor,
-  limitHorses,
-  minItemsFor,
-  type Mode,
-  type Settings,
-} from "./lib/config.js";
+import { groupCountFor, limitHorses, minItemsFor, type Mode, type Settings } from "./lib/config.js";
 import { buildRaceField } from "./lib/race.js";
 
 type Phase = "input" | "confirm" | "shuffling" | "running" | "result";
@@ -105,20 +99,14 @@ export const App = ({ mode, options: initialOptions, settings }: AppProps) => {
           actionLabel={ACTION_LABELS[mode]}
           renderOptions={
             mode === "race"
-              ? () => (
-                  <RaceCard field={raceField} distance={settings.distance} overflow={raceOverflow} />
-                )
+              ? () => <RaceCard field={raceField} distance={settings.distance} overflow={raceOverflow} />
               : undefined
           }
         />
       )}
 
       {phase === "shuffling" && (
-        <ShuffleAnimation
-          options={options}
-          shuffleCount={shuffleCount}
-          onComplete={handleShuffleComplete}
-        />
+        <ShuffleAnimation options={options} shuffleCount={shuffleCount} onComplete={handleShuffleComplete} />
       )}
 
       {phase === "running" && mode === "roulette" && (

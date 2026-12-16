@@ -100,12 +100,7 @@ const torusDelta = (val: number, center: number, period: number) => {
  * ボクセルごとに関数呼び出しを行って格子点を参照・補間する方式では、
  * 26 万回の関数呼び出しオーバーヘッドで生成時間が 100ms を超えてしまうため。
  */
-const createPeriodicNoise3D = (
-  gridX: number,
-  gridY: number,
-  gridZ: number,
-  random: () => number
-): Float32Array => {
+const createPeriodicNoise3D = (gridX: number, gridY: number, gridZ: number, random: () => number): Float32Array => {
   const lattice = Float32Array.from({ length: gridX * gridY * gridZ }, () => random());
   const at = (gx: number, gy: number, gz: number) =>
     lattice[(wrap(gz, gridZ) * gridY + wrap(gy, gridY)) * gridX + wrap(gx, gridX)];
@@ -437,9 +432,9 @@ const createPavementTexture = (random: () => number): THREE.Data3DTexture => {
   }
 
   const avgR = sumR / VOXELS_3D;
-  const scaleR = (127.5 / 255) / (avgR || 1);
+  const scaleR = 127.5 / 255 / (avgR || 1);
   const avgA = sumA / VOXELS_3D;
-  const scaleA = (127.5 / 255) / (avgA || 1);
+  const scaleA = 127.5 / 255 / (avgA || 1);
 
   const data = new Uint8Array(VOXELS_3D * 4);
   for (let i = 0; i < VOXELS_3D; i += 1) {
@@ -464,7 +459,8 @@ export function mapAmbulanceGlass(geometry: THREE.BufferGeometry) {
   const uv = new THREE.BufferAttribute(new Float32Array(2 * pos.count), 2);
   for (let i = 0; i < pos.count; i++) {
     const z = pos.getZ(i);
-    let x = pos.getX(i), y = pos.getY(i);
+    let x = pos.getX(i),
+      y = pos.getY(i);
     // Both end panes stop inside the pillars. The tapered side glass
     // remains outside |z|=1.22 all the way to the roof.
     if (Math.abs(z) < 1.22) {
@@ -486,7 +482,8 @@ export function mapAmbulanceGlass(geometry: THREE.BufferGeometry) {
 // Draw in the same local space as the van. Only the hardware is mirrored,
 // leaving the original labels legible from either side.
 function ambulancePanels(ctx: CanvasRenderingContext2D, frontLeft: boolean) {
-  const sx = AMBULANCE_WIDTH / (VAN.nose - VAN.tail), sy = AMBULANCE_HEIGHT / (VAN.roof - VAN.sill);
+  const sx = AMBULANCE_WIDTH / (VAN.nose - VAN.tail),
+    sy = AMBULANCE_HEIGHT / (VAN.roof - VAN.sill);
   ctx.save();
   ctx.setTransform(frontLeft ? -sx : sx, 0, 0, -sy, sx * (frontLeft ? VAN.nose : -VAN.tail), sy * VAN.roof);
   ctx.lineJoin = "round";
@@ -505,11 +502,11 @@ function ambulancePanels(ctx: CanvasRenderingContext2D, frontLeft: boolean) {
   ctx.fillRect(-3.08, 2.125, 2.48, 0.027);
   ctx.beginPath();
   ctx.roundRect(-3.11, 0.88, 4.1, 2.18, 0.085);
-  ctx.roundRect(-0.61, 0.88, 1.60, 2.18, 0.07);
+  ctx.roundRect(-0.61, 0.88, 1.6, 2.18, 0.07);
   ctx.moveTo(1.06, 0.88);
   ctx.lineTo(1.06, 3.06);
   ctx.lineTo(2.49, 3.06);
-  ctx.lineTo(3.04, 2.10);
+  ctx.lineTo(3.04, 2.1);
   ctx.lineTo(2.96, 0.89);
   ctx.closePath();
   seam(0.024);
@@ -555,10 +552,10 @@ function ambulancePanels(ctx: CanvasRenderingContext2D, frontLeft: boolean) {
   ctx.fillStyle = "#10161a";
   ctx.beginPath();
   ctx.roundRect(1.25, 2.13, 0.42, 0.42, 0.09);
-  ctx.roundRect(1.30, 2.52, 0.26, 0.26, 0.07);
+  ctx.roundRect(1.3, 2.52, 0.26, 0.26, 0.07);
   ctx.fill();
   ctx.fillRect(2.39, 2.13, 0.48, 0.12);
-  ctx.fillRect(2.48, 2.12, 0.043, 0.80);
+  ctx.fillRect(2.48, 2.12, 0.043, 0.8);
   ctx.restore();
 }
 
@@ -584,9 +581,9 @@ const createAmbulanceLivery = (frontSide: "left" | "right" = "left"): THREE.Canv
   const body = ctx.createLinearGradient(0, 0, 0, AMBULANCE_HEIGHT);
   body.addColorStop(0, "#b4bdc4");
   body.addColorStop(0.04, "#ffffff");
-  body.addColorStop(0.40, "#d4dadd");
+  body.addColorStop(0.4, "#d4dadd");
   body.addColorStop(0.45, "#fafbfb");
-  body.addColorStop(0.80, "#d1d5d3");
+  body.addColorStop(0.8, "#d1d5d3");
   body.addColorStop(1, "#89918a");
   ctx.fillStyle = body;
   ctx.fillRect(0, 0, AMBULANCE_WIDTH, AMBULANCE_HEIGHT);
@@ -603,7 +600,7 @@ const createAmbulanceLivery = (frontSide: "left" | "right" = "left"): THREE.Canv
   ctx.fillRect(0, waistTopY, AMBULANCE_WIDTH, waistHeight);
 
   // 3. 細い赤ライン (v = 0.48〜0.50)
-  const stripeTopY = AMBULANCE_HEIGHT * (1.0 - 0.50);
+  const stripeTopY = AMBULANCE_HEIGHT * (1.0 - 0.5);
   const stripeHeight = AMBULANCE_HEIGHT * 0.02;
   ctx.fillRect(0, stripeTopY, AMBULANCE_WIDTH, stripeHeight);
   ambulancePanels(ctx, frontSide === "left");
@@ -615,7 +612,7 @@ const createAmbulanceLivery = (frontSide: "left" | "right" = "left"): THREE.Canv
   // Art pixels are taller than they are wide on the long side panel.
   ctx.save();
   ctx.translate(emblemX, emblemY);
-  ctx.scale(1, AMBULANCE_HEIGHT * (VAN.nose - VAN.tail) / (AMBULANCE_WIDTH * (VAN.roof - VAN.sill)));
+  ctx.scale(1, (AMBULANCE_HEIGHT * (VAN.nose - VAN.tail)) / (AMBULANCE_WIDTH * (VAN.roof - VAN.sill)));
   ctx.translate(-emblemX, -emblemY);
   const emblemRadius = 28; // 直径は v で 0.22 前後（高さ 256 * 0.22 / 2 ≒ 28px）
 
@@ -653,7 +650,7 @@ const createAmbulanceLivery = (frontSide: "left" | "right" = "left"): THREE.Canv
   ctx.font = "700 35px 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("救急車", AMBULANCE_WIDTH * textU, AMBULANCE_HEIGHT * (1.0 - 0.20));
+  ctx.fillText("救急車", AMBULANCE_WIDTH * textU, AMBULANCE_HEIGHT * (1.0 - 0.2));
 
   return toCanvasTexture(canvas);
 };
@@ -699,7 +696,7 @@ const createHorseAmbulanceLivery = (frontSide: "left" | "right" = "left"): THREE
   // スリット (u 0.16〜0.29, v 0.71〜0.78) にかからない大きさ（半径 34px）
   const markU = frontSide === "left" ? 0.08 : 0.92;
   const markX = HORSE_AMBULANCE_WIDTH * markU;
-  const markY = HORSE_AMBULANCE_HEIGHT * (1.0 - 0.60);
+  const markY = HORSE_AMBULANCE_HEIGHT * (1.0 - 0.6);
   const outerR = 34;
   const innerR = 20;
   const armLen = 22;
@@ -746,7 +743,7 @@ const createHorseAmbulanceLivery = (frontSide: "left" | "right" = "left"): THREE
   ctx.font = "900 66px 'Noto Sans JP', 'Hiragino Kaku Gothic ProN', sans-serif";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText("馬運車", HORSE_AMBULANCE_WIDTH * textU, HORSE_AMBULANCE_HEIGHT * (1.0 - 0.60));
+  ctx.fillText("馬運車", HORSE_AMBULANCE_WIDTH * textU, HORSE_AMBULANCE_HEIGHT * (1.0 - 0.6));
 
   // 6. 緑の地に白い文字で「HORSE AMBULANCE」 (left: u = 0.55, right: u = 0.45, v = 0.27)
   ctx.fillStyle = "#ffffff";

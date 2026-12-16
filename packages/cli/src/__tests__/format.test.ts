@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  displayWidth,
-  formatPercent,
-  ordinal,
-  padEndDisplay,
-  padStartDisplay,
-  renderBar,
-} from "../lib/text.js";
+import { displayWidth, formatPercent, ordinal, padEndDisplay, padStartDisplay, renderBar } from "../lib/text.js";
 import { colorForIndex, toTerminalColor } from "../lib/color.js";
 import { formatGroups } from "../lib/group.js";
 import { parseItemLines } from "../lib/input.js";
@@ -33,7 +26,16 @@ describe("text helpers", () => {
     expect(formatPercent(1, 3)).toBe("33.3%");
     expect(formatPercent(0, 0)).toBe("0.0%");
     expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 101].map(ordinal)).toEqual([
-      "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "101st",
+      "1st",
+      "2nd",
+      "3rd",
+      "4th",
+      "11th",
+      "12th",
+      "13th",
+      "21st",
+      "22nd",
+      "101st",
     ]);
   });
 });

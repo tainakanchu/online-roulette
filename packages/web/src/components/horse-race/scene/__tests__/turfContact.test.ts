@@ -1,9 +1,11 @@
+import { expect, it } from "vitest";
 import { textureImage } from "./textureImage";
 import { GroundContact } from "../groundContact";
 import { TurfContact } from "../turfContact";
 
 it("projects the same yawed contact onto the grass and keeps it fixed as the patch follows the race", () => {
-  const contacts = new GroundContact(), patch = new TurfContact();
+  const contacts = new GroundContact(),
+    patch = new TurfContact();
   const { data, width } = textureImage(patch.texture);
   const at = (x: number, z: number) => {
     const uv = patch.transform;
@@ -32,7 +34,8 @@ it("projects the same yawed contact onto the grass and keeps it fixed as the pat
 });
 
 it("retains both tips of a long diagonal shadow in the grass map", () => {
-  const contacts = new GroundContact(), patch = new TurfContact();
+  const contacts = new GroundContact(),
+    patch = new TurfContact();
   const c = Math.SQRT1_2;
   contacts.ellipse(0, 0, 0, c, c, 4, 0.75, 0.48);
   patch.update(contacts, 0, 0, 0);
@@ -41,8 +44,8 @@ it("retains both tips of a long diagonal shadow in the grass map", () => {
   let error = 0;
   for (let v = -32; v < 32; v++) {
     for (let u = -32; u < 32; u++) {
-      const along = (u - v) * c / (scale * 2);
-      const across = (u + v + 1) * c / (scale * 0.375);
+      const along = ((u - v) * c) / (scale * 2);
+      const across = ((u + v + 1) * c) / (scale * 0.375);
       const pressure = 255 * 0.48 * Math.max(0, 1 - along * along - across * across);
       const index = (width / 2 + v) * width + width / 2 + u;
       error = Math.max(error, Math.abs(data[index] - pressure));
@@ -54,7 +57,8 @@ it("retains both tips of a long diagonal shadow in the grass map", () => {
 });
 
 it("keeps outlying horses from casting an infinitely clamped streak at the patch edge", () => {
-  const contacts = new GroundContact(), patch = new TurfContact();
+  const contacts = new GroundContact(),
+    patch = new TurfContact();
   contacts.begin();
   contacts.ellipse(21.5, 0, 0, 1, 0, 3.62, 1.85, 0.48);
   contacts.end();
@@ -67,7 +71,8 @@ it("keeps outlying horses from casting an infinitely clamped streak at the patch
 });
 
 it("holds the pressed stems in world space after toe-off and lets them recover independently of the runner", () => {
-  const contacts = new GroundContact(), patch = new TurfContact();
+  const contacts = new GroundContact(),
+    patch = new TurfContact();
   const { data, width } = textureImage(patch.texture);
   const at = (x: number) => {
     const uv = patch.transform;
@@ -99,7 +104,8 @@ it("holds the pressed stems in world space after toe-off and lets them recover i
 });
 
 it("remembers short, staggered toe loads between frames and clears them on a small rewind", () => {
-  const contacts = new GroundContact(), patch = new TurfContact();
+  const contacts = new GroundContact(),
+    patch = new TurfContact();
   const { data, width } = textureImage(patch.texture);
   const step = (frame: number, loaded?: number) => {
     contacts.begin();
@@ -112,7 +118,7 @@ it("remembers short, staggered toe loads between frames and clears them on a sma
   step(1, -0.95);
   step(2, 0.95);
   step(3);
-  const row = (width + 1) * width / 2;
+  const row = ((width + 1) * width) / 2;
   expect(data[row - 16]).toBeGreaterThan(210);
   expect(data[row + 15]).toBeGreaterThan(210);
   step(4);
@@ -123,7 +129,8 @@ it("remembers short, staggered toe loads between frames and clears them on a sma
 });
 
 it("resets previously pressed turf when the race clock rewinds", () => {
-  const contacts = new GroundContact(), patch = new TurfContact();
+  const contacts = new GroundContact(),
+    patch = new TurfContact();
   contacts.begin();
   contacts.ellipse(0, 0, 0, 1, 0, 0.53, 0.42, 0.94);
   contacts.end();
@@ -138,7 +145,8 @@ it("resets previously pressed turf when the race clock rewinds", () => {
 });
 
 it("keeps the loaded sole clear while allowing the edges of a released imprint to recover first", () => {
-  const contacts = new GroundContact(), patch = new TurfContact();
+  const contacts = new GroundContact(),
+    patch = new TurfContact();
   const { data, width } = textureImage(patch.texture);
   const step = (time: number, planted: boolean) => {
     contacts.begin();

@@ -3,26 +3,39 @@ import type { JockeyPoseInput } from "./jockeyPose";
 import { reinProfile } from "./neckSurface";
 
 export const BIT_RING = { x: 0.533, y: -0.081, z: 0.124, radius: 0.027 } as const;
-const REIN_ANCHOR = [BIT_RING.x - BIT_RING.radius * Math.SQRT1_2, BIT_RING.y - BIT_RING.radius * Math.SQRT1_2, BIT_RING.z];
+const REIN_ANCHOR = [
+  BIT_RING.x - BIT_RING.radius * Math.SQRT1_2,
+  BIT_RING.y - BIT_RING.radius * Math.SQRT1_2,
+  BIT_RING.z,
+];
 
 // A shallow crown on each face catches a narrow reflection as the flat
 // 16 mm strap rolls. The rubber near the hand is slightly thicker.
 // Each entry holds the section position and corresponding outward normal.
 const section = [
-  [1, 0, 1, 0], [0.91, 0.84, 0.58, 0.815], [0.72, 1, 0.105, 0.9945], [0, 1.14, 0, 1],
-  [-0.72, 1, -0.105, 0.9945], [-0.91, 0.84, -0.58, 0.815], [-1, 0, -1, 0],
-  [-0.91, -0.84, -0.58, -0.815], [-0.72, -1, -0.105, -0.9945], [0, -1.14, 0, -1],
-  [0.72, -1, 0.105, -0.9945], [0.91, -0.84, 0.58, -0.815],
+  [1, 0, 1, 0],
+  [0.91, 0.84, 0.58, 0.815],
+  [0.72, 1, 0.105, 0.9945],
+  [0, 1.14, 0, 1],
+  [-0.72, 1, -0.105, 0.9945],
+  [-0.91, 0.84, -0.58, 0.815],
+  [-1, 0, -1, 0],
+  [-0.91, -0.84, -0.58, -0.815],
+  [-0.72, -1, -0.105, -0.9945],
+  [0, -1.14, 0, -1],
+  [0.72, -1, 0.105, -0.9945],
+  [0.91, -0.84, 0.58, -0.815],
 ];
 // Keep the dense samples at the bit and glove. Subdivide the leather
 // across the neck too: a long chord cuts back into the jugular ridge
 // even when both its ends rest comfortably on the surface.
 const fraction = Array.from({ length: 21 }, (_, i) => i)
-  .flatMap(i => i >= 4 && i < 11 ? [i, i + 1 / 3, i + 2 / 3] : [i])
-  .map(i => 0.5 * (1 - Math.cos(i * Math.PI / 20)))
+  .flatMap(i => (i >= 4 && i < 11 ? [i, i + 1 / 3, i + 2 / 3] : [i]))
+  .map(i => 0.5 * (1 - Math.cos((i * Math.PI) / 20)))
   // Support both lips of the moulded rubber socket even when the
   // hand is far forward and the leather runs almost edge-on.
-  .concat(0.479, 0.481, 0.487, 0.489).sort((a, b) => a - b);
+  .concat(0.479, 0.481, 0.487, 0.489)
+  .sort((a, b) => a - b);
 const gripProfile = fraction.map(t => {
   // The turned lip stands a little proud of the stippled handle.
   if (t <= 0.479) return 1;
@@ -36,10 +49,13 @@ const shadowRows = [0, 0.14, 0.25, 0.34, 0.42, 0.58].map(t => fraction.findIndex
 // Ease the rubber out from beneath the curled fingers over the first few cm.
 const fingerCurve = fraction.map(t => 76 * t * Math.exp(-28 * t));
 const fold = Array.from({ length: 8 }, (_, i) => {
-  const a = Math.min(i + 1, 6) * Math.PI / 6;
-  return { forward: i < 6 ? Math.sin(a) * 0.007 : i === 6 ? -0.022 : -0.070,
+  const a = (Math.min(i + 1, 6) * Math.PI) / 6;
+  return {
+    forward: i < 6 ? Math.sin(a) * 0.007 : i === 6 ? -0.022 : -0.07,
     out: i < 6 ? Math.cos(a) * 0.007 : -0.002,
-    sin: Math.sin(a), cos: Math.cos(a) };
+    sin: Math.sin(a),
+    cos: Math.cos(a),
+  };
 });
 const strapRows = spans + 1 + fold.length;
 const bridgeSpans = 8;
@@ -47,8 +63,12 @@ const bridgeSpans = 8;
 // measured on the last tangent, independent of how far the hand reaches.
 // [axial offset, section scale, tilt of the normal toward the ring]
 const keeper = [
-  [-0.0044, 0.74, -1.45], [-0.0045, 0.93, -1.09], [-0.0035, 1, -0.24],
-  [0.0035, 1, 0.24], [0.0045, 0.93, 1.09], [0.0044, 0.74, 1.45],
+  [-0.0044, 0.74, -1.45],
+  [-0.0045, 0.93, -1.09],
+  [-0.0035, 1, -0.24],
+  [0.0035, 1, 0.24],
+  [0.0045, 0.93, 1.09],
+  [0.0044, 0.74, 1.45],
 ].map(([offset, scale, tilt]) => ({ offset, scale, sin: Math.sin(tilt), cos: Math.cos(tilt) }));
 const keeperStart = strapRows + bridgeSpans + 1;
 const rows = keeperStart + keeper.length;
@@ -70,20 +90,32 @@ export class Reins {
   private readonly positions = new THREE.BufferAttribute(new Float32Array(2 * rows * n * 3), 3);
   private readonly normals = new THREE.BufferAttribute(new Float32Array(2 * rows * n * 3), 3);
 
-  constructor(material: THREE.Material, private readonly skin?: THREE.SkinnedMesh, private readonly shadow?: THREE.Vector3[]) {
+  constructor(
+    material: THREE.Material,
+    private readonly skin?: THREE.SkinnedMesh,
+    private readonly shadow?: THREE.Vector3[]
+  ) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", this.positions.setUsage(THREE.DynamicDrawUsage));
     g.setAttribute("normal", this.normals.setUsage(THREE.DynamicDrawUsage));
-    const uv: number[] = [], indices: number[] = [];
+    const uv: number[] = [],
+      indices: number[] = [];
     for (let side = 0; side < 2; side++) {
       for (let row = 0; row < rows; row++) {
         const start = (side * rows + row) * n;
-        const distance = row >= keeperStart ? 1.61 + keeper[row - keeperStart].offset
-          : row >= strapRows ? 1.23 + 0.24 * (row - strapRows) / bridgeSpans
-          : row <= spans ? 1.22 * (1 - fraction[row])
-          : row <= spans + 6 ? (row - spans) * 0.0037 : 0.022 - fold[row - spans - 1].forward;
+        const distance =
+          row >= keeperStart
+            ? 1.61 + keeper[row - keeperStart].offset
+            : row >= strapRows
+              ? 1.23 + (0.24 * (row - strapRows)) / bridgeSpans
+              : row <= spans
+                ? 1.22 * (1 - fraction[row])
+                : row <= spans + 6
+                  ? (row - spans) * 0.0037
+                  : 0.022 - fold[row - spans - 1].forward;
         for (let j = 0; j < n; j++) {
-          const a = start + j, b = start + (j + 1) % n;
+          const a = start + j,
+            b = start + ((j + 1) % n);
           if (row + 1 !== strapRows && row + 1 !== keeperStart && row + 1 < rows) {
             indices.push(a, b, a + n, b, b + n, a + n);
           }
@@ -100,12 +132,22 @@ export class Reins {
   private writeSection(row: number, grip: number) {
     const { centre, up, normal, positions, normals } = this;
     for (let j = 0; j < n; j++) {
-      const s = section[j], y = s[0] * (0.008 + grip * 0.001), z = s[1] * (0.0018 + grip * 0.0013);
+      const s = section[j],
+        y = s[0] * (0.008 + grip * 0.001),
+        z = s[1] * (0.0018 + grip * 0.0013);
       const index = row * n + j;
-      positions.setXYZ(index, centre.x + up.x * y + normal.x * z,
-        centre.y + up.y * y + normal.y * z, centre.z + up.z * y + normal.z * z);
-      normals.setXYZ(index, up.x * s[2] + normal.x * s[3],
-        up.y * s[2] + normal.y * s[3], up.z * s[2] + normal.z * s[3]);
+      positions.setXYZ(
+        index,
+        centre.x + up.x * y + normal.x * z,
+        centre.y + up.y * y + normal.y * z,
+        centre.z + up.z * y + normal.z * z
+      );
+      normals.setXYZ(
+        index,
+        up.x * s[2] + normal.x * s[3],
+        up.y * s[2] + normal.y * s[3],
+        up.z * s[2] + normal.z * s[3]
+      );
     }
   }
 
@@ -113,14 +155,26 @@ export class Reins {
     const { tangent, up, across, normal, centre, positions, normals } = this;
     for (let i = 0; i < keeper.length; i++) {
       const { offset, scale, sin, cos } = keeper[i];
-      centre.copy(this.path[spans]).addScaledVector(tangent, offset - 0.055).addScaledVector(across, side * 0.0017);
+      centre
+        .copy(this.path[spans])
+        .addScaledVector(tangent, offset - 0.055)
+        .addScaledVector(across, side * 0.0017);
       for (let j = 0; j < n; j++) {
         const [y, z, ny, nz] = section[j];
-        const a = 0.00965 * scale * y, b = 0.00685 * scale * z;
+        const a = 0.00965 * scale * y,
+          b = 0.00685 * scale * z;
         const k = (start + i) * n + j;
-        positions.setXYZ(k, centre.x + a * up.x + b * across.x,
-          centre.y + a * up.y + b * across.y, centre.z + a * up.z + b * across.z);
-        normal.copy(up).multiplyScalar(cos * ny).addScaledVector(across, cos * nz).addScaledVector(tangent, sin);
+        positions.setXYZ(
+          k,
+          centre.x + a * up.x + b * across.x,
+          centre.y + a * up.y + b * across.y,
+          centre.z + a * up.z + b * across.z
+        );
+        normal
+          .copy(up)
+          .multiplyScalar(cos * ny)
+          .addScaledVector(across, cos * nz)
+          .addScaledVector(tangent, sin);
         normals.setXYZ(k, normal.x, normal.y, normal.z);
       }
     }
@@ -134,9 +188,10 @@ export class Reins {
     let count = 0;
     for (let i = 0; i <= spans; i++) {
       while (count > 1) {
-        const a = supports[count - 2], b = supports[count - 1];
-        const turn = (path[i].z - path[b].z) * (fraction[b] - fraction[a])
-          - (path[b].z - path[a].z) * (fraction[i] - fraction[b]);
+        const a = supports[count - 2],
+          b = supports[count - 1];
+        const turn =
+          (path[i].z - path[b].z) * (fraction[b] - fraction[a]) - (path[b].z - path[a].z) * (fraction[i] - fraction[b]);
         if (side * turn < 0) break;
         count--;
       }
@@ -145,16 +200,20 @@ export class Reins {
     // A taut string would kink at each support. Round the leather over
     // those points without ever shrinking its clearance. Measure outward
     // displacement from the straight line between the two fixed ends.
-    const grip = path[0].z, bit = path[spans].z;
+    const grip = path[0].z,
+      bit = path[spans].z;
     // On the falling side the best contact lies behind the row being
     // written. Keep those support heights separate from the rounded path.
     for (let i = 1; i < count; i++) {
       const b = supports[i];
       heights[i] = side * (path[b].z - lerp(grip, bit, fraction[b]));
     }
-    let row = 1, from = 0, height = 0;
+    let row = 1,
+      from = 0,
+      height = 0;
     for (let i = 1; i < count; i++) {
-      const b = supports[i], to = fraction[b];
+      const b = supports[i],
+        to = fraction[b];
       const end = heights[i];
       const slope = (end - height) / (to - from);
       for (; row < spans; row++) {
@@ -175,9 +234,14 @@ export class Reins {
     }
   }
 
-  pose(neck: THREE.Group, head: THREE.Group, hands: readonly [THREE.Vector3, THREE.Vector3],
-    motion?: Pick<JockeyPoseInput, "phase" | "speed" | "runOut" | "turnLean">) {
-    neck.updateMatrix(); head.updateMatrix();
+  pose(
+    neck: THREE.Group,
+    head: THREE.Group,
+    hands: readonly [THREE.Vector3, THREE.Vector3],
+    motion?: Pick<JockeyPoseInput, "phase" | "speed" | "runOut" | "turnLean">
+  ) {
+    neck.updateMatrix();
+    head.updateMatrix();
     const m = neck.matrix.elements;
     const contact = this.skin && reinProfile(this.skin.geometry);
     const volume = this.skin ? this.skin.morphTargetInfluences![this.skin.morphTargetDictionary!.volume] : 0;
@@ -185,17 +249,23 @@ export class Reins {
     const { path, tangent, up, across, normal, centre } = this;
     const bit = path[spans];
     const running = smoothstep(motion?.speed ?? 0, 2, 15);
-    const stride = motion?.phase ?? 0, runOut = motion?.runOut ?? 0;
+    const stride = motion?.phase ?? 0,
+      runOut = motion?.runOut ?? 0;
     for (let k = 0; k < 2; k++) {
       const side = k * 2 - 1;
-      bit.set(REIN_ANCHOR[0], REIN_ANCHOR[1], REIN_ANCHOR[2] * side).applyMatrix4(head.matrix).applyMatrix4(neck.matrix);
+      bit
+        .set(REIN_ANCHOR[0], REIN_ANCHOR[1], REIN_ANCHOR[2] * side)
+        .applyMatrix4(head.matrix)
+        .applyMatrix4(neck.matrix);
       const hand = hands[k];
       // The rider shortens the inside rein and sends one hand a little
       // ahead of the other. Only the unloaded side can carry a deep wave.
       const phase = stride - side * 0.63;
       const distance = hand.distanceTo(bit);
-      const draw = distance - 0.5 * (hand.x - hands[1 - k].x)
-        + side * (0.19 * (motion?.turnLean ?? 0) + 0.036 * running * Math.sin(stride - 0.57));
+      const draw =
+        distance -
+        0.5 * (hand.x - hands[1 - k].x) +
+        side * (0.19 * (motion?.turnLean ?? 0) + 0.036 * running * Math.sin(stride - 0.57));
       const give = 1 - smoothstep(draw, 0.965, 1.235);
       // For a shallow suspended arc, excess length is 8 * sag² / (3 * span).
       // Letting the horse run on pays out a little more, but sitting up
@@ -204,13 +274,15 @@ export class Reins {
       const excess = 0.00028 + 0.012 * give * give + 0.008 * paidOut * paidOut;
       const slack = Math.sqrt(0.375 * distance * excess);
       for (let row = 0; row < spans; row++) {
-        const t = fraction[row], sag = 4 * t * (1 - t);
+        const t = fraction[row],
+          sag = 4 * t * (1 - t);
         const p = path[row].lerpVectors(hand, bit, t);
         p.y -= 0.009 * fingerCurve[row] + slack * sag * (1 + 0.18 * give * running * Math.sin(phase - 5.3 * t));
 
         // The base of the neck blends into the moving shoulder. Use
         // a broad envelope there, then follow the actual neck surface.
-        const dx = p.x - m[12], dy = p.y - m[13];
+        const dx = p.x - m[12],
+          dy = p.y - m[13];
         // Project the whole strap point into the nodding, yawing neck.
         // On a bend the cheek can move several centimetres sideways
         // even while the glove stays on the rider's line.
@@ -244,8 +316,14 @@ export class Reins {
           centre.copy(path[row]).addScaledVector(across, side * 0.007 * smoothstep(t, 0.88, 1));
         } else {
           // Wrap through the ring and return beneath the load-bearing strap.
-          centre.copy(bit).addScaledVector(tangent, roll.forward).addScaledVector(across, side * roll.out);
-          normal.copy(across).multiplyScalar(roll.cos).addScaledVector(tangent, side * roll.sin);
+          centre
+            .copy(bit)
+            .addScaledVector(tangent, roll.forward)
+            .addScaledVector(across, side * roll.out);
+          normal
+            .copy(across)
+            .multiplyScalar(roll.cos)
+            .addScaledVector(tangent, side * roll.sin);
         }
         this.writeSection(k * rows + row, gripProfile[row] ?? 0);
       }
@@ -255,7 +333,8 @@ export class Reins {
     // under the thumbs, resting on the crest until the rider sits up.
     const [left, right] = hands;
     centre.lerpVectors(left, right, 0.5);
-    const dx = centre.x - m[12], dy = centre.y - m[13];
+    const dx = centre.x - m[12],
+      dy = centre.y - m[13];
     const crest = 0.33 - 0.2 * (dx * m[0] + dy * m[1]) - (dx * m[4] + dy * m[5]);
     const drop = 0.009 + 0.016 * runOut;
     const arch = 0.5 * (crest - drop + Math.hypot(crest + drop, 0.009));

@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { NAKAYAMA_INNER, TURF_HALF_WIDTH } from "../../../../utils/trackPath";
 import { clippedHedge, hedgeShade, jumpShade, roundBrushFence, staggerHedgeJoints } from "../hedgeProfile";
@@ -7,7 +8,8 @@ it("changes the spacing along a hedge without splitting joins or moving either e
   const direction = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
   const stations = [0, 6, 12, 18, 30, 36, 42];
   const sections = stations.map((s, i) =>
-    new THREE.Matrix4().makeRotationY(yaw + (i % 2) * Math.PI).setPosition(direction.clone().multiplyScalar(s)));
+    new THREE.Matrix4().makeRotationY(yaw + (i % 2) * Math.PI).setPosition(direction.clone().multiplyScalar(s))
+  );
   staggerHedgeJoints(sections);
   const end = (i: number, sign: number) => new THREE.Vector3((i % 2 ? -3 : 3) * sign, 0, 0).applyMatrix4(sections[i]);
   const spans = sections.map((_, i) => end(i, 1).distanceTo(end(i, -1)));
@@ -15,7 +17,12 @@ it("changes the spacing along a hedge without splitting joins or moving either e
   expect(Math.max(...spans)).toBeLessThan(8);
   expect(Math.max(...spans) - Math.min(...spans)).toBeGreaterThan(0.6); // Two original profile intervals.
   for (const i of [0, 1, 2, 4, 5]) expect(end(i, 1).distanceTo(end(i + 1, -1))).toBeLessThan(1e-6);
-  for (const [i, sign] of [[0, -1], [3, 1], [4, -1], [6, 1]]) {
+  for (const [i, sign] of [
+    [0, -1],
+    [3, 1],
+    [4, -1],
+    [6, 1],
+  ]) {
     const original = direction.clone().multiplyScalar(stations[i] + 3 * sign);
     expect(end(i, sign).distanceTo(original)).toBeLessThan(1e-6);
   }
@@ -24,9 +31,10 @@ it("changes the spacing along a hedge without splitting joins or moving either e
 it("covers the outer shoulder along Nakayama's final bend without closing a service gap", () => {
   const stations = Array.from({ length: 22 }, (_, i) => 1467 + 6 * i).filter(s => s !== 1551);
   const centers = stations.map(s => NAKAYAMA_INNER.pointAt(s, -TURF_HALF_WIDTH - 7.5));
-  const sign = (i: number) => i % 2 ? -1 : 1;
+  const sign = (i: number) => (i % 2 ? -1 : 1);
   const sections = centers.map(({ x, z, dirX, dirZ }, i) =>
-    new THREE.Matrix4().makeRotationY(Math.atan2(-dirZ, dirX) + i % 2 * Math.PI).setPosition(x, 0, z));
+    new THREE.Matrix4().makeRotationY(Math.atan2(-dirZ, dirX) + (i % 2) * Math.PI).setPosition(x, 0, z)
+  );
   const at = (i: number, end: number, z = 0) =>
     new THREE.Vector3(3 * end * sign(i), 0, z * sign(i)).applyMatrix4(sections[i]);
   const gate = stations.indexOf(1557);
@@ -35,10 +43,13 @@ it("covers the outer shoulder along Nakayama's final bend without closing a serv
   staggerHedgeJoints(sections);
   for (let i = 1; i < sections.length; i++) {
     if (i === gate) continue;
-    const p = centers[i - 1], q = centers[i];
+    const p = centers[i - 1],
+      q = centers[i];
     const axis = new THREE.Vector3(q.x - p.x, 0, q.z - p.z).normalize();
     for (const side of [-0.6, 0, 0.6]) {
-      const gap = at(i, -1, side).sub(at(i - 1, 1, side)).dot(axis);
+      const gap = at(i, -1, side)
+        .sub(at(i - 1, 1, side))
+        .dot(axis);
       expect(gap).toBeLessThan(1e-5);
       expect(gap).toBeGreaterThan(-0.11);
     }
@@ -80,10 +91,11 @@ it.each([0, 1.48, Math.PI])("grounds each jump rail and projects the brush away 
     const scale = (bamboo ? 1.8 : 1.9) / (2 * sun.y);
     expect(anchors.some(p => Math.hypot(p.x - 12 + sun.x * scale, p.z - 7 + sun.z * scale) < 1e-5)).toBe(true);
     const span = bamboo ? 0.64 : 0.96;
-    for (const x of [-span, span]) for (const z of [-2.84, 2.84]) {
-      const foot = new THREE.Vector3(x, 0, z).applyMatrix4(matrix);
-      expect(anchors.some(p => p.distanceTo(foot) < 1e-6)).toBe(true);
-    }
+    for (const x of [-span, span])
+      for (const z of [-2.84, 2.84]) {
+        const foot = new THREE.Vector3(x, 0, z).applyMatrix4(matrix);
+        expect(anchors.some(p => p.distanceTo(foot) < 1e-6)).toBe(true);
+      }
   }
 });
 
@@ -131,9 +143,12 @@ it("continues the lighting across the end caps when the next row is turned aroun
 
 it("rounds the brush fence and keeps its footing and shoots between the jump rails", () => {
   const points = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(-0.725, 0, -3), new THREE.Vector3(0.32, 1.90, 0),
-    new THREE.Vector3(0.725, 1.67, 0), new THREE.Vector3(0.725, 1.67, 3),
-    new THREE.Vector3(-0.86, 1.85, 0), new THREE.Vector3(0.86, 1.85, 0),
+    new THREE.Vector3(-0.725, 0, -3),
+    new THREE.Vector3(0.32, 1.9, 0),
+    new THREE.Vector3(0.725, 1.67, 0),
+    new THREE.Vector3(0.725, 1.67, 3),
+    new THREE.Vector3(-0.86, 1.85, 0),
+    new THREE.Vector3(0.86, 1.85, 0),
   ]);
   const pos = points.getAttribute("position");
   const root = new THREE.Vector3().fromBufferAttribute(pos, 0);
@@ -149,7 +164,12 @@ it("rounds the brush fence and keeps its footing and shoots between the jump rai
 it("shapes a second tier of branches without folding the bevel or changing the mesh budget", () => {
   // One face of the clipped row, with its two original bevel rings.
   const face = new THREE.PlaneGeometry(6, 1.6, 20, 3);
-  const levels = [[1.6, 0.264], [1.55, 0.48], [1.37, 0.60], [0, 0.60]];
+  const levels = [
+    [1.6, 0.264],
+    [1.55, 0.48],
+    [1.37, 0.6],
+    [0, 0.6],
+  ];
   const p = face.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const [y, z] = levels[Math.floor(i / 21)];

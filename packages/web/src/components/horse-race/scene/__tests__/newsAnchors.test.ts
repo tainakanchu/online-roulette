@@ -1,13 +1,24 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { NewsAnchor, type AnchorRole } from "../newsAnchors";
 
-jest.mock("../models", () => ({ takeNode: () => null }));
+vi.mock("../models", () => ({ takeNode: () => null }));
 
 function onAirAnchor(role: AnchorRole) {
-  const anchor = new NewsAnchor({ scene: new THREE.Group() } as GLTF, role, new THREE.Texture(), () => new THREE.MeshBasicMaterial());
-  const portrait = anchor.group.children.find((object) => object instanceof THREE.Mesh) as THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
-  const shader = { uniforms: {}, vertexShader: "", fragmentShader: "" } as Parameters<typeof portrait.material.onBeforeCompile>[0];
+  const anchor = new NewsAnchor(
+    { scene: new THREE.Group() } as GLTF,
+    role,
+    new THREE.Texture(),
+    () => new THREE.MeshBasicMaterial()
+  );
+  const portrait = anchor.group.children.find(object => object instanceof THREE.Mesh) as THREE.Mesh<
+    THREE.PlaneGeometry,
+    THREE.MeshBasicMaterial
+  >;
+  const shader = { uniforms: {}, vertexShader: "", fragmentShader: "" } as Parameters<
+    typeof portrait.material.onBeforeCompile
+  >[0];
   portrait.material.onBeforeCompile(shader, {} as THREE.WebGLRenderer);
   const expression = shader.uniforms.expression.value as THREE.Vector4;
   return { anchor, expression };
@@ -27,9 +38,11 @@ it("keeps the on-air presenter visible after a delayed frame during speech", () 
   anchor.dispose();
 });
 
-it.each(["main", "sub"] as const)("keeps %s upright while speaking, blinking and resting", (role) => {
+it.each(["main", "sub"] as const)("keeps %s upright while speaking, blinking and resting", role => {
   const { anchor, expression } = onAirAnchor(role);
-  let opening = 0, blink = 0, pitch = 0;
+  let opening = 0,
+    blink = 0,
+    pitch = 0;
   anchor.setSpeaking(true);
   for (let frame = 0; frame < 300; frame++) {
     if (frame === 114) anchor.setSpeaking(false);

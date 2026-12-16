@@ -45,14 +45,11 @@ const MODE_STORAGE_KEY = "roulette-mode";
 
 const APP_MODES: readonly AppMode[] = ["roulette", "grouping", "battle", "horseRace"];
 
-const parseMode = (value: string | null): AppMode | null =>
-  APP_MODES.find((mode) => mode === value) ?? null;
+const parseMode = (value: string | null): AppMode | null => APP_MODES.find(mode => mode === value) ?? null;
 
 // URL クエリを優先し、なければ前回のモードを使う
 const readInitialMode = (): AppMode =>
-  parseMode(readQueryParam(QUERY_KEYS.mode)) ??
-  parseMode(readLocalStorage(MODE_STORAGE_KEY)) ??
-  "roulette";
+  parseMode(readQueryParam(QUERY_KEYS.mode)) ?? parseMode(readLocalStorage(MODE_STORAGE_KEY)) ?? "roulette";
 
 function App() {
   const { t } = useTranslation();
@@ -95,17 +92,10 @@ function App() {
       addHistoryEntry(result);
       fireConfetti();
     },
-    [addHistoryEntry, fireConfetti],
+    [addHistoryEntry, fireConfetti]
   );
 
-  const {
-    currentOption,
-    isSpinning,
-    rotation,
-    spin,
-    resetResult,
-    displayOptions,
-  } = useRouletteAnimation({
+  const { currentOption, isSpinning, rotation, spin, resetResult, displayOptions } = useRouletteAnimation({
     options,
     onFinish: handleRouletteFinish,
     quickMode,
@@ -139,7 +129,7 @@ function App() {
       addHistoryEntry(winner);
       fireConfetti();
     },
-    [addHistoryEntry, fireConfetti],
+    [addHistoryEntry, fireConfetti]
   );
 
   const handleModeChange = useCallback(
@@ -147,7 +137,7 @@ function App() {
       setMode(newMode);
       resetGroups();
     },
-    [resetGroups],
+    [resetGroups]
   );
 
   const getRouletteBlob = useCallback(async () => {
@@ -165,9 +155,7 @@ function App() {
       <div className="bg-blob bg-blob--pink" aria-hidden="true" />
 
       <LanguageSwitcher />
-      {mode === "roulette" && (
-        <RouletteHistory history={history} onClear={clearHistory} />
-      )}
+      {mode === "roulette" && <RouletteHistory history={history} onClear={clearHistory} />}
 
       <div className="container">
         <canvas ref={confettiRef} className="confetti-canvas" aria-hidden="true" />
@@ -246,9 +234,7 @@ function App() {
 
             <button
               onClick={divide}
-              disabled={
-                options.length < 2 || isDividing || groupCount > options.length
-              }
+              disabled={options.length < 2 || isDividing || groupCount > options.length}
               className="divide-button"
             >
               ✨ {t("grouping.divide")}
@@ -265,33 +251,17 @@ function App() {
             </label>
 
             {isDividing && (
-              <GroupAnimation
-                items={animationItems}
-                step={animationStep}
-                totalSteps={totalAnimationSteps}
-              />
+              <GroupAnimation items={animationItems} step={animationStep} totalSteps={totalAnimationSteps} />
             )}
 
-            {groups && !isDividing && (
-              <GroupResultDisplay groups={groups} onNotify={showSnackbar} />
-            )}
+            {groups && !isDividing && <GroupResultDisplay groups={groups} onNotify={showSnackbar} />}
           </div>
         )}
 
-        {mode === "battle" && (
-          <BattleMode
-            options={options}
-            onFinish={handleBattleFinish}
-            onNotify={showSnackbar}
-          />
-        )}
+        {mode === "battle" && <BattleMode options={options} onFinish={handleBattleFinish} onNotify={showSnackbar} />}
 
         {mode === "horseRace" && (
-          <HorseRaceMode
-            options={options}
-            onFinish={handleBattleFinish}
-            onNotify={showSnackbar}
-          />
+          <HorseRaceMode options={options} onFinish={handleBattleFinish} onNotify={showSnackbar} />
         )}
 
         <Footer />

@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { HoofKickback } from "../hoofKickback";
 
@@ -41,7 +42,8 @@ it("芝の踏み切りでは芝片と土煙に同じ風が吹き、蹄跡は土�
   const fx = kickback();
   const pool = (name: string) =>
     fx.points.getObjectByName(name) as THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
-  const cloud = pool("sand-plume"), clods = pool("hoof-fragments");
+  const cloud = pool("sand-plume"),
+    clods = pool("hoof-fragments");
   const wind = cloud.material.uniforms.turfWind.value as THREE.Vector2;
   fx.setWind({ directionDeg: 90, speedMps: 3 });
   expect(clods.material.uniforms.turfWind.value).toBe(wind);
@@ -55,7 +57,7 @@ it("芝の踏み切りでは芝片と土煙に同じ風が吹き、蹄跡は土�
   expect(geometry.getAttribute("launch").getZ(0)).toBe(7);
   expect(velocity.getX(0)).toBeGreaterThan(0);
   expect(velocity.getZ(0)).toBeLessThan(0);
-  expect(geometry.getAttribute("particle").getW(0)).toBeCloseTo(-0.04 * velocity.getX(0) / 0.6);
+  expect(geometry.getAttribute("particle").getW(0)).toBeCloseTo((-0.04 * velocity.getX(0)) / 0.6);
   expect(velocity.getW(0)).toBeLessThan(1);
   fx.update(1);
   expect(cloud.visible).toBe(false);
@@ -66,7 +68,7 @@ it("芝の踏み切りでは芝片と土煙に同じ風が吹き、蹄跡は土�
 it("湿った芝では土煙が弱まり、重馬場や低速では芝片だけが飛ぶ", () => {
   const fx = kickback();
   const plume = fx.points.getObjectByName("sand-plume") as THREE.Mesh<THREE.InstancedBufferGeometry>;
-  const random = jest.spyOn(Math, "random").mockReturnValue(0.73);
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.73);
   const kick = (wet: number, speed = 17) => {
     fx.setStyle("turf", wet);
     random.mockClear();
@@ -78,7 +80,9 @@ it("湿った芝では土煙が弱まり、重馬場や低速では芝片だけ�
     };
   };
   try {
-    const dry = kick(0), damp = kick(0.35), wet = kick(0.7);
+    const dry = kick(0),
+      damp = kick(0.35),
+      wet = kick(0.7);
     expect(dry.density).toBeGreaterThan(damp.density);
     expect(damp.density).toBeGreaterThan(0);
     expect(wet.density).toBe(0);
@@ -203,7 +207,8 @@ it("presses wet dirt at touchdown, independent of the later kick and of adjacent
   land("dirt");
   expect(wave.geometry.instanceCount).toBe(1);
   expect(fx.points.getObjectByName("sand-plume")!.visible).toBe(false);
-  const launch = wave.geometry.getAttribute("launch"), slope = wave.geometry.getAttribute("velocity");
+  const launch = wave.geometry.getAttribute("launch"),
+    slope = wave.geometry.getAttribute("velocity");
   expect([launch.getX(0), launch.getZ(0)]).toEqual([4, 6]);
   expect(launch.getY(0)).toBeCloseTo(1.2);
   expect(slope.getX(0)).toBeCloseTo(0.6);
@@ -230,7 +235,7 @@ it("不良ダートでは着地の水圧と蹴り跡を同じ座標のまま区�
   const print = (fx.points.getObjectByName("hoof-impressions") as THREE.Mesh<THREE.InstancedBufferGeometry>).geometry;
   const launch = print.getAttribute("launch");
   const direction = print.getAttribute("velocity");
-  const random = jest.spyOn(Math, "random").mockReturnValue(0.6);
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.6);
   try {
     fx.setStyle("dirt", 0.7);
     fx.land(11, 2, -3, 17, -0.8, 0.6, -0.03, "dirt");
@@ -263,7 +268,7 @@ it("不良ダートでは着地の水圧と蹴り跡を同じ座標のまま区�
 it("不良ダートの高い蹴り上げでは同じ粒子数で泥水の密度が増す", () => {
   const fx = kickback();
   const spray = (fx.points.getObjectByName("sand-plume") as THREE.Mesh<THREE.InstancedBufferGeometry>).geometry;
-  const random = jest.spyOn(Math, "random");
+  const random = vi.spyOn(Math, "random");
   const sample = (wet: number, lift: number) => {
     fx.setStyle("dirt", wet);
     // Same bite into the sand, different launch speeds.
@@ -300,7 +305,7 @@ it("throws denser, heavier spray on wet sand without a lingering cloud", () => {
       layers: spray.instanceCount,
     };
   };
-  const random = jest.spyOn(Math, "random").mockReturnValue(0.75);
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.75);
   try {
     const dry = sample(0);
     const damp = sample(0.7);
@@ -323,7 +328,7 @@ it("throws denser, heavier spray on wet sand without a lingering cloud", () => {
 it("湿った砂を深く蹴ったときは、浅く擦ったときより高く狭い範囲に砂が上がる", () => {
   const fx = kickback();
   const cloud = fx.points.getObjectByName("sand-plume") as THREE.Mesh<THREE.InstancedBufferGeometry>;
-  const random = jest.spyOn(Math, "random").mockReturnValue(0.5);
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
   const kick = (tear: number) => {
     fx.setStyle("dirt", 1);
     random.mockReturnValueOnce(tear);
@@ -331,12 +336,14 @@ it("湿った砂を深く蹴ったときは、浅く擦ったときより高く�
     const velocity = cloud.geometry.getAttribute("velocity");
     expect(cloud.geometry.instanceCount).toBe(1);
     return {
-      horizontal: -velocity.getX(0), lift: velocity.getY(0),
+      horizontal: -velocity.getX(0),
+      lift: velocity.getY(0),
       density: cloud.geometry.getAttribute("particle").getZ(0),
     };
   };
   try {
-    const scrape = kick(0.08), scoop = kick(0.92);
+    const scrape = kick(0.08),
+      scoop = kick(0.92);
     expect(scrape.horizontal).toBeGreaterThan(scoop.horizontal);
     expect(scoop.horizontal).toBeGreaterThan(0);
     expect(scoop.lift).toBeGreaterThan(scrape.lift);
@@ -350,13 +357,14 @@ it("湿った砂を深く蹴ったときは、浅く擦ったときより高く�
 it("泥は左右に散り、斜面の高低差は進行方向に飛んだ距離だけに応じる", () => {
   const fx = kickback();
   const { geometry } = fx.points.getObjectByName("sand-plume") as THREE.Mesh<THREE.InstancedBufferGeometry>;
-  const random = jest.spyOn(Math, "random").mockReturnValue(0.5);
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
   const kick = (wetness: number, tear: number) => {
     fx.setStyle("dirt", wetness);
     random.mockReturnValueOnce(tear);
     fx.emit(0, 0, 0, 17, 0.6, 0.8, "dirt", 0.026);
     const velocity = geometry.getAttribute("velocity");
-    const vx = velocity.getX(0), vz = velocity.getZ(0);
+    const vx = velocity.getX(0),
+      vz = velocity.getZ(0);
     const along = 0.6 * vx + 0.8 * vz;
     expect(along).toBeLessThan(0);
     expect(geometry.getAttribute("particle").getW(0)).toBeCloseTo(along * 0.026, 6);
@@ -398,7 +406,7 @@ it("uses one pool for turf and sand fragments and leaves time for each fragment 
   expect(geometry.instanceCount).toBeGreaterThan(transition);
   expect(geometry.getAttribute("aRoot").count).toBe(geometry.getAttribute("position").count);
   for (let i = 0; i < geometry.instanceCount; i++) {
-    expect(velocity.getW(i)).toBeGreaterThan(2 * velocity.getY(i) / 9.81);
+    expect(velocity.getW(i)).toBeGreaterThan((2 * velocity.getY(i)) / 9.81);
     expect(particle.getZ(i)).toBe(i < transition ? 1 : 0);
   }
   fx.update(1.1);
@@ -434,7 +442,7 @@ it("tears a single large divot under load and throws smaller pieces at low speed
   const { geometry } = fx.points.getObjectByName("hoof-fragments") as THREE.Mesh<THREE.InstancedBufferGeometry>;
   const size = geometry.getAttribute("particle");
   const velocity = geometry.getAttribute("velocity");
-  const random = jest.spyOn(Math, "random").mockReturnValue(0.78);
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.78);
   try {
     fx.emit(0, 0, 0, 17, 1, 0);
     const count = geometry.instanceCount;

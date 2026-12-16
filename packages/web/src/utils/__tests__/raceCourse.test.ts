@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from "vitest";
 import { loadGoing, loadSurface, saveGoing, saveSurface } from "../raceCourse";
 
 describe("コース（芝・ダート）と馬場状態の保存", () => {

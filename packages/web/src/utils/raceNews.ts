@@ -1,6 +1,8 @@
 // レースの後に流すニュース番組の構成（どのカットで、誰が、何を伝えるか）。
 // 原稿は翻訳のキーと差し込む値で持ち、文はレースの中身（写真判定・着差・人気・脚質）で選ぶ。
 
+import type { RunningStyle } from "@tainakanchu/roulette-core";
+
 /** ニュースのカット（カメラの撮り方） */
 export type NewsShot =
   /** 番組の頭。スタジオの全景をクレーンで降りてくる */
@@ -50,11 +52,8 @@ export interface NewsSegment {
 /** 勝ち方の種類。原稿の言い回しを選ぶ */
 export type NewsTone = "photo" | "rout" | "upset" | "favorite" | "standard";
 
-/**
- * 脚質（@tainakanchu/roulette-core の RunningStyle と同じ値）。
- * Why not: core から import すると、jest（ts-jest）がビルド前の core を解決できずテストが動かない
- */
-export type NewsRunningStyle = "front" | "stalker" | "closer" | "deep";
+/** 脚質（@tainakanchu/roulette-core の RunningStyle） */
+export type NewsRunningStyle = RunningStyle;
 
 export interface RaceNewsHorse {
   name: string;
@@ -111,7 +110,10 @@ export const cueCardAt = (remainingSeconds: number): CueCard => {
   if (remainingSeconds > 20) return { lines: [{ key: "race.news.cue.next" }], accent: [] };
   if (remainingSeconds > 10.5) {
     return {
-      lines: [{ key: "race.news.cue.hurry" }, { key: "race.news.cue.left", params: { seconds: Math.ceil(remainingSeconds) } }],
+      lines: [
+        { key: "race.news.cue.hurry" },
+        { key: "race.news.cue.left", params: { seconds: Math.ceil(remainingSeconds) } },
+      ],
       accent: [1],
     };
   }
@@ -126,7 +128,7 @@ export const cueCardAt = (remainingSeconds: number): CueCard => {
  */
 export const buildRaceNews = (input: RaceNewsInput): NewsSegment[] => {
   const tone = newsTone(input);
-  const [first, second, third] = input.order.map((i) => input.field[i]);
+  const [first, second, third] = input.order.map(i => input.field[i]);
   const winner = first?.name ?? "";
   const race = input.raceName;
   const hasThird = third !== undefined;
@@ -162,7 +164,10 @@ export const buildRaceNews = (input: RaceNewsInput): NewsSegment[] => {
       speaker: "sub",
       telop: { key: "race.news.telop.time", params: { time: input.finalTime, course: input.courseLabel } },
       script: hasThird
-        ? { key: "race.news.result.placings", params: { second: second.name, third: third.name, time: input.finalTime } }
+        ? {
+            key: "race.news.result.placings",
+            params: { second: second.name, third: third.name, time: input.finalTime },
+          }
         : { key: "race.news.result.second", params: { second: second?.name ?? "", time: input.finalTime } },
       wall: "result",
     },

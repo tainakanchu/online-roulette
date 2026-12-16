@@ -3,9 +3,19 @@ import { boundaryHouses } from "./courseBoundary";
 import { racePlantings } from "./infieldLayout";
 
 interface Block {
-  x: number; z: number; radius: number; yaw: number;
-  width: number; depth: number; height: number; floors: number;
-  style: number; side: number; finish: number; roof: number; pitch: number;
+  x: number;
+  z: number;
+  radius: number;
+  yaw: number;
+  width: number;
+  depth: number;
+  height: number;
+  floors: number;
+  style: number;
+  side: number;
+  finish: number;
+  roof: number;
+  pitch: number;
   street?: boolean;
 }
 
@@ -14,7 +24,7 @@ interface Block {
 // rather than continuing the curve of the course through the neighbourhood.
 function thirdTurnStreets(plots: Block[]) {
   let seed = 4289;
-  const random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+  const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const trees = racePlantings().filter(p => 0.8 * p.z - 0.6 * p.x > 332 && p.x < 50);
   const houses = boundaryHouses();
   const yaw = -Math.atan2(0.6, 0.8);
@@ -27,7 +37,8 @@ function thirdTurnStreets(plots: Block[]) {
       const centre = u + radius;
       u += 2 * radius + 1.5 + random() * 1.6;
       const v = row + 3 * (random() - 0.5);
-      const x = 0.8 * centre - 0.6 * v, z = 0.6 * centre + 0.8 * v;
+      const x = 0.8 * centre - 0.6 * v,
+        z = 0.6 * centre + 0.8 * v;
       const close = (p: { x: number; z: number; radius: number }) =>
         (p.x - x) ** 2 + (p.z - z) ** 2 < (p.radius + radius + 1.4) ** 2;
       if (plots.some(close) || houses.some(close)) continue;
@@ -36,9 +47,22 @@ function thirdTurnStreets(plots: Block[]) {
       const finish = random();
       const pitch = flat ? 0 : 1.32 + 1.05 * random();
       const angle = yaw + (random() - 0.5) * 0.19 + (!flat && random() < 0.36 ? Math.PI / 2 : 0);
-      plots.push({ x, z, radius, width, depth, yaw: angle, floors, height: floors * (2.83 + 0.36 * finish),
-        style: Math.floor(random() * 3), side: random() < 0.5 ? -1 : 1, pitch, finish,
-        roof: Math.floor(random() * 5), street: true });
+      plots.push({
+        x,
+        z,
+        radius,
+        width,
+        depth,
+        yaw: angle,
+        floors,
+        height: floors * (2.83 + 0.36 * finish),
+        style: Math.floor(random() * 3),
+        side: random() < 0.5 ? -1 : 1,
+        pitch,
+        finish,
+        roof: Math.floor(random() * 5),
+        street: true,
+      });
     }
   }
 }
@@ -48,7 +72,7 @@ function thirdTurnStreets(plots: Block[]) {
 // on the corners where the streets meet at right angles.
 export function distantBlocks() {
   let seed = 1972;
-  const random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+  const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
   const plots: Block[] = [];
   for (let i = 0; i < 216; i++) {
     const face = i % 4;
@@ -71,7 +95,8 @@ export function distantBlocks() {
     const height = floors * (2.84 + finish * 0.32);
     const radius = Math.hypot(width + 1.4, depth + 2.8) / 2;
     for (const delta of [0, 9, -9, 18, -18]) {
-      const u = face < 2 ? x + delta : x, v = face < 2 ? z : z + delta;
+      const u = face < 2 ? x + delta : x,
+        v = face < 2 ? z : z + delta;
       if (plots.some(p => Math.hypot(p.x - u, p.z - v) < p.radius + radius + 1.4)) continue;
       plots.push({ x: u, z: v, radius, yaw, width, depth, height, floors, style, side, finish, pitch, roof });
       break;
@@ -117,13 +142,15 @@ export function residentialBlocks(facade: THREE.Material, plots = distantBlocks(
   const roofColors = ["#585e60", "#666f72", "#7c716b", "#626865", "#6c7782"];
   const cladding = ["#e7daca", "#deded9", "#c6beb1", "#bd8e79"];
   const parapets = ["#c9b196", "#c7c6bb", "#ded4bd", "#9c7059"];
-  const shadow = new THREE.Color("#474546"), tin = new THREE.Color("#9a9b97");
+  const shadow = new THREE.Color("#474546"),
+    tin = new THREE.Color("#9a9b97");
   const steel = new THREE.Color("#494f51");
   let roofCount = 0;
   let wallCount = 0;
   let penthouseCount = 0;
   for (const { x, z, yaw, height, floors, width, depth, style, side, finish, pitch, roof, street } of plots) {
-    const cos = Math.cos(yaw), sin = Math.sin(yaw);
+    const cos = Math.cos(yaw),
+      sin = Math.sin(yaw);
     transform.rotation.y = yaw;
     const part = (u: number, y: number, w: number, h: number, d: number, v = 0) => {
       transform.position.set(x + cos * u + sin * v, y, z - sin * u + cos * v);
@@ -171,8 +198,9 @@ export function residentialBlocks(facade: THREE.Material, plots = distantBlocks(
     const step = style === 3 ? 2 : style === 0 ? 1 : 0;
     const base = floors - step;
     const cut = step ? width * (0.18 + 0.26 * finish) : 0;
-    const shift = side * cut / 2;
-    const upperWidth = width - cut, upperDepth = depth - step * 0.68;
+    const shift = (side * cut) / 2;
+    const upperWidth = width - cut,
+      upperDepth = depth - step * 0.68;
     body(0, 0, width, base, depth);
     if (step) body(shift, base, upperWidth, step, upperDepth);
     const trim = new THREE.Color(parapets[style]).multiplyScalar(0.74 + 0.36 * finish);
@@ -183,8 +211,14 @@ export function residentialBlocks(facade: THREE.Material, plots = distantBlocks(
     for (let i = 1; i < floors; i++) {
       const top = i > base;
       const h = step && i === base ? 1.02 : apron;
-      detail(top ? shift : 0, i * storey - 0.16 + h / 2, (top ? upperWidth : width) - 0.46,
-        h, (top ? upperDepth : depth) + 1.68, slab);
+      detail(
+        top ? shift : 0,
+        i * storey - 0.16 + h / 2,
+        (top ? upperWidth : width) - 0.46,
+        h,
+        (top ? upperDepth : depth) + 1.68,
+        slab
+      );
     }
     const piers = (u: number, lower: number, w: number, h: number, d: number) => {
       const count = bays(w);
@@ -213,8 +247,8 @@ export function residentialBlocks(facade: THREE.Material, plots = distantBlocks(
       const landing = tower + side * 0.33;
       const reveal = 1.65;
       for (const sign of [-1, 1]) {
-        const edge = tower + sign * span / 2;
-        const jamb = landing + sign * reveal / 2;
+        const edge = tower + (sign * span) / 2;
+        const jamb = landing + (sign * reveal) / 2;
         detail((edge + jamb) / 2, top / 2, Math.abs(edge - jamb), top, depth + 3.45, slab);
       }
       detail(landing, (top + height) / 2, reveal, top - height, depth + 3.45, slab);
@@ -222,7 +256,7 @@ export function residentialBlocks(facade: THREE.Material, plots = distantBlocks(
       detail(tower, top - 0.2, span + 0.18, 0.26, depth + 3.62, shadow);
       detail(tower, top, span + 0.36, 0.19, depth + 3.78, coping);
       detail(tower - side * (span / 2 - 0.28), top / 2, 0.17, top, depth + 3.89, tin);
-      if (top - height > 1.2) detail(tower, top - 1.38, 1.36, 0.60, depth + 3.94, steel);
+      if (top - height > 1.2) detail(tower, top - 1.38, 1.36, 0.6, depth + 3.94, steel);
     } else if (style === 0) {
       detail(shift, height + 1.12, 4.2, 2.1, depth * 0.52, paint);
     }
@@ -239,7 +273,7 @@ export function residentialBlocks(facade: THREE.Material, plots = distantBlocks(
     if (finish > 0.34 && (style !== 1 || floors > 5)) {
       const pole = shift - side * upperWidth * 0.34;
       const mast = 1.68 + 1.87 * finish;
-      detail(pole, top + 0.20, 0.57, 0.47, 0.57, tin, -2.1);
+      detail(pole, top + 0.2, 0.57, 0.47, 0.57, tin, -2.1);
       detail(pole, top + mast / 2, 0.09, mast, 0.09, steel, -2.1);
       detail(pole, top + mast - 0.18, 1.47, 0.075, 0.13, steel, -2.1);
       detail(pole, top + mast - 0.54, 0.91, 0.084, 0.09, tin, -2.1);
@@ -248,7 +282,13 @@ export function residentialBlocks(facade: THREE.Material, plots = distantBlocks(
   walls.count = wallCount;
   roofs.count = roofCount;
   penthouses.count = penthouseCount;
-  return { walls, roofs, penthouses, dispose() {
-    for (const resource of [walls, roofs, penthouses, box, roofShape, roofMaterial, concrete, trimMaterial]) resource.dispose();
-  } };
+  return {
+    walls,
+    roofs,
+    penthouses,
+    dispose() {
+      for (const resource of [walls, roofs, penthouses, box, roofShape, roofMaterial, concrete, trimMaterial])
+        resource.dispose();
+    },
+  };
 }

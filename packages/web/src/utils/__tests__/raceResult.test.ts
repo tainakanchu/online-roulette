@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { formatRaceClock, formatRaceTime, marginLabel, winningTimeSeconds } from "../raceResult";
 
 const labels = { nose: "ハナ", head: "アタマ", neck: "クビ", distance: "大差" };

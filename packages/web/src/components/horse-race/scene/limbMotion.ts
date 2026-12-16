@@ -13,8 +13,16 @@ export class UpperBodyPose {
   readonly helmet = new THREE.Vector3();
   readonly switchMiddle = new THREE.Vector3();
   readonly switchEnd = new THREE.Vector3();
-  readonly points = [this.croup, this.chest, this.poll, this.muzzle,
-    this.hips, this.helmet, this.switchMiddle, this.switchEnd];
+  readonly points = [
+    this.croup,
+    this.chest,
+    this.poll,
+    this.muzzle,
+    this.hips,
+    this.helmet,
+    this.switchMiddle,
+    this.switchEnd,
+  ];
 }
 
 export class LegPose {
@@ -69,7 +77,7 @@ export class LimbMotion {
     if (!count) return;
     const ratio = previous > 0 ? dt / previous : 0;
     const stable = 1 - THREE.MathUtils.smoothstep(Math.max(dt, previous), 1 / 40, 0.05);
-    const factor = stable * ratio / (1 + ratio);
+    const factor = (stable * ratio) / (1 + ratio);
     const data = this.data;
     for (let i = 0; i < count * 4; i++) {
       const leg = this.legs[i];

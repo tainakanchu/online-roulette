@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { textureImage } from "./textureImage";
 import { Group, Vector3 } from "three";
 import { DIRT_CHUTE, DIRT_1200_TURF_END, type CoursePath } from "../../../../utils/trackPath";
@@ -131,7 +132,8 @@ it("蹄の接地位置からカメラ側に映り込みが伸び、離地する�
 it("芝発走の最後尾がダートに移るまで、その馬を水面に映さない", () => {
   const mirror = new WetMirror();
   const eye = new Vector3(0, 6, 12);
-  const first = runner(), last = runner();
+  const first = runner(),
+    last = runner();
   first.root.position.x = 4;
   const s = DIRT_1200_TURF_END;
   mirror.update([first, last], eye, DIRT_CHUTE, [s, s], [6, -6]);
@@ -151,7 +153,8 @@ it("芝発走の最後尾がダートに移るまで、その馬を水面に映�
 
 it("馬群が縦に伸びた場合も先頭と最後尾が映り、カメラを切ると無効になる", () => {
   const mirror = new WetMirror();
-  const first = runner(), last = runner();
+  const first = runner(),
+    last = runner();
   first.root.position.x = 125;
   mirror.update([first, last], new Vector3(65, 35, 20), flat, [125, 0], [0, 0]);
   expect(mask(mirror, 0, 0)).toBeGreaterThan(0);

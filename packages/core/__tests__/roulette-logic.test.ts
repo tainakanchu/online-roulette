@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { createBufferedCryptoRandom, createDefaultRouletteLogic } from "../src/roulette";
 
 describe("RouletteLogic", () => {
@@ -30,7 +31,7 @@ describe("RouletteLogic", () => {
     it("100000回の試行での選択分布を確認する", () => {
       const options = ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J"]; // 10個の選択肢
       const counts: { [key: string]: number } = {};
-      options.forEach((option) => (counts[option] = 0));
+      options.forEach(option => (counts[option] = 0));
 
       const logic = createDefaultRouletteLogic();
       const trials = 100000;
@@ -41,10 +42,7 @@ describe("RouletteLogic", () => {
         const { totalRotation } = logic.calculateRotation();
         // 最終的な角度のみを使用して選択肢を決定
         const finalRotation = totalRotation % 360;
-        const selectedIndex = logic.calculateSelectedIndex(
-          options,
-          finalRotation
-        );
+        const selectedIndex = logic.calculateSelectedIndex(options, finalRotation);
         counts[options[selectedIndex]]++;
       }
 
@@ -59,7 +57,7 @@ describe("RouletteLogic", () => {
 
       // 各選択肢が全体の8%から12%の間に収まっていることを確認
       // (完全な一様分布では10%になるはず)
-      Object.values(counts).forEach((count) => {
+      Object.values(counts).forEach(count => {
         const percentage = (count / trials) * 100;
         expect(percentage).toBeGreaterThanOrEqual(8);
         expect(percentage).toBeLessThanOrEqual(12);
@@ -110,7 +108,7 @@ describe("createBufferedCryptoRandom", () => {
   it("0 以上 1 未満の値を返し続ける（バッファの境界をまたいでも）", () => {
     const random = createBufferedCryptoRandom(8);
     const values = Array.from({ length: 100 }, () => random());
-    values.forEach((v) => {
+    values.forEach(v => {
       expect(v).toBeGreaterThanOrEqual(0);
       expect(v).toBeLessThan(1);
     });
@@ -121,7 +119,7 @@ describe("createBufferedCryptoRandom", () => {
     const random = createBufferedCryptoRandom();
     const buckets = [0, 0, 0, 0];
     for (let i = 0; i < 40000; i += 1) buckets[Math.floor(random() * 4)] += 1;
-    buckets.forEach((count) => {
+    buckets.forEach(count => {
       expect(count).toBeGreaterThan(9000);
       expect(count).toBeLessThan(11000);
     });

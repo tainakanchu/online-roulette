@@ -10,11 +10,7 @@ interface UseRouletteAnimationProps {
   quickMode?: boolean;
 }
 
-export const useRouletteAnimation = ({
-  options,
-  onFinish,
-  quickMode = false,
-}: UseRouletteAnimationProps) => {
+export const useRouletteAnimation = ({ options, onFinish, quickMode = false }: UseRouletteAnimationProps) => {
   const [currentOption, setCurrentOption] = useState("");
   const [isSpinning, setIsSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
@@ -48,9 +44,7 @@ export const useRouletteAnimation = ({
     const startRotation = rotation;
     const baseRotation = rouletteLogic.calculateRotation();
     // 時短モードの場合はアニメーション時間と回転数を短縮
-    const totalRotation = quickMode
-      ? baseRotation.totalRotation - 360 * 6
-      : baseRotation.totalRotation;
+    const totalRotation = quickMode ? baseRotation.totalRotation - 360 * 6 : baseRotation.totalRotation;
     const duration = quickMode ? baseRotation.duration * 0.4 : baseRotation.duration;
     const startTime = Date.now();
     const activeOptions = options;
@@ -77,10 +71,7 @@ export const useRouletteAnimation = ({
         const finalRotation = startRotation + totalRotation;
         setRotation(finalRotation);
 
-        const selectedIndex = rouletteLogic.calculateSelectedIndex(
-          activeOptions,
-          finalRotation
-        );
+        const selectedIndex = rouletteLogic.calculateSelectedIndex(activeOptions, finalRotation);
         const result = activeOptions[selectedIndex];
         setCurrentOption(result);
         setIsSpinning(false);

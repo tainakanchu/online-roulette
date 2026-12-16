@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { Vector3 } from "three";
 import { footCycle, HomeStraight } from "../gallopLead";
 import { gallopCadence, gallopPhase } from "../horseGait";
@@ -7,7 +8,9 @@ import { SOLE_CENTER, SOLE_DEPTH, supportHoof } from "../hoofSupport";
 const tau = 2 * Math.PI;
 
 it("直線に入る前の歩調は保ち、直線の途中から再生しても同じ脚で踏み込む", () => {
-  const time = 52, distance = 890, speed = 17;
+  const time = 52,
+    distance = 890,
+    speed = 17;
   const changes = new Set<number>();
   for (const seed of [211, 167, 2771, 4281903319]) {
     const home = new HomeStraight();
@@ -35,15 +38,19 @@ it("直線に入る前の歩調は保ち、直線の途中から再生しても�
 it.each([30, 60, 120])("毎秒%iコマでも前脚、後脚の順に手前を替え、地面を蹴るのは各脚で一度ずつ", hz => {
   const home = new HomeStraight();
   home.plan(211, 50, 890);
-  const speed = 17, cadence = gallopCadence(speed / 16, 211);
-  const leg = new GallopLeg(), contacts = new GallopContacts(), root = new Vector3();
+  const speed = 17,
+    cadence = gallopCadence(speed / 16, 211);
+  const leg = new GallopLeg(),
+    contacts = new GallopContacts(),
+    root = new Vector3();
   const planted: (number | undefined)[] = [];
-  const landings: number[] = [], releases: number[] = [];
+  const landings: number[] = [],
+    releases: number[] = [];
   const previous = new Array<number>(4);
   for (let frame = 0; ; frame++) {
     const t = frame / hz;
     const stride = home.changeAt - 1.09 + t * cadence;
-    if (stride > home.changeAt + 1.90) break;
+    if (stride > home.changeAt + 1.9) break;
     root.x = t * speed;
     contacts.advance(root, 0, speed / hz);
     for (let i = 0; i < 4; i++) {
@@ -88,11 +95,13 @@ it.each([12, 17, 21])("手前替えでも蹄同士がぶつからず、振り出
     return new Vector3(
       (front ? 0.62 : -0.64) + x + SOLE_CENTER * Math.cos(z) + SOLE_DEPTH * Math.sin(z),
       support.ankleY + SOLE_CENTER * Math.sin(z) - SOLE_DEPTH * Math.cos(z),
-      (front ? 0.225 : 0.23) + leg.lateral,
+      (front ? 0.225 : 0.23) + leg.lateral
     );
   };
   for (const right of [true, false]) {
-    let closest = Infinity, normal = 0, exchange = 0;
+    let closest = Infinity,
+      normal = 0,
+      exchange = 0;
     let previous = sole(home.changeAt - 1.5, false, right);
     for (let i = -1499; i <= 1100; i++) {
       const stride = home.changeAt + i / 1000;
@@ -104,6 +113,6 @@ it.each([12, 17, 21])("手前替えでも蹄同士がぶつからず、振り出
       previous = hind;
     }
     expect(closest).toBeGreaterThan(0.132);
-    expect(exchange).toBeLessThan(normal * 1.30);
+    expect(exchange).toBeLessThan(normal * 1.3);
   }
 });
