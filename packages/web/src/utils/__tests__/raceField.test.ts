@@ -1,6 +1,7 @@
 import { raceTarget, simulateHorseRace, type RunningStyle } from "@tainakanchu/roulette-core";
 import { RaceField } from "../raceField";
 import { winningTimeSeconds } from "../raceResult";
+import { gallopPhase } from "../../components/horse-race/scene/horseGait";
 
 const makeField = (count: number, meters: number, seed: number, surface: "turf" | "dirt" = "turf") => {
   const options: RunningStyle[] = ["front", "stalker", "closer", "deep"];
@@ -158,5 +159,30 @@ describe("発馬と内ラチ沿いの隊列", () => {
       at(i, seconds - 5);
       expect(at(i, seconds + 60)).toEqual(stops[rank]);
     });
+  });
+});
+
+describe("歩様の揺らぎ", () => {
+  // 円周上で最も近い2頭の位相差の最大値（= 最大の空き）を測る
+  const largestGap = (phases: number[]) => {
+    const sorted = phases.map(p => ((p / (2 * Math.PI)) % 1 + 1) % 1).sort((a, b) => a - b);
+    return Math.max(...sorted.map((p, i) => (i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + 1) - p));
+  };
+
+  it("抽選ごとに馬の歩様シードが変わり、同じ抽選なら同じになる", () => {
+    const a = makeField(12, 2000, 31).field, again = makeField(12, 2000, 31).field, b = makeField(12, 2000, 977).field;
+    const seeds = (f: RaceField) => Array.from({ length: 12 }, (_, i) => f.gaitSeed(i));
+    expect(seeds(again)).toEqual(seeds(a));
+    expect(seeds(b)).not.toEqual(seeds(a));
+    expect(new Set(seeds(a)).size).toBe(12);
+  });
+
+  it("発走直後でも全頭の脚の位相が一周に散らばる", () => {
+    for (const draw of [31, 977, 4021]) {
+      const { field } = makeField(16, 2000, draw);
+      const phases = Array.from({ length: 16 }, (_, i) => gallopPhase(field.strideTimeAt(i, 3), 30, (1000 + i) ^ field.gaitSeed(i)));
+      // 16頭が揃っていれば空きは 1 に近い。散らばっていれば十分小さい
+      expect(largestGap(phases)).toBeLessThan(0.35);
+    }
   });
 });

@@ -11,12 +11,15 @@ const baseRate = 1.57;
 const cyclesPerMetre = 0.046;
 const nominalSeed = 2046; // middle of the cadence distribution
 const frequencyScale = (seed: number) => 0.977 + (seed >>> 0) % 4093 * (0.046 / 4093);
+// Spread the stride phase over the whole cycle, so runners that left the
+// stalls together are not all on the same lead foot at the same moment.
+const phaseOffset = (seed: number) => (Math.imul((seed >>> 0) ^ 0x5bd1e995, 0x9e3779b1) >>> 0) / 4294967296;
 
 export const gallopCadence = (speedFraction: number, seed: number) =>
   (baseRate + cyclesPerMetre * 16 * speedFraction) * frequencyScale(seed);
 
 export const gallopPhase = (seconds: number, distance: number, seed: number) =>
-  2 * Math.PI * (0.47 + (seed % 11) * 0.003 + (baseRate * seconds + cyclesPerMetre * distance) * frequencyScale(seed));
+  2 * Math.PI * (0.47 + phaseOffset(seed) + (baseRate * seconds + cyclesPerMetre * distance) * frequencyScale(seed));
 
 // Integrated vertical impulses, evaluated in stride time so a cut does
 // not need any preceding frames. Each hoof contributes a half-sine force

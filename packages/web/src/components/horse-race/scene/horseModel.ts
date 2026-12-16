@@ -126,6 +126,8 @@ export class HorseModel {
   /** Weight of the timing plane constraint as the horse passes the post. */
   finishAlignment = 0;
   readonly homeStraight = new HomeStraight();
+  /** Seed for stride phase and cadence. RaceScene mixes in each race's draw. */
+  gaitSeed: number;
   private readonly support = { ankleY: 0, pitch: 0 };
   private phase: number;
   private strideRate?: number;
@@ -145,6 +147,7 @@ export class HorseModel {
 
   constructor(readonly spec: HorseSpec) {
     const seed = spec.seed >>> 0;
+    this.gaitSeed = seed;
     this.coatUniforms = createCoatUniforms(this.track(acquireHorseFur()).texture, seed);
     const coat = racingCoat(seed);
     this.phase = (seed % 628) / 100;
@@ -492,9 +495,9 @@ export class HorseModel {
 
     const tau = Math.PI * 2;
     const previous = this.phase / tau;
-    let cadence = gallopCadence(fraction, this.spec.seed);
+    let cadence = gallopCadence(fraction, this.gaitSeed);
     if (distance !== undefined && this.lastRaceTime >= 0) {
-      const base = gallopPhase(this.lastRaceTime, distance, this.spec.seed);
+      const base = gallopPhase(this.lastRaceTime, distance, this.gaitSeed);
       this.phase = this.homeStraight.phase(base);
       cadence *= this.homeStraight.rate(base);
     } else {
@@ -509,9 +512,9 @@ export class HorseModel {
     const thrust = Math.exp(-(((startTime - 0.37) / 0.135) ** 2));
     const landing = Math.exp(-(((startTime - 0.63) / 0.105) ** 2));
     this.strideRate = cadence;
-    const elevation = gallopElevation(p, fraction, this.spec.seed, cadence);
+    const elevation = gallopElevation(p, fraction, this.gaitSeed, cadence);
     this.body.rotation.x += gallopRoll(p) * (1 - foreLead - hindLead) * (1 - launch) * THREE.MathUtils.smoothstep(s, 0.25, 1);
-    const pitch = gallopPitch(p, fraction, this.spec.seed);
+    const pitch = gallopPitch(p, fraction, this.gaitSeed);
     this.body.position.y = THREE.MathUtils.lerp(elevation, -0.18 * compression + 0.08 * thrust - 0.12 * landing, launch);
     this.body.rotation.z = THREE.MathUtils.lerp(pitch, 0.035 * compression + 0.13 * thrust - 0.089 * landing, launch);
     // Pivot about the barrel. The feet stay in track coordinates during

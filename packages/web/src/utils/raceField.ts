@@ -129,6 +129,13 @@ export class RaceField {
     }
   }
 
+  /** A per-race gait seed taken from this runner's position in the draw,
+   * so the field's stride rhythm changes from race to race. */
+  gaitSeed(horse: number) {
+    const r = this.runners[horse];
+    return r ? Math.imul(Math.round(r.rhythm * 4096) ^ 0x27d4eb2d, 0x85ebca6b) >>> 0 : 0;
+  }
+
   /** Follow the reaction used to place this runner without freezing it in
    * the stalls. By hind toe-off the full delay is visible. Let the first
    * galloping strides take it up gradually, without jumping the phase. */
