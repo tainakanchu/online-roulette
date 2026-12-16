@@ -210,7 +210,7 @@ export const useRaceCard = (options: string[]) => {
   ], [target]);
   const input = useMemo(() => inputFor(base), [inputFor, base]);
   const key = useMemo(() => JSON.stringify(input), [input]);
-  const pending = useRef<PredictionJob>();
+  const pending = useRef<PredictionJob | undefined>(undefined);
   const cancelPrediction = useCallback(() => {
     pending.current?.cancel?.();
     pending.current = undefined;

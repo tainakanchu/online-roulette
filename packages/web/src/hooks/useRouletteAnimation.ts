@@ -19,7 +19,7 @@ export const useRouletteAnimation = ({
   const [isSpinning, setIsSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
   const [displayOptions, setDisplayOptions] = useState<string[]>(options);
-  const animationRef = useRef<number>();
+  const animationRef = useRef<number | undefined>(undefined);
   const lastTickRef = useRef<number>(0);
   const lastTickTimeRef = useRef<number>(0);
   const tickSound = useMemo(() => new Audio("/sounds/tick.mp3"), []);
