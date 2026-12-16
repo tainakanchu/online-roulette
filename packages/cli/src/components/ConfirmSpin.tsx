@@ -1,69 +1,48 @@
-import { useEffect } from "react";
-import { Box, Text, useStdin } from "ink";
-import { shuffleArray, COLORS } from "@tainakanchu/roulette-core";
+import type { ReactNode } from "react";
+import { Box, Text, useInput } from "ink";
+import { shuffleArray } from "@tainakanchu/roulette-core";
+import { colorForIndex } from "../lib/color.js";
 
 interface ConfirmSpinProps {
   options: string[];
   onShuffle: (shuffled: string[]) => void;
   onSpin: () => void;
+  /** Enter で何をするか（例: "spin", "start the race"） */
+  actionLabel?: string;
+  /** 一覧の代わりに表示するもの（競馬の出走表など） */
+  renderOptions?: (options: string[]) => ReactNode;
 }
 
-const hexToAnsiColor = (hex: string): string => {
-  const rgb = hex.replace("#", "").match(/.{2}/g);
-  if (!rgb) return "white";
-  const r = parseInt(rgb[0], 16);
-  const g = parseInt(rgb[1], 16);
-  const b = parseInt(rgb[2], 16);
-  if (r > g && r > b) return "red";
-  if (g > r && g > b) return "green";
-  if (b > r && b > g) return "blue";
-  return "cyan";
-};
-
-export const ConfirmSpin = ({ options, onShuffle, onSpin }: ConfirmSpinProps) => {
-  const { stdin, setRawMode } = useStdin();
-
-  useEffect(() => {
-    setRawMode(true);
-
-    const handleData = (data: Buffer) => {
-      const input = data.toString();
-
-      if (input === "\x03") {
-        process.exit(0);
-      }
-
-      if (input === "s" || input === "S") {
-        onShuffle(shuffleArray(options));
-        return;
-      }
-
-      if (input === "\r" || input === "\n") {
-        onSpin();
-        return;
-      }
-    };
-
-    stdin.on("data", handleData);
-    return () => {
-      stdin.off("data", handleData);
-    };
-  }, [stdin, setRawMode, options, onShuffle, onSpin]);
+export const ConfirmSpin = ({
+  options,
+  onShuffle,
+  onSpin,
+  actionLabel = "spin",
+  renderOptions,
+}: ConfirmSpinProps) => {
+  useInput((input, key) => {
+    if (input === "s" || input === "S") {
+      onShuffle(shuffleArray(options));
+      return;
+    }
+    if (key.return) onSpin();
+  });
 
   return (
     <Box flexDirection="column" marginTop={1}>
-      <Box flexDirection="column">
-        {options.map((option, i) => {
-          const color = COLORS[i % COLORS.length];
-          return (
-            <Text key={i} color={hexToAnsiColor(color)}>
+      {renderOptions ? (
+        renderOptions(options)
+      ) : (
+        <Box flexDirection="column">
+          {options.map((option, i) => (
+            <Text key={i} color={colorForIndex(i)}>
               {i + 1}. {option}
             </Text>
-          );
-        })}
-      </Box>
+          ))}
+        </Box>
+      )}
       <Box marginTop={1}>
-        <Text dimColor>(Enter to spin, S to shuffle)</Text>
+        <Text dimColor>(Enter to {actionLabel}, S to shuffle)</Text>
       </Box>
     </Box>
   );

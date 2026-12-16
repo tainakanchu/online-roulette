@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Box, Text } from "ink";
 import { createDefaultRouletteLogic } from "@tainakanchu/roulette-core";
-import { COLORS, getColorBrightness } from "@tainakanchu/roulette-core";
+import { colorForIndex } from "../lib/color.js";
 
 interface RouletteSpinnerProps {
   options: string[];
@@ -9,19 +9,6 @@ interface RouletteSpinnerProps {
   onComplete: (result: string) => void;
 }
 
-const hexToAnsi256 = (hex: string): string => {
-  const rgb = hex.replace("#", "").match(/.{2}/g);
-  if (!rgb) return "white";
-  const r = parseInt(rgb[0], 16);
-  const g = parseInt(rgb[1], 16);
-  const b = parseInt(rgb[2], 16);
-  const brightness = getColorBrightness(hex);
-  if (brightness > 200) return "yellow";
-  if (r > g && r > b) return "red";
-  if (g > r && g > b) return "green";
-  if (b > r && b > g) return "blue";
-  return "cyan";
-};
 
 export const RouletteSpinner = ({
   options,
@@ -85,8 +72,7 @@ export const RouletteSpinner = ({
       <Box marginTop={1} flexDirection="column">
         {options.map((option, i) => {
           const isHighlighted = i === highlightIndex;
-          const color = COLORS[i % COLORS.length];
-          const ansiColor = hexToAnsi256(color);
+          const ansiColor = colorForIndex(i);
 
           return (
             <Box key={i}>

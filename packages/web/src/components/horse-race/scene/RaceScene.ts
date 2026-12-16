@@ -776,6 +776,7 @@ export class RaceScene {
     const field = new RaceField(race, this.horses.map(h => runningStyleFor(h.spec.name)),
       this.distanceMeters, this.winnerSeconds, this.lanes, this.halfWidth);
     this.raceField = field;
+    this.horses.forEach((horse, i) => { horse.gaitSeed = (horse.spec.seed ^ field.gaitSeed(i)) >>> 0; });
     let line: RunningLine = field;
     try {
       line = resolveRaceLanes(field, this.distanceMeters, this.winnerSeconds, this.lanes, this.halfWidth);
@@ -795,7 +796,7 @@ export class RaceScene {
         if (x < exit) low = mid;
         else high = mid;
       }
-      horse.homeStraight.plan(horse.spec.seed, field.strideTimeAt(i, high), exit - this.startX);
+      horse.homeStraight.plan(horse.gaitSeed, field.strideTimeAt(i, high), exit - this.startX);
     });
     this.spray = this.surface === "dirt" ? new DirtSpray(this.horses.length, this.winnerSeconds,
       (i, t) => {
