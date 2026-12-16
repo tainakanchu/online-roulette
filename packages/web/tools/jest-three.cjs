@@ -1,6 +1,6 @@
 const ts = require("typescript");
 
-// Jest 29 runs the tests in CommonJS. Transpile the published ESM build in
+// Jest runs the tests in CommonJS. Transpile the published ESM build in
 // isolation because the test TypeScript project excludes node_modules.
 module.exports = {
   process(source, filename) {
