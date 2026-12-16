@@ -1,11 +1,27 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import { VitePWA } from "vite-plugin-pwa";
 
-// https://vitejs.dev/config/
+// jolt-physics' Emscripten build imports node:module only when running under Node.
+// Give the browser build an inert stub instead of Vite's externalized shim (and its warning).
+const joltNodeModuleStub = (): Plugin => ({
+  name: "jolt-node-module-stub",
+  enforce: "pre",
+  resolveId(id, importer) {
+    if (id === "node:module" && importer?.includes("jolt-physics")) return "\0jolt-node-module";
+  },
+  load(id) {
+    if (id === "\0jolt-node-module") {
+      return 'export function createRequire() { throw new Error("node:module is unavailable in the browser"); }';
+    }
+  },
+});
+
+// https://vite.dev/config/
 export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
+    joltNodeModuleStub(),
     mode !== "benchmark" && VitePWA({
       registerType: "autoUpdate",
       manifest: {
@@ -39,8 +55,11 @@ export default defineConfig(({ mode }) => ({
   build: {
     outDir: mode === "benchmark" ? "dist/benchmark" : "dist",
     // Keep each executable chunk below the service worker's 2 MiB precache limit.
-    rollupOptions: mode === "benchmark" ? { input: "renderer-benchmark.html" } : {
-      output: { manualChunks: { three: ["three"] } },
+    rolldownOptions: mode === "benchmark" ? { input: "renderer-benchmark.html" } : {
+      output: {
+        // three core only; addons under examples/jsm stay with the scenes that use them.
+        codeSplitting: { groups: [{ name: "three", test: /[\\/]node_modules[\\/]three[\\/]build[\\/]/ }] },
+      },
     },
     sourcemap: true,
   },
