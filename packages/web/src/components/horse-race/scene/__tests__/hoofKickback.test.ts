@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { HoofKickback } from "../hoofKickback";
 
@@ -66,7 +67,7 @@ it("芝の踏み切りでは芝片と土煙に同じ風が吹き、蹄跡は土�
 it("湿った芝では土煙が弱まり、重馬場や低速では芝片だけが飛ぶ", () => {
   const fx = kickback();
   const plume = fx.points.getObjectByName("sand-plume") as THREE.Mesh<THREE.InstancedBufferGeometry>;
-  const random = jest.spyOn(Math, "random").mockReturnValue(0.73);
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.73);
   const kick = (wet: number, speed = 17) => {
     fx.setStyle("turf", wet);
     random.mockClear();
@@ -230,7 +231,7 @@ it("不良ダートでは着地の水圧と蹴り跡を同じ座標のまま区�
   const print = (fx.points.getObjectByName("hoof-impressions") as THREE.Mesh<THREE.InstancedBufferGeometry>).geometry;
   const launch = print.getAttribute("launch");
   const direction = print.getAttribute("velocity");
-  const random = jest.spyOn(Math, "random").mockReturnValue(0.6);
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.6);
   try {
     fx.setStyle("dirt", 0.7);
     fx.land(11, 2, -3, 17, -0.8, 0.6, -0.03, "dirt");
@@ -263,7 +264,7 @@ it("不良ダートでは着地の水圧と蹴り跡を同じ座標のまま区�
 it("不良ダートの高い蹴り上げでは同じ粒子数で泥水の密度が増す", () => {
   const fx = kickback();
   const spray = (fx.points.getObjectByName("sand-plume") as THREE.Mesh<THREE.InstancedBufferGeometry>).geometry;
-  const random = jest.spyOn(Math, "random");
+  const random = vi.spyOn(Math, "random");
   const sample = (wet: number, lift: number) => {
     fx.setStyle("dirt", wet);
     // Same bite into the sand, different launch speeds.
@@ -300,7 +301,7 @@ it("throws denser, heavier spray on wet sand without a lingering cloud", () => {
       layers: spray.instanceCount,
     };
   };
-  const random = jest.spyOn(Math, "random").mockReturnValue(0.75);
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.75);
   try {
     const dry = sample(0);
     const damp = sample(0.7);
@@ -323,7 +324,7 @@ it("throws denser, heavier spray on wet sand without a lingering cloud", () => {
 it("湿った砂を深く蹴ったときは、浅く擦ったときより高く狭い範囲に砂が上がる", () => {
   const fx = kickback();
   const cloud = fx.points.getObjectByName("sand-plume") as THREE.Mesh<THREE.InstancedBufferGeometry>;
-  const random = jest.spyOn(Math, "random").mockReturnValue(0.5);
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
   const kick = (tear: number) => {
     fx.setStyle("dirt", 1);
     random.mockReturnValueOnce(tear);
@@ -350,7 +351,7 @@ it("湿った砂を深く蹴ったときは、浅く擦ったときより高く�
 it("泥は左右に散り、斜面の高低差は進行方向に飛んだ距離だけに応じる", () => {
   const fx = kickback();
   const { geometry } = fx.points.getObjectByName("sand-plume") as THREE.Mesh<THREE.InstancedBufferGeometry>;
-  const random = jest.spyOn(Math, "random").mockReturnValue(0.5);
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.5);
   const kick = (wetness: number, tear: number) => {
     fx.setStyle("dirt", wetness);
     random.mockReturnValueOnce(tear);
@@ -434,7 +435,7 @@ it("tears a single large divot under load and throws smaller pieces at low speed
   const { geometry } = fx.points.getObjectByName("hoof-fragments") as THREE.Mesh<THREE.InstancedBufferGeometry>;
   const size = geometry.getAttribute("particle");
   const velocity = geometry.getAttribute("velocity");
-  const random = jest.spyOn(Math, "random").mockReturnValue(0.78);
+  const random = vi.spyOn(Math, "random").mockReturnValue(0.78);
   try {
     fx.emit(0, 0, 0, 17, 1, 0);
     const count = geometry.instanceCount;

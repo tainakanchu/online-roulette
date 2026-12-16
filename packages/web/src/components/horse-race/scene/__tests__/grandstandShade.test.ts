@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { bakeCrowdLight } from "../crowdLight";
 import { shelterSpectators, shelterTerraces } from "../grandstand";
@@ -5,9 +6,9 @@ import { receiveStandShadow, ROOF, STANDS, SUN_DIRECTION } from "../standCanopy"
 import { createCourseUniforms } from "../surfaceCommon";
 
 // Check the shared light without loading the spectator atlases.
-jest.mock("three/examples/jsm/utils/BufferGeometryUtils.js", () => ({}));
-jest.mock("../stands", () => ({}));
-jest.mock("../raceSpectators", () => ({}));
+vi.mock("three/examples/jsm/utils/BufferGeometryUtils.js", () => ({}));
+vi.mock("../stands", () => ({}));
+vi.mock("../raceSpectators", () => ({}));
 
 it("段床を日陰にしても空からの光と通路にかかる庇の影は保つ", () => {
   const material = new THREE.MeshStandardMaterial();

@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
 import { DISTANCE_STEP, MAX_DISTANCE, MIN_DISTANCE } from "@tainakanchu/roulette-core";
 import { cutAt, frameBroadcast, planBroadcast } from "../raceCamera";

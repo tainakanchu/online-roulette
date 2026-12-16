@@ -1,10 +1,11 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { hedgeBatches, seatHedge } from "../coursePlanting";
 import { staggerHedgeJoints } from "../hedgeProfile";
 
 // The geometry in this test is already welded, with no atlas or GLTF loader.
-jest.mock("three/examples/jsm/utils/BufferGeometryUtils.js", () => ({}));
-jest.mock("../paddockFlowers", () => ({}));
+vi.mock("three/examples/jsm/utils/BufferGeometryUtils.js", () => ({}));
+vi.mock("../paddockFlowers", () => ({}));
 
 it("高い外周の生け垣は植え替えた場所で低くなっても高木用の葉の寸法を保つ", () => {
   const heights: number[] = [];

@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { assignRaceLooks, gestures, sampleRaceViewer, spaceReaders, type Gesture } from "../spectatorMotion";
 
 const palette = Array.from({length: 28}, (_, i) => "#" + (i * 0x090909).toString(16).padStart(6, "0"));

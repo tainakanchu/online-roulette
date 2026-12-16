@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { takeNode } from "../models";
@@ -5,7 +6,7 @@ import { createCourseUniforms } from "../surfaceCommon";
 import { VISION_CENTER_Y, VISION_HEIGHT, VISION_WIDTH } from "../visionDimensions";
 import { createVisionStructure } from "../visionStructure";
 
-jest.mock("../models", () => ({ takeNode: jest.fn() }));
+vi.mock("../models", () => ({ takeNode: vi.fn() }));
 
 it("preserves the height of the inspection rail and drops its deck and brackets with the opening", () => {
   // Samples from the original glTF – the outer trim sits just behind the handrail returns.
@@ -18,7 +19,7 @@ it("preserves the height of the inspection rail and drops its deck and brackets 
     ...sockets.flat(), ...brackets.flat(),
   ], 3);
   geometry.setAttribute("position", points);
-  jest.mocked(takeNode).mockReturnValue({
+  vi.mocked(takeNode).mockReturnValue({
     origin: new THREE.Vector3(),
     parts: [{ geometry, materialName: "SteelGrey", color: new THREE.Color() }],
   });
@@ -74,7 +75,7 @@ it("keeps the entire display clear and batches the maintenance structure in one 
   const uniforms = createCourseUniforms(new THREE.Vector3(0, 1, 0));
   // turf_vision.py の灯体と同じ高さ。枠の縮尺変更で雨樋に埋まらないことも確認する。
   const lamp = new THREE.BoxGeometry(0.21, 0.22, 0.21).translate(18.5, 20.55, -0.15);
-  jest.mocked(takeNode).mockReturnValue({
+  vi.mocked(takeNode).mockReturnValue({
     origin: new THREE.Vector3(),
     parts: [{ geometry: lamp, materialName: "Lamp", color: new THREE.Color() }],
   });

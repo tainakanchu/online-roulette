@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { Group, Vector3 } from "three";
 import { NECK_LENGTH, NECK_ROOT, noseProjection } from "../horseAnatomy";
 import { StallAttention } from "../stallAttention";

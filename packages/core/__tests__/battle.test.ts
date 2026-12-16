@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { drawBattleSequence, findUniqueTop, tallyBattle } from "../src/battle";
 
 describe("battle", () => {

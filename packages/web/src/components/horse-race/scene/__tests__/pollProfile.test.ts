@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import { textureImage } from "./textureImage";
 import * as THREE from "three";
 import { fitCoatUV } from "../coatProjection";
@@ -70,7 +71,7 @@ it("同じ形状を使う馬の間で共有し、形状の破棄時に対応す�
   expect(first).not.toBe(other);
   const expected = textureImage(other).data;
   expect(textureImage(first).data.every((v, i) => v === expected[i])).toBe(true);
-  const dispose = jest.fn();
+  const dispose = vi.fn();
   first.addEventListener("dispose", dispose);
   flat.dispose();
   expect(dispose).not.toHaveBeenCalled();

@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { NECK_ANGLE, NECK_LENGTH, NECK_ROOT, neckShape } from "../horseAnatomy";
 import { addBuildTargets } from "../horseBuild";

@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { boundaryHouses } from "../courseBoundary";
 import { courseHousingGeometry } from "../courseHousing";
 import { nearestCoursePoint } from "../../../../utils/trackPath";

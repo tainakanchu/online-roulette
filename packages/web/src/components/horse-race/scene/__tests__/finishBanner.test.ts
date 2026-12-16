@@ -1,10 +1,12 @@
+// @vitest-environment jsdom
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { createEventPost } from "../eventPost";
 import { createFinishBanner } from "../courseSignTextures";
 
 it("reuses the winning post print until the race, title or course changes", () => {
-  const fillText = jest.fn();
-  const context = jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+  const fillText = vi.fn();
+  const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     createLinearGradient: () => ({ addColorStop() {} }),
     save() {}, restore() {}, translate() {}, fillRect() {}, beginPath() {}, moveTo() {},
     lineTo() {}, bezierCurveTo() {}, quadraticCurveTo() {}, fill() {}, fillText,
@@ -28,8 +30,8 @@ it("reuses the winning post print until the race, title or course changes", () =
 });
 
 it("switches the G1 surround without hiding the mirror or repainting on each odds update", () => {
-  const fillText = jest.fn();
-  const context = jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+  const fillText = vi.fn();
+  const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     canvas: { width: 512, height: 1104 },
     createLinearGradient: () => ({ addColorStop() {} }),
     save() {}, restore() {}, translate() {}, fillRect() {}, beginPath() {}, moveTo() {},

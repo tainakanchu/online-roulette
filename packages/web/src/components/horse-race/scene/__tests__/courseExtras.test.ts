@@ -1,19 +1,20 @@
+import { expect, it, vi } from "vitest";
 import { planBroadcast } from "../../../../utils/raceCamera";
 import { FINISH_S, NAKAYAMA_INNER, racePathFor, tracksideOffset } from "../../../../utils/trackPath";
 import { gateTractorParking, horseboxParking, maintenanceParking, needsInnerHedge } from "../courseExtras";
 import { serviceSpurs } from "../infieldLayout";
 
 // No texture or GLTF loader is needed to check the fixed parking sites.
-jest.mock("../environment", () => {
-  const track = jest.requireActual("../../../../utils/trackPath");
+vi.mock("../environment", async () => {
+  const track = await vi.importActual<typeof import("../../../../utils/trackPath")>("../../../../utils/trackPath");
   return { TRACK_HALF_WIDTH: track.TURF_HALF_WIDTH, FINISH_X: track.FINISH_S };
 });
-jest.mock("../models", () => ({}));
-jest.mock("../courseProps", () => ({}));
-jest.mock("../gateCrew", () => ({}));
-jest.mock("../horseTransport", () => ({}));
-jest.mock("../paddockFlowers", () => ({}));
-jest.mock("../coursePlanting", () => ({}));
+vi.mock("../models", () => ({}));
+vi.mock("../courseProps", () => ({}));
+vi.mock("../gateCrew", () => ({}));
+vi.mock("../horseTransport", () => ({}));
+vi.mock("../paddockFlowers", () => ({}));
+vi.mock("../coursePlanting", () => ({}));
 
 it("内外の芝が合流する3・4コーナーでは同じカーブに二重の生け垣を置かない", () => {
   const station = (remaining: number) => NAKAYAMA_INNER.circumference + FINISH_S - remaining;

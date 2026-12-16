@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import type { VisionInfo, VisionState } from "../turfVision";
 import { BOARD_HEIGHT, BOARD_WIDTH, drawVisionBoard, finishFrameScale, photoTags, VIDEO_WIDTH, visionRows } from "../visionBoard";
 import { BOARD_CAMERA, boardFrame, VISION_HEIGHT, VISION_VIDEO_WIDTH, VISION_WIDTH } from "../visionDimensions";

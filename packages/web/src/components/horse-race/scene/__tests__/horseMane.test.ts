@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { headShape, headSurface, NECK_ANGLE, NECK_SECTIONS } from "../horseAnatomy";
 import { groomedMane, HorseMane, ManeContact } from "../horseMane";
@@ -48,7 +49,7 @@ it("keeps focus on full locks without assigning the rail behind a fine wisp to t
   expect(fine.onBeforeCompile).toBe(material.onBeforeCompile);
   expect(fine.map).toBe(material.map);
   expect(mane.forelock.material).toBe(material);
-  const dispose = jest.fn();
+  const dispose = vi.fn();
   fine.addEventListener("dispose", dispose);
   material.dispose();
   expect(dispose).toHaveBeenCalledTimes(1);

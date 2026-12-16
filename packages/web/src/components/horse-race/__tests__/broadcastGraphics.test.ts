@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+import { expect, it, vi } from "vitest";
 import { FieldTurn } from "../broadcastLayout";
 import { courseGraphic, drawBroadcast, packPositions, type BroadcastFrame } from "../broadcastGraphics";
 
@@ -39,12 +41,12 @@ it.each([[1280, 720], [390, 844]])("shows the leading riders' silks and clears t
     map, runners: riders, clock: "1:01.3", remaining: 100, finished: false, caption: "",
     title: "NAKAYAMA · 1R", status: "残り100m", speed: 62.8, course: "芝 1,200m",
   };
-  const drawImage = jest.fn(), fillText = jest.fn();
+  const drawImage = vi.fn(), fillText = vi.fn();
   const ctx = {
-    drawImage, fillText, globalAlpha: 1, save: jest.fn(), restore: jest.fn(), scale: jest.fn(),
-    arc: jest.fn(), fill: jest.fn(), stroke: jest.fn(), moveTo: jest.fn(), lineTo: jest.fn(),
-    fillRect: jest.fn(), beginPath: jest.fn(), strokeText: jest.fn(),
-    createLinearGradient: () => ({ addColorStop: jest.fn() }),
+    drawImage, fillText, globalAlpha: 1, save: vi.fn(), restore: vi.fn(), scale: vi.fn(),
+    arc: vi.fn(), fill: vi.fn(), stroke: vi.fn(), moveTo: vi.fn(), lineTo: vi.fn(),
+    fillRect: vi.fn(), beginPath: vi.fn(), strokeText: vi.fn(),
+    createLinearGradient: () => ({ addColorStop: vi.fn() }),
   } as unknown as CanvasRenderingContext2D;
   drawBroadcast(ctx, width, height, frame);
   expect(drawImage).toHaveBeenCalledTimes(3);

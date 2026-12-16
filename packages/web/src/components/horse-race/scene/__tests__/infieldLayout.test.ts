@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { planBroadcast } from "../../../../utils/raceCamera";
 import { DIRT_HALF_WIDTH, FINISH_S, NAKAYAMA_DIRT, nearestCoursePoint, racePathFor, tracksideOffset } from "../../../../utils/trackPath";
@@ -8,7 +9,7 @@ import {
 } from "../infieldLayout";
 import { createCourseUniforms } from "../surfaceCommon";
 
-jest.mock("../environment", () => ({ POND: { x: 117, z: 90.5, radiusX: 55, radiusZ: 16 } }));
+vi.mock("../environment", () => ({ POND: { x: 117, z: 90.5, radiusX: 55, radiusZ: 16 } }));
 
 const trees = racePlantings();
 

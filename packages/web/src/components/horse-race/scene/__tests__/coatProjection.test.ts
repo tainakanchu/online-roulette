@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { fitCoatUV } from "../coatProjection";
 import { barrel, NECK_ANGLE, NECK_ROOT, NECK_SECTIONS } from "../horseAnatomy";

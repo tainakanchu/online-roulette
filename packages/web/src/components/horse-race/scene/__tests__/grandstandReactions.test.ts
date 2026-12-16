@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { apronSpot, sampleRaceViewer, type RaceViewer } from "../spectatorMotion";
 
 it("柵際の3列に人だまりを作りながら、両隣の肩や前列の足元と重ならない", () => {

@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { buildRaceNews, cueCardAt, newsTone, rundownSeconds, type RaceNewsInput } from "../raceNews";
 
 const input = (overrides: Partial<RaceNewsInput> = {}): RaceNewsInput => ({

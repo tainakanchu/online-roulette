@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { fitCameraParasol } from "../cameraParasol";
 
@@ -12,7 +13,7 @@ function platform() {
   frame.setIndex([0,1,2,3,4,5,6,7,8]);
   const original = new THREE.BufferGeometry();
   const cloth = { geometry: original, materialName: "Canvas", color: new THREE.Color(0.025, 0.23, 0.21) };
-  const dispose = jest.spyOn(original, "dispose");
+  const dispose = vi.spyOn(original, "dispose");
   const parts = [cloth, { geometry: frame, materialName: "PaintWhite", color: new THREE.Color(0.86, 0.89, 0.86) }];
   fitCameraParasol({ parts, origin: new THREE.Vector3() });
   return { frame, cloth, dispose };

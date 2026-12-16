@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { textureImage } from "./textureImage";
 import * as THREE from "three";
 import { DIRT_HALF_WIDTH, NAKAYAMA_DIRT } from "../../../../utils/trackPath";

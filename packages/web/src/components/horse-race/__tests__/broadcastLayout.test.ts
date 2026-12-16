@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { courseGraphic, distancePosts, fieldMarkers, fieldDirectionInView, FieldTurn, turnMarker } from "../broadcastLayout";
 
 it.each([2, 3, 16, 18])("keeps all %i numbers in rank order, legible in a packed finish", count => {

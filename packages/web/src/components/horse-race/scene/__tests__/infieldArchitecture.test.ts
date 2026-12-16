@@ -1,10 +1,11 @@
+import { afterAll, expect, it, vi } from "vitest";
 import { textureImage } from "./textureImage";
 import * as THREE from "three";
 import { createInfield } from "../infield";
 import { infieldMap, mapArea, pavilion, pavilionEntrances } from "../infieldLayout";
 import { createCourseUniforms } from "../surfaceCommon";
 
-jest.mock("../environment", () => ({ POND: { x: 117, z: 90.5, radiusX: 55, radiusZ: 16 } }));
+vi.mock("../environment", () => ({ POND: { x: 117, z: 90.5, radiusX: 55, radiusZ: 16 } }));
 
 const uniforms = createCourseUniforms(new THREE.Vector3(-0.53, 0.45, -0.47));
 const hall = createInfield(() => 0, uniforms);

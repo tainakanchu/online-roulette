@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { NECK_ROOT, NECK_SECTIONS } from "../horseAnatomy";
 import { GallopCarriage, gallopElevation, gallopPitch } from "../horseGait";

@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { sortBattleRows, truncateLabel } from "../imageLayout";
 
 // 1文字10pxの単純な計測関数（jsdomにはcanvasの実装がないため注入する）

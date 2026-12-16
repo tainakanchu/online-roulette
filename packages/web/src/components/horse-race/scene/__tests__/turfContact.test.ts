@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { textureImage } from "./textureImage";
 import { GroundContact } from "../groundContact";
 import { TurfContact } from "../turfContact";

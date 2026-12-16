@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { Vector3 } from "three";
 import { panBroadcast, primeBroadcast, zoomBroadcast } from "../broadcastTracking";
 

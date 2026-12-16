@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { nearestCoursePoint } from "../../../../utils/trackPath";
 import district from "../nakayama.json";
 import { PADDOCK_AREA, STANDS, VISION_BASES } from "../nakayamaLayout";

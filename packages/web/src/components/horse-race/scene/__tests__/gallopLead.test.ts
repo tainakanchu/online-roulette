@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { Vector3 } from "three";
 import { footCycle, HomeStraight } from "../gallopLead";
 import { gallopCadence, gallopPhase } from "../horseGait";

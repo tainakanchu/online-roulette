@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { textureImage } from "./textureImage";
 import { createLedModuleDetail, LEDS_PER_MODULE } from "../ledTextures";
 

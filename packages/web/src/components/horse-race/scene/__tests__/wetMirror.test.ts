@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { textureImage } from "./textureImage";
 import { Group, Vector3 } from "three";
 import { DIRT_CHUTE, DIRT_1200_TURF_END, type CoursePath } from "../../../../utils/trackPath";

@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { addCrowdShadows, bakeCrowdLight } from "../crowdLight";
 import { standingCount } from "../standWardrobe";
@@ -26,7 +27,7 @@ it("keeps shoe shadows on each tread as seated fans rise, omitting lap-only port
   expect(matrix.elements[12]).toBe(3);
   expect(matrix.elements[13]).toBeCloseTo(0.006);
   expect(matrix.elements[10]).toBeGreaterThan(1);
-  const dispose = jest.spyOn(shadows,"dispose");
+  const dispose = vi.spyOn(shadows,"dispose");
   people.dispose();
   expect(dispose).toHaveBeenCalledTimes(1);
 });

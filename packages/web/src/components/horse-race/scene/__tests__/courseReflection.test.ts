@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { DIRT_HALF_WIDTH, racePathFor, TURF_HALF_WIDTH } from "../../../../utils/trackPath";
 import { reflectionTrackPlane } from "../courseReflection";

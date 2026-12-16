@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { createCourseRails, createRaceRails, railChuteFor } from "../courseRails";
 import {
   COURSE_SECTIONS, DIRT_CHUTE, DIRT_HALF_WIDTH, FINISH_S, MILE_CHUTE, NAKAYAMA_DIRT, NAKAYAMA_INNER, runningPathFor, tracksideOffset,

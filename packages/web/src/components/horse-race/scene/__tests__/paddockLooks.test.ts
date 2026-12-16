@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import type { PaddockViewer } from "../paddockGallery";
 import { paddockLooks } from "../paddockLooks";
 import { standingCount } from "../standWardrobe";

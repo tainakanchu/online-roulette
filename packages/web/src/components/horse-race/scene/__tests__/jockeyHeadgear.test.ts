@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { faceShape } from "../jockeyFace";
 import { croppedHair, fitRiderContact, goggleBand, goggleStud, helmetCover, helmetElastic, poseRiderFace } from "../jockeyHeadgear";

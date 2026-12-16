@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { DataUtils, MathUtils } from "three";
 import { lowerAfternoonSun } from "../skyLatitude";
 import { SUN_DIRECTION } from "../standCanopy";

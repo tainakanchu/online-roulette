@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { textureImage } from "./textureImage";
 import * as THREE from "three";
 import { createBladeAtlas, createSandRelief, createSandWear, createTurfWear } from "../courseRelief";

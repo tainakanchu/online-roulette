@@ -1,8 +1,10 @@
+// @vitest-environment jsdom
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { createFinishTiming } from "../finishTiming";
 
 it("keeps the timekeepers' rigs behind the flowers, leaving the sight line open as the clock advances", () => {
-  const context = jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+  const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     createLinearGradient: () => ({ addColorStop() {} }), translate() {}, fillRect() {},
     beginPath() {}, arc() {}, fill() {}, rotate() {}, fillText() {}, save() {}, restore() {},
   } as unknown as CanvasRenderingContext2D);

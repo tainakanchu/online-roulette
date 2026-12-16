@@ -1,4 +1,4 @@
-/** @jest-environment node */
+import { expect, it } from "vitest";
 import { raceTarget, simulateHorseRace, type RunningStyle } from "@tainakanchu/roulette-core";
 import { RaceField } from "../raceField";
 import { resolveRaceLanes, type RunningLine } from "../racePhysics";

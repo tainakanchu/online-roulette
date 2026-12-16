@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { textureImage } from "./textureImage";
 import { Group } from "three";
 import { MAX_HORSES } from "@tainakanchu/roulette-core";

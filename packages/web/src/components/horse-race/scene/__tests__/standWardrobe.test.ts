@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { spectatorCount, standingCount, wardrobe } from "../standWardrobe";
 
 it("後列の顔と手元を各人の写真内に収め、コートの裾を靴より上に置く", () => {

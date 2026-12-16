@@ -1,8 +1,9 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { lidProfile } from "../horseAnatomy";
 import { eyeMaterial } from "../horseEyeOptics";
 
-jest.mock("../noise3d", () => ({ NOISE3D_GLSL: "", noise3DUniform: () => ({}) }));
+vi.mock("../noise3d", () => ({ NOISE3D_GLSL: "", noise3DUniform: () => ({}) }));
 
 function optics(body: string, dapple = false, variation = 0.5, x = 0.2, z = 0.8) {
   const controls = {

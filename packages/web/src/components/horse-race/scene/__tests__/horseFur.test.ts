@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import { textureImage } from "./textureImage";
 import * as THREE from "three";
 import { acquireHorseFur } from "../horseFur";
@@ -271,7 +272,7 @@ it("keeps the locks long along the hair and averages their reflected slopes to n
 
 it("shares the same coat tile across a field and disposes it after the last horse leaves", () => {
   const first = acquireHorseFur(), second = acquireHorseFur();
-  const disposed = jest.fn();
+  const disposed = vi.fn();
   first.texture.addEventListener("dispose", disposed);
   expect(second.texture).toBe(first.texture);
   first.dispose();

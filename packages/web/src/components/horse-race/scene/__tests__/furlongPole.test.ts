@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { racePathFor } from "../../../../utils/trackPath";
 import { furlongGeometry, furlongLayout } from "../furlongPole";

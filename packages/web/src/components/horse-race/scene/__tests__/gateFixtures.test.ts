@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { gateEnamel, gateFixtures, GATE_HEADER, NUMBER_PLATE } from "../gateFixtures";
 import { axleOffset, axleHeight, gateWheel } from "../gateWheel";

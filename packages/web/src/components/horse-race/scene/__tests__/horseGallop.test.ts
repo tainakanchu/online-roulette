@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { Group, Vector3 } from "three";
 import { gallopCadence, gallopElevation, gallopPhase, gallopPitch } from "../horseGait";
 import { articulateHoof, GallopContacts, gallopBeat, gallopContactTime, GallopLeg, gallopRoll, gallopStance, hockBend, poseThigh } from "../horseGallop";

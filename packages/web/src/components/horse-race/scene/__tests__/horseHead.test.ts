@@ -1,10 +1,11 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { corneaDepth, EYE, faceFringe, HEAD_SIDES, headShape, headSurface, horseEye, jawRelease, lidProfile, mouthLine,
   NECK_ANGLE, NECK_ROOT, neckShape, NOSTRIL, nostrilFlare, nostrilShape } from "../horseAnatomy";
 import { shapeRacehorse } from "../horseMuscles";
 import { BIT_RING, fitBridle, Reins } from "../horseTack";
 
-jest.mock("three/examples/jsm/utils/BufferGeometryUtils.js", () => ({}));
+vi.mock("three/examples/jsm/utils/BufferGeometryUtils.js", () => ({}));
 
 it.each([0, 47, 3303216448, 0xffffffff])("keeps the jaw full below the eye and the short bridge narrower than the muzzle, seed %i", seed => {
   const head = headShape(seed), face = headSurface(head);

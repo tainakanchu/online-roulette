@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { pavilionSpectators } from "../pavilionSpectators";
 import { pavilion, pavilionEntrances } from "../infieldLayout";
 import { gestures } from "../spectatorMotion";

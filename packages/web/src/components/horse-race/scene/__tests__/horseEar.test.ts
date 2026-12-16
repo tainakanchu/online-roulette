@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { headShape, headSurface } from "../horseAnatomy";
 import { EAR_SOCKET, earMaterial, earShell } from "../horseEar";

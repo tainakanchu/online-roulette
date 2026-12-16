@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { RailShadow } from "../railShadow";
 import { createCourseUniforms, type CourseUniforms } from "../surfaceCommon";

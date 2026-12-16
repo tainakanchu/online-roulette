@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { raceTarget, simulateHorseRace, type RaceSimulation, type RunningStyle } from "@tainakanchu/roulette-core";
 import { RaceField } from "../raceField";
 import { winningTimeSeconds } from "../raceResult";

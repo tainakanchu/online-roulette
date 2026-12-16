@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { createCameraOperator } from "../cameraOperator";
 
@@ -39,7 +40,7 @@ it("keeps the eyepiece and both controls in reach on a single draw", () => {
     expect(points.every((p, i) => p.y > -0.85 || p.equals(posed[i]))).toBe(true);
   }
   expect(normal.array.every(Number.isFinite)).toBe(true);
-  const releaseShape = jest.spyOn(geometry, "dispose"), releaseSurface = jest.spyOn(material, "dispose");
+  const releaseShape = vi.spyOn(geometry, "dispose"), releaseSurface = vi.spyOn(material, "dispose");
   dispose();
   expect(releaseShape).toHaveBeenCalledTimes(1);
   expect(releaseSurface).toHaveBeenCalledTimes(1);

@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { createCourseWoods } from "../courseWoods";
 import { racePlantings } from "../infieldLayout";
@@ -5,8 +6,8 @@ import { createCourseUniforms } from "../surfaceCommon";
 
 // One isolated crown and one low shrub. No neighbouring canopy can
 // account for an exposure difference between the sides of this tree.
-jest.mock("../infieldLayout", () => ({
-  racePlantings: jest.fn(() => [{ x: 0, z: 0, height: 12 }, { x: 15, z: 0, height: 2, shrub: true }]),
+vi.mock("../infieldLayout", () => ({
+  racePlantings: vi.fn(() => [{ x: 0, z: 0, height: 12 }, { x: 15, z: 0, height: 2, shrub: true }]),
 }));
 
 it("grounds the lower roadside growth without changing subsequent trees or adding draws", () => {
@@ -16,7 +17,7 @@ it("grounds the lower roadside growth without changing subsequent trees or addin
   const skirt = { x: 4.3, z: 9.4 };
   const tree = { x: 41, z: 12, height: 11 };
   const make = () => createCourseWoods(map, createCourseUniforms(new THREE.Vector3(0, 1, 0)), true, ground);
-  jest.mocked(racePlantings).mockReturnValueOnce([shrub, tree]).mockReturnValueOnce([{ ...shrub, skirt }, tree]);
+  vi.mocked(racePlantings).mockReturnValueOnce([shrub, tree]).mockReturnValueOnce([{ ...shrub, skirt }, tree]);
   const base = make(), verge = make();
   try {
     expect(verge.group.children).toHaveLength(2);
@@ -46,7 +47,7 @@ it("grounds the lower roadside growth without changing subsequent trees or addin
 it.each([true, false])("connects each street tree fork to its own spray above the hedge (detailed=%s)", detailed => {
   const map = new THREE.Texture();
   const ground = 0.38;
-  jest.mocked(racePlantings).mockReturnValueOnce([{ x: 4, z: 9, height: 12, roadside: true }]);
+  vi.mocked(racePlantings).mockReturnValueOnce([{ x: 4, z: 9, height: 12, roadside: true }]);
   const stand = createCourseWoods(map, createCourseUniforms(new THREE.Vector3(0, 1, 0)), detailed, () => ground);
   try {
     expect(stand.group.children).toHaveLength(2);

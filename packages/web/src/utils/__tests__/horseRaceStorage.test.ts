@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it } from "vitest";
 import { loadActivityCache } from "../horseRaceStorage";
 
 beforeEach(() => localStorage.clear());

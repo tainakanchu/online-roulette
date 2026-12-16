@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { DirtSpray } from "../dirtSpray";
 
 it("leaves the turf chute, the leader and horses outside the spray clean", () => {

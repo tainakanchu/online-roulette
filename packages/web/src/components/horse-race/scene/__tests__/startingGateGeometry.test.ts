@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { gateStaffLayout } from "../gateStaffLayout";
 import { axleHeight, axleOffset, gateWheel } from "../gateWheel";
@@ -5,12 +6,12 @@ import { gateLeaf, GATE_PIN } from "../startingGateDoor";
 
 // The Three addons are ESM-only. Square corners conservatively enclose the
 // fillets, and only the merged positions matter for clearance.
-jest.mock("three/examples/jsm/geometries/RoundedBoxGeometry.js", () => ({
+vi.mock("three/examples/jsm/geometries/RoundedBoxGeometry.js", () => ({
   RoundedBoxGeometry: class extends THREE.BoxGeometry {
     constructor(d: number, h: number, w: number) { super(d, h, w); }
   },
 }));
-jest.mock("three/examples/jsm/utils/BufferGeometryUtils.js", () => ({
+vi.mock("three/examples/jsm/utils/BufferGeometryUtils.js", () => ({
   mergeGeometries(parts: THREE.BufferGeometry[]) {
     const positions = parts.flatMap(g => Array.from(g.getAttribute("position").array));
     return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));

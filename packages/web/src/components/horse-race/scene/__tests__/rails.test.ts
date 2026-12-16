@@ -1,9 +1,10 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { takeNode } from "../models";
 import { createModelRails } from "../rails";
 import { createCourseUniforms } from "../surfaceCommon";
 
-jest.mock("../models", () => ({ takeNode: jest.fn() }));
+vi.mock("../models", () => ({ takeNode: vi.fn() }));
 
 function inspectMaterial(mesh: THREE.InstancedMesh) {
   const shader = { uniforms: {}, vertexShader: "", fragmentShader: "" } as THREE.WebGLProgramParametersWithUniforms;
@@ -12,7 +13,7 @@ function inspectMaterial(mesh: THREE.InstancedMesh) {
 }
 
 it("keeps the fittings centred on the inner and outer pipes and shares the weathering volume", () => {
-  jest.mocked(takeNode).mockImplementation((_, name) => {
+  vi.mocked(takeNode).mockImplementation((_, name) => {
     // Sample each beam at opposite ends of its section, the bend of
     // the upright and a ring around its shank below the clamp.
     const inner = name === "InnerRailSegment";

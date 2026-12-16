@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { Vector3 } from "three";
 import { raceViewerShape, stance, viewerFoot } from "../raceViewerShape";
 import { gestures } from "../spectatorMotion";

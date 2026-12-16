@@ -1,6 +1,8 @@
 // レースの後に流すニュース番組の構成（どのカットで、誰が、何を伝えるか）。
 // 原稿は翻訳のキーと差し込む値で持ち、文はレースの中身（写真判定・着差・人気・脚質）で選ぶ。
 
+import type { RunningStyle } from "@tainakanchu/roulette-core";
+
 /** ニュースのカット（カメラの撮り方） */
 export type NewsShot =
   /** 番組の頭。スタジオの全景をクレーンで降りてくる */
@@ -50,11 +52,8 @@ export interface NewsSegment {
 /** 勝ち方の種類。原稿の言い回しを選ぶ */
 export type NewsTone = "photo" | "rout" | "upset" | "favorite" | "standard";
 
-/**
- * 脚質（@tainakanchu/roulette-core の RunningStyle と同じ値）。
- * Why not: core から import すると、jest（ts-jest）がビルド前の core を解決できずテストが動かない
- */
-export type NewsRunningStyle = "front" | "stalker" | "closer" | "deep";
+/** 脚質（@tainakanchu/roulette-core の RunningStyle） */
+export type NewsRunningStyle = RunningStyle;
 
 export interface RaceNewsHorse {
   name: string;

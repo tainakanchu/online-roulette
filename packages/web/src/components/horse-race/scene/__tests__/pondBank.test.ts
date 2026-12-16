@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { bankBranches, chaseOffset, chaseRailAt, chaseShrubs, infieldMap, mapArea, serviceOffset, serviceSpurs } from "../infieldLayout";
 import { createPondBank, shoreRadius } from "../pondBank";

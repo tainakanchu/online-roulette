@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { finishPlanters, finishPlanting } from "../finishBeds";
 
 const plants = finishPlanting();

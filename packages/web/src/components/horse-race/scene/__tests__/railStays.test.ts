@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { NAKAYAMA_INNER } from "../../../../utils/trackPath";
 import { createRailStay, railStayProfile, railStayTransforms } from "../railStays";

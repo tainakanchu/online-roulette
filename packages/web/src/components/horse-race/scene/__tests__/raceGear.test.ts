@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { DataTexture, ShaderLib, type WebGLRenderer } from "three";
 import { EYE, headShape, headSurface } from "../horseAnatomy";
 import { createCoatMaterial, createCoatUniforms } from "../horseCoat";

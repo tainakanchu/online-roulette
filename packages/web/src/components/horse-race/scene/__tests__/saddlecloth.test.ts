@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { barrel, contour, drapedCloth, looseHem, sweptForm } from "../horseAnatomy";
 import { panelLettering, saddleclothFor } from "../saddlecloth";
@@ -8,7 +9,7 @@ import { bootLeather, fitSaddle, markBootLeather, workedLeather } from "../horse
 
 // The ESM-only merge combines the two number panels after the leather
 // has been cut. A single panel suffices to exercise the seat geometry.
-jest.mock("three/examples/jsm/utils/BufferGeometryUtils.js", () => ({
+vi.mock("three/examples/jsm/utils/BufferGeometryUtils.js", () => ({
   mergeGeometries: ([left]: THREE.BufferGeometry[]) => left.clone(),
 }));
 

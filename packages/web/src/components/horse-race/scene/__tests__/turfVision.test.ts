@@ -1,10 +1,12 @@
+// @vitest-environment jsdom
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { DIRT_HALF_WIDTH, FINISH_S, NAKAYAMA_DIRT, TURF_HALF_WIDTH } from "../../../../utils/trackPath";
 import { TurfVision } from "../turfVision";
 import { CLEAR_SKY, createCourseUniforms, OVERCAST_SKY } from "../surfaceCommon";
 import { VISION_VIDEO_WIDTH, VISION_WIDTH } from "../visionDimensions";
 
-jest.mock("three/examples/jsm/postprocessing/Pass.js", () => ({
+vi.mock("three/examples/jsm/postprocessing/Pass.js", () => ({
   FullScreenQuad: class { dispose() {} },
 }));
 
@@ -20,7 +22,7 @@ function leftEdge(mesh: THREE.Mesh) {
 }
 
 it("raises the LED output in daylight without redrawing the photo or standings", () => {
-  const context = jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+  const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     setTransform() {}, fillRect() {},
   } as unknown as CanvasRenderingContext2D);
   const daylight = createCourseUniforms(new THREE.Vector3(-0.53, 0.704, -0.47));
@@ -79,7 +81,7 @@ it("raises the LED output in daylight without redrawing the photo or standings",
 });
 
 it("keeps the panel out of the picture during live, photo and result, including a late still frame", () => {
-  const context = jest.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as CanvasRenderingContext2D);
+  const context = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({} as CanvasRenderingContext2D);
   const daylight = createCourseUniforms(new THREE.Vector3(0, 1, 0));
   const board = new TurfVision(daylight);
   const [panel, video] = board.group.children as [THREE.Mesh, THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>];

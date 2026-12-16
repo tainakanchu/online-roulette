@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { planterFringe, planterShade, trimVisionHedge, visionPlanting } from "../visionBeds";
 

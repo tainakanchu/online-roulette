@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { createBufferedCryptoRandom, createDefaultRouletteLogic } from "../src/roulette";
 
 describe("RouletteLogic", () => {

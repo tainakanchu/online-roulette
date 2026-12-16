@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import type { ModelNode } from "../models";
 import { fitMaintenanceVehicle, maintenanceContacts } from "../maintenanceVehicle";

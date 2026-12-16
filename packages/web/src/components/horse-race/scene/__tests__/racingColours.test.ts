@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { COLORS } from "@tainakanchu/roulette-core";
 import { Color } from "three";
 import { racingColours } from "../textures";

@@ -1,8 +1,9 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { NewsAnchor, type AnchorRole } from "../newsAnchors";
 
-jest.mock("../models", () => ({ takeNode: () => null }));
+vi.mock("../models", () => ({ takeNode: () => null }));
 
 function onAirAnchor(role: AnchorRole) {
   const anchor = new NewsAnchor({ scene: new THREE.Group() } as GLTF, role, new THREE.Texture(), () => new THREE.MeshBasicMaterial());

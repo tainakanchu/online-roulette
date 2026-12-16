@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { DIRT_CHUTE, FINISH_S, NAKAYAMA_OUTER } from "../../../../utils/trackPath";
 import { createCourseUniforms } from "../surfaceCommon";

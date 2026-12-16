@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { BufferGeometry, Float32BufferAttribute, Group, Mesh, Vector3 } from "three";
 import { baseHorseWeight, horseWeight } from "../../../../utils/paddock";
 import { NECK_ANGLE, NECK_ROOT } from "../horseAnatomy";

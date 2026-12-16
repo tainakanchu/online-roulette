@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import * as THREE from "three";
 import { sweptForm } from "../horseAnatomy";
 import { BREECHES_SIDES, breechesCut, easeKnee, makeBreeches } from "../jockeyBreeches";

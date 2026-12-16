@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { Group } from "three";
 import { JockeyArticulation } from "../jockeyPose";
 import { PackLight } from "../packLight";

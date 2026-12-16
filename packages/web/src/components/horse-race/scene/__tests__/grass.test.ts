@@ -1,3 +1,4 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { DIRT_CHUTE, DIRT_1200_TURF_END, NAKAYAMA_OUTER } from "../../../../utils/trackPath";
 import { createTurfMaterial, GrassField } from "../grass";
@@ -7,7 +8,7 @@ import { createCourseUniforms } from "../surfaceCommon";
 import { TURF_STRIPE_PERIOD } from "../trackRibbon";
 import { CourseWind } from "../wind";
 
-jest.mock("../noise3d", () => {
+vi.mock("../noise3d", () => {
   const volume = {};
   return { getNoise3D: () => volume, noise3DUniform: () => ({ uNoise3D: { value: volume } }), NOISE3D_GLSL: "" };
 });

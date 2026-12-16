@@ -1,3 +1,4 @@
+import { afterAll, expect, it } from "vitest";
 import * as THREE from "three";
 import { ambulanceContacts, courseAmbulance, seatAmbulance } from "../courseAmbulance";
 

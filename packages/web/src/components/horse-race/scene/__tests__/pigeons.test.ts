@@ -1,10 +1,13 @@
+import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { DISTANCE_STEP, MAX_DISTANCE, MIN_DISTANCE } from "@tainakanchu/roulette-core";
 import { FINISH_S, racePathFor } from "../../../../utils/trackPath";
 import { Pigeons } from "../pigeons";
 
-jest.mock("../models", () => ({}));
-jest.mock("../environment", () => ({ FINISH_X: jest.requireActual("../../../../utils/trackPath").FINISH_S }));
+vi.mock("../models", () => ({}));
+vi.mock("../environment", async () => ({
+  FINISH_X: (await vi.importActual<typeof import("../../../../utils/trackPath")>("../../../../utils/trackPath")).FINISH_S,
+}));
 
 it.each(["turf", "dirt"] as const)("%sの全距離で、3群とも馬群が最初に通る前に飛び立つ", surface => {
   const flock = new Pigeons({

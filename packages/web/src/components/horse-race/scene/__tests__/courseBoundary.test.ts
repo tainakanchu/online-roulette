@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { nearestCoursePoint } from "../../../../utils/trackPath";
 import { boundaryHouses, boundaryPoles, gardenLanes, parkingBays, streetPoles, vergeGardens } from "../courseBoundary";
 import { racePlantings } from "../infieldLayout";

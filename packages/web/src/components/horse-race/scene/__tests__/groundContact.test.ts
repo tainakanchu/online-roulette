@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { MAX_HORSES } from "@tainakanchu/roulette-core";
 import { type CoursePath, FINISH_S } from "../../../../utils/trackPath";

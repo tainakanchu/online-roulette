@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { DIRT_CHUTE, FINISH_S } from "../../../../utils/trackPath";
 import { hoof } from "../horseHoof";
 import { fitCoronet, gradeAt, HEEL, SOLE_DEPTH, supportHoof, TOE } from "../hoofSupport";

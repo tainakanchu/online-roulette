@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { extractAvatarPalette } from "../avatarPalette";
 
 /** [r, g, b, 画素数] の組から RGBA の画素列を作る */

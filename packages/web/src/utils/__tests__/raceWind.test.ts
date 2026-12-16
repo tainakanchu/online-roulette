@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { changeWindForGoing, createRaceWind, parseWindPreset, resolveRaceWind, stretchWind } from "../raceWind";
 import * as THREE from "three";
 import { CourseWind } from "../../components/horse-race/scene/wind";

@@ -1,8 +1,9 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HalfFloatType, LinearFilter, WebGLRenderer } from "three";
 import { LiveSampling } from "../liveSampling";
 
 describe("中継のフレーム間の合成", () => {
-  const copyFramebufferToTexture = jest.fn();
+  const copyFramebufferToTexture = vi.fn();
   const renderer = { copyFramebufferToTexture } as unknown as WebGLRenderer;
 
   beforeEach(() => copyFramebufferToTexture.mockClear());
@@ -26,7 +27,7 @@ describe("中継のフレーム間の合成", () => {
 
   it("全画面への切り替えとレース終了で不要な画像を解放し、無効な間はコピーしない", () => {
     const history = new LiveSampling();
-    const dispose = jest.fn();
+    const dispose = vi.fn();
     history.begin(1312, 820, true);
     history.save(renderer);
     history.previous?.addEventListener("dispose", dispose);

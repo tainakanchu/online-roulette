@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { Object3D, Vector3 } from "three";
 import { gallopEarTurn, HorseWalk, poseEar } from "../horseGait";
 import { SOLE_CENTER, SOLE_DEPTH, supportHoof } from "../hoofSupport";

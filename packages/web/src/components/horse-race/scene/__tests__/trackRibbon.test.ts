@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { COURSE_SECTIONS, DIRT_CHUTE, FINISH_S, NAKAYAMA_DIRT, NAKAYAMA_INNER, NAKAYAMA_OUTER, dirtEntryAt, raceSurfaceAt } from "../../../../utils/trackPath";
 import { createTrackRibbon, markSandVerge, vergeDrop, vergeSlope } from "../trackRibbon";

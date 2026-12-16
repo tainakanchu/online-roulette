@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { CameraOperator, focusHunt, type OperatorFrame, ZOOM_MAX_RATE } from "../cameraOperator";
 
 const DT = 1 / 60;

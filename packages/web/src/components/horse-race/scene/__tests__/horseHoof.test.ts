@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { Color, MathUtils, Mesh, MeshBasicMaterial, Raycaster, ShaderLib, Vector2, Vector3, type WebGLRenderer } from "three";
 import { racingCoat } from "../horseCoat";
 import { hoof, hoofMaterial } from "../horseHoof";

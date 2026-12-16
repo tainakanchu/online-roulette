@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import { Commentator } from "../commentary";
 
 it("waits until the leaders are actually alongside before calling a duel", () => {

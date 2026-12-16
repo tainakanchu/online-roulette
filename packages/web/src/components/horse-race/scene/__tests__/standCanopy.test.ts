@@ -1,3 +1,4 @@
+import { expect, it } from "vitest";
 import * as THREE from "three";
 import { FINISH_S, TURF_HALF_WIDTH } from "../../../../utils/trackPath";
 import { receiveStandShadow, ROOF, STANDS, standShadeMargin, SUN_DIRECTION } from "../standCanopy";

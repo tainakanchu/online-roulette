@@ -1,3 +1,4 @@
+import { describe, expect, it, vi } from "vitest";
 import {
   aheadDistance,
   canMerge,
@@ -185,7 +186,7 @@ describe("パドックの入退場", () => {
 
   it("入場中の退場要求では周回路経由で進み、分岐を越えた距離だけ出口に進む", () => {
     const w = walker("entering", 0, wait);
-    w.onLeft = jest.fn();
+    w.onLeft = vi.fn();
     stepPaddock([w], route, wait, 1 / 60, options);
     expect(w.state).toBe("joining");
     for (let i = 0; i < 300; i++) stepPaddock([w], route, wait, 1 / 60, options);
