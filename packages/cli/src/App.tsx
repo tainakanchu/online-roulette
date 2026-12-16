@@ -1,32 +1,49 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { Box, Text } from "ink";
 import { OptionsInput } from "./components/OptionsInput.js";
 import { ConfirmSpin } from "./components/ConfirmSpin.js";
 import { ShuffleAnimation } from "./components/ShuffleAnimation.js";
 import { RouletteSpinner } from "./components/RouletteSpinner.js";
 import { Result } from "./components/Result.js";
+import { GroupDivision } from "./components/GroupDivision.js";
+import { BattleRun } from "./components/BattleRun.js";
+import { HorseRace, RaceCard } from "./components/HorseRace.js";
+import {
+  groupCountFor,
+  limitHorses,
+  minItemsFor,
+  type Mode,
+  type Settings,
+} from "./lib/config.js";
+import { buildRaceField } from "./lib/race.js";
 
-type Phase = "input" | "confirm" | "shuffling" | "spinning" | "result";
+type Phase = "input" | "confirm" | "shuffling" | "running" | "result";
+
+const TITLES: Record<Mode, string> = {
+  roulette: "🎯 Lucky Roulette",
+  group: "👥 Group Maker",
+  battle: "⚔️  Roulette Battle",
+  race: "🏇 Roulette Derby",
+};
+
+const ACTION_LABELS: Record<Mode, string> = {
+  roulette: "spin",
+  group: "divide",
+  battle: "start the battle",
+  race: "start the race",
+};
 
 interface AppProps {
+  mode: Mode;
   options: string[];
-  quickMode: boolean;
-  shuffle: boolean;
-  shuffleCount: number;
+  settings: Settings;
 }
 
-export const App = ({
-  options: initialOptions,
-  quickMode,
-  shuffle,
-  shuffleCount,
-}: AppProps) => {
-  const needsInput = initialOptions.length < 2;
-  const initialPhase: Phase = needsInput
-    ? "input"
-    : shuffle
-      ? "shuffling"
-      : "confirm";
+export const App = ({ mode, options: initialOptions, settings }: AppProps) => {
+  const { quick: quickMode, shuffle, shuffleCount } = settings;
+  const minItems = Math.max(2, minItemsFor(mode, settings));
+  const needsInput = initialOptions.length < minItems;
+  const initialPhase: Phase = needsInput ? "input" : shuffle ? "shuffling" : "confirm";
   const [phase, setPhase] = useState<Phase>(initialPhase);
   const [options, setOptions] = useState<string[]>(initialOptions);
   const [result, setResult] = useState("");
@@ -40,34 +57,59 @@ export const App = ({
     setOptions(shuffled);
   }, []);
 
-  const handleConfirmSpin = useCallback(() => {
-    setPhase("spinning");
+  const handleConfirmStart = useCallback(() => {
+    setPhase("running");
   }, []);
 
-  const handleShuffleComplete = (shuffled: string[]) => {
+  const handleShuffleComplete = useCallback((shuffled: string[]) => {
     setOptions(shuffled);
     setPhase("confirm");
-  };
+  }, []);
 
   const handleSpinComplete = (selected: string) => {
     setResult(selected);
     setPhase("result");
   };
 
+  // 競馬の出走表（オッズの見積もりに少し時間がかかるので、並びが変わったときだけ作り直す）
+  const { names: raceNames, overflow: raceOverflow } = limitHorses(options);
+  const raceKey = raceNames.join("\u0000");
+  const raceField = useMemo(
+    () => (mode === "race" && phase !== "input" ? buildRaceField(raceNames, settings.distance) : []),
+    // raceKey は raceNames を表す
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [mode, phase === "input", raceKey, settings.distance]
+  );
+
   return (
     <Box flexDirection="column" padding={1}>
       <Text bold color="cyan">
-        🎯 Lucky Roulette
+        {TITLES[mode]}
       </Text>
       <Text dimColor>─────────────────</Text>
 
-      {phase === "input" && <OptionsInput onSubmit={handleOptionsSubmit} />}
+      {phase === "input" && (
+        <OptionsInput
+          initialItems={initialOptions}
+          onSubmit={handleOptionsSubmit}
+          minItems={minItems}
+          actionLabel={ACTION_LABELS[mode]}
+        />
+      )}
 
       {phase === "confirm" && (
         <ConfirmSpin
           options={options}
           onShuffle={handleConfirmShuffle}
-          onSpin={handleConfirmSpin}
+          onSpin={handleConfirmStart}
+          actionLabel={ACTION_LABELS[mode]}
+          renderOptions={
+            mode === "race"
+              ? () => (
+                  <RaceCard field={raceField} distance={settings.distance} overflow={raceOverflow} />
+                )
+              : undefined
+          }
         />
       )}
 
@@ -79,12 +121,25 @@ export const App = ({
         />
       )}
 
-      {phase === "spinning" && (
-        <RouletteSpinner
+      {phase === "running" && mode === "roulette" && (
+        <RouletteSpinner options={options} quickMode={quickMode} onComplete={handleSpinComplete} />
+      )}
+
+      {phase === "running" && mode === "group" && (
+        <GroupDivision
           options={options}
+          groupCount={groupCountFor(options.length, settings)}
+          theme={settings.theme}
           quickMode={quickMode}
-          onComplete={handleSpinComplete}
         />
+      )}
+
+      {phase === "running" && mode === "battle" && (
+        <BattleRun options={options} draws={settings.draws} quickMode={quickMode} />
+      )}
+
+      {phase === "running" && mode === "race" && (
+        <HorseRace field={raceField} distance={settings.distance} quickMode={quickMode} />
       )}
 
       {phase === "result" && <Result result={result} options={options} />}
