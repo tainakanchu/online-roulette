@@ -1,4 +1,4 @@
-import { drawBattleSequence, tallyBattle } from "../src/battle";
+import { drawBattleSequence, findUniqueTop, tallyBattle } from "../src/battle";
 
 describe("battle", () => {
   describe("drawBattleSequence", () => {
@@ -42,6 +42,20 @@ describe("battle", () => {
 
     it("draws が空なら全てゼロ", () => {
       expect(tallyBattle(3, [])).toEqual([0, 0, 0]);
+    });
+  });
+
+  describe("findUniqueTop", () => {
+    it("単独トップの index を返す", () => {
+      expect(findUniqueTop([3, 7, 5])).toBe(1);
+    });
+
+    it("トップが同数なら null", () => {
+      expect(findUniqueTop([7, 2, 7])).toBeNull();
+    });
+
+    it("空配列なら null", () => {
+      expect(findUniqueTop([])).toBeNull();
     });
   });
 });
