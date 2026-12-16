@@ -20,7 +20,7 @@
     "dev": "tsx src/index.tsx",
     "build": "tsup",
     "type-check": "tsc --noEmit",
-    "test": "echo 'No tests yet'"
+    "test": "vitest run"
   },
   "dependencies": {
     "ink": "^8.0.0",
