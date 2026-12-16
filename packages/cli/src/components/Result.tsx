@@ -1,34 +1,18 @@
 import { useEffect } from "react";
 import { Box, Text, useApp } from "ink";
-import { COLORS, getColorBrightness } from "@tainakanchu/roulette-core";
+import { colorForIndex } from "../lib/color.js";
 
 interface ResultProps {
   result: string;
   options: string[];
 }
 
-const hexToAnsiColor = (hex: string): string => {
-  const brightness = getColorBrightness(hex);
-  if (brightness > 200) return "yellow";
-  const rgb = hex.replace("#", "").match(/.{2}/g);
-  if (!rgb) return "white";
-  const r = parseInt(rgb[0], 16);
-  const g = parseInt(rgb[1], 16);
-  const b = parseInt(rgb[2], 16);
-  if (r > g && r > b) return "red";
-  if (g > r && g > b) return "green";
-  if (b > r && b > g) return "blue";
-  return "cyan";
-};
 
 export const Result = ({ result, options }: ResultProps) => {
   const { exit } = useApp();
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      exit();
-      process.exit(0);
-    }, 100);
+    const timer = setTimeout(() => exit(), 100);
     return () => clearTimeout(timer);
   }, [exit]);
 
@@ -38,8 +22,7 @@ export const Result = ({ result, options }: ResultProps) => {
       <Box marginTop={1} flexDirection="column">
         {options.map((option, i) => {
           const isWinner = option === result;
-          const color = COLORS[i % COLORS.length];
-          const ansiColor = hexToAnsiColor(color);
+          const ansiColor = colorForIndex(i);
 
           return (
             <Box key={i}>

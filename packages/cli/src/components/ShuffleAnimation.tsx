@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { Box, Text } from "ink";
-import { shuffleArray, COLORS } from "@tainakanchu/roulette-core";
+import { shuffleArray } from "@tainakanchu/roulette-core";
+import { colorForIndex } from "../lib/color.js";
 
 interface ShuffleAnimationProps {
   options: string[];
@@ -41,26 +42,14 @@ export const ShuffleAnimation = ({
     return () => clearTimeout(timer);
   }, [step, totalSteps, onComplete, current]);
 
-  const hexToAnsiColor = (hex: string): string => {
-    const rgb = hex.replace("#", "").match(/.{2}/g);
-    if (!rgb) return "white";
-    const r = parseInt(rgb[0], 16);
-    const g = parseInt(rgb[1], 16);
-    const b = parseInt(rgb[2], 16);
-    if (r > g && r > b) return "red";
-    if (g > r && g > b) return "green";
-    if (b > r && b > g) return "blue";
-    return "cyan";
-  };
 
   return (
     <Box flexDirection="column" marginTop={1}>
       <Text>🔀 Shuffling... ({step}/{totalSteps})</Text>
       <Box marginTop={1} flexDirection="column">
         {current.map((option, i) => {
-          const color = COLORS[i % COLORS.length];
           return (
-            <Text key={i} color={hexToAnsiColor(color)}>
+            <Text key={i} color={colorForIndex(i)}>
               {i + 1}. {option}
             </Text>
           );
