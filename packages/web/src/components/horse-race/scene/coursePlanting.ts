@@ -284,7 +284,10 @@ export function hedgeBatches(
       crown.setAttribute("hedgeEnds", ends);
     }
     batch.forEach((matrix, i) => hedge.setMatrixAt(i, matrix));
-    hedge.castShadow = hedge.receiveShadow = true;
+    // The depth pass cuts the clipped foliage out with an atlas this geometry has no
+    // coordinates for, and nothing of it remains. Its shade is laid on the ground instead.
+    hedge.castShadow = jump;
+    hedge.receiveShadow = true;
     result.push(hedge);
     for (const tall of [false, true]) {
       const group = batch.filter(m => m.elements[5] > 1.5 === tall);

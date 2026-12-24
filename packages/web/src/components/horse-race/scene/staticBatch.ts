@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { cullByFootprint } from "./viewCulling";
 
 // Three rejects the entire batch by its bounding sphere first. Along a
 // straight this sphere can extend hundreds of metres beyond a narrow row.
@@ -24,6 +25,7 @@ export function cullStaticBatch(mesh: THREE.InstancedMesh, padding: number) {
     sections[sections.length - 1].union(box);
   }
   for (const section of sections) section.expandByScalar(padding);
+  cullByFootprint(mesh, padding);
 
   // A single instanced draw starts at index zero. Discard its invisible
   // suffix only, independently for the light and each broadcast camera.

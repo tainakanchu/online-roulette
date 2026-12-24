@@ -305,3 +305,26 @@ it("moves shade with a turning head and a rising shoulder without disturbing hoo
   }
   contact.dispose();
 });
+
+it("uploads the patches in use and none of the spare capacity", () => {
+  const contacts = new GroundContact();
+  const { mesh } = contacts;
+  const lanes = [
+    mesh.instanceMatrix,
+    ...["strength", "shade", "bearing"].map(name => mesh.geometry.getAttribute(name) as THREE.InstancedBufferAttribute),
+  ];
+  for (const count of [7, 3, 12]) {
+    contacts.begin();
+    for (let i = 0; i < count; i++) contacts.ellipse(i, 0, 0, 1, 0, 1, 1, 0.5);
+    contacts.end();
+    for (const { updateRanges, itemSize } of lanes) {
+      expect(updateRanges).toEqual([{ start: 0, count: count * itemSize }]);
+    }
+  }
+  // WebGL reads a range of no elements as the entire array.
+  const versions = lanes.map(({ version }) => version);
+  contacts.begin();
+  contacts.end();
+  expect(lanes.map(({ version }) => version)).toEqual(versions);
+  contacts.dispose();
+});

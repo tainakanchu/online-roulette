@@ -8,6 +8,7 @@ import { distantBlocks, residentialBlocks } from "./residentialBlocks";
 import { residentialFacade } from "./residentialFacade";
 import district from "./nakayama.json";
 import type { NakayamaTextures } from "./nakayamaTextures";
+import { cullByFootprint, cullStretches } from "./viewCulling";
 
 // 建物ごとに縦横比が違うため、面の寸法から窓の間隔と階数を求める。
 const wallUV = `
@@ -259,6 +260,12 @@ export function createNeighborhood(textures: NakayamaTextures) {
         );
       }
     }
+  }
+  for (const mesh of group.children as THREE.Mesh[]) {
+    // The surveyed streets are stored in no particular order. Their houses only
+    // need to be left out when a view shows none of them, in particular the light.
+    if (mesh === housing.mesh) cullStretches(mesh);
+    else cullByFootprint(mesh);
   }
   return { group, dispose: () => resources.forEach(resource => resource.dispose()) };
 }

@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import { createCourseWoods } from "./courseWoods";
+import { createCourseWoods, CROWN_BOUNDS } from "./courseWoods";
 import { vergeGardens } from "./courseBoundary";
+import { cullByFootprint } from "./viewCulling";
 import { canopyExposure, createSceneryShade } from "./sceneryShade";
 import { COURSE_UNIFORMS_GLSL, WIND_GLSL, type CourseUniforms } from "./surfaceCommon";
 import { LEAF_EDGE_GLSL, TREE_CROWN_GLSL } from "./treeCrown";
@@ -150,6 +151,9 @@ export function createBoundaryTrees(
       );
     });
     batch.computeBoundingSphere();
+    geometry.boundingBox = CROWN_BOUNDS;
+    cullByFootprint(batch, 0.5);
+    cullByFootprint(shade);
     resources.push(batch, geometry, shade);
     destination.add(batch, shade);
   };

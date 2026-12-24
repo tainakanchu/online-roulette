@@ -16,6 +16,7 @@ import {
   type CourseUniforms,
 } from "./surfaceCommon";
 import { CUT_PIGMENT_GLSL, MOWING_GLSL, TURF_COVER_GLSL } from "./turfCover";
+import { submitTo } from "./viewCulling";
 
 // Ten to twenty centimetres of neighbouring stems share a growth centre.
 // The lower surface and the tips must agree on where dense and sparse
@@ -545,17 +546,21 @@ export interface GrassFieldOptions {
   color: THREE.ColorRepresentation;
 }
 
+/** Slices across the track in which the tufts are stored. */
+const COLUMNS = 64;
+/** How far a tuft can lean over its slice in the strongest wind, with room for the bend between two samples of the track. */
+const OVERHANG = 0.65;
+
 // Adjacent instances are likely to run in the same SIMD group. Keep
 // them close in space so the frustum test in BLADE_VERTEX can skip
 // growth and wear sampling for the entire group. Preserve the draw
 // order within each patch because leaves do not write depth.
 function groupTufts(blades: Float32Array, period: number) {
-  const columns = 64,
-    rows = 16;
-  const offsets = new Uint32Array(columns * rows);
+  const rows = 16;
+  const offsets = new Uint32Array(COLUMNS * rows);
   const patch = (i: number) => {
     // The very last root can round up to the end of the strip in float32.
-    const x = Math.min(columns - 1, Math.floor((blades[i] * columns) / period));
+    const x = Math.min(COLUMNS - 1, Math.floor((blades[i] * COLUMNS) / period));
     const y = Math.min(rows - 1, Math.floor((1 + blades[i + 1]) * rows * 0.5));
     return x * rows + y;
   };
@@ -573,7 +578,9 @@ function groupTufts(blades: Float32Array, period: number) {
     for (let j = 0; j < 4; j++) grouped[start + j] = blades[i + j];
     offsets[cell] += 4;
   }
-  return grouped;
+  // By now every offset has moved on to the end of its patch.
+  const columns = Uint32Array.from({ length: COLUMNS + 1 }, (_, x) => (x ? offsets[x * rows - 1] / 4 : 0));
+  return { grouped, columns };
 }
 
 /**
@@ -582,7 +589,18 @@ function groupTufts(blades: Float32Array, period: number) {
  */
 export class GrassField {
   readonly mesh: THREE.Mesh;
+  /** The rest of the tufts in view, where the strip in view passes the end of the buffer. */
+  private readonly wrapped: THREE.Mesh;
   private readonly geometry = new THREE.InstancedBufferGeometry();
+  /** The same buffers, read from the first tuft of each slice onwards. */
+  private readonly slices: THREE.InstancedBufferGeometry[] = [];
+  /** The first tuft of every slice, and the number of tufts. */
+  private readonly columns: Uint32Array;
+  private readonly period: number;
+  /** Both ends of the lines between the slices, for as long as `firstSlice` holds. */
+  private readonly edges = Array.from({ length: 2 * (COLUMNS + 2) }, () => new THREE.Vector3());
+  private readonly forward = new THREE.Vector2();
+  private firstSlice?: number;
   private readonly material: THREE.MeshStandardMaterial;
   /** Also sampled by the uncut clumps beneath the rail. Owned by this field. */
   readonly atlas = createBladeAtlas();
@@ -602,6 +620,7 @@ export class GrassField {
   private path?: CoursePath;
 
   constructor(uniforms: CourseUniforms, options: GrassFieldOptions) {
+    this.period = options.period;
     this.contact = options.contact;
     this.clock = uniforms.uTime;
     // A randomly oriented tuft covers several centimetres of the sward.
@@ -625,7 +644,10 @@ export class GrassField {
       blades[i * 4 + 2] = random();
       blades[i * 4 + 3] = random();
     }
-    this.geometry.setAttribute("aBlade", new THREE.InstancedBufferAttribute(groupTufts(blades, options.period), 4));
+    const { grouped, columns } = groupTufts(blades, options.period);
+    const roots = new THREE.InstancedInterleavedBuffer(grouped, 4);
+    this.columns = columns;
+    this.geometry.setAttribute("aBlade", new THREE.InterleavedBufferAttribute(roots, 4, 0));
     this.geometry.instanceCount = options.count;
 
     this.material = new THREE.MeshStandardMaterial({
@@ -750,15 +772,91 @@ export class GrassField {
     };
 
     this.mesh = new THREE.Mesh(this.geometry, this.material);
+    this.wrapped = new THREE.Mesh(this.geometry, this.material);
+    // 葉は深度を書かないので、バッファの順のまま描く。終わりをまたいだ残りは必ず後
     this.mesh.renderOrder = 1;
-    // 位置は頂点シェーダーで決まるので、境界球による視錐台カリングは使えない
-    this.mesh.frustumCulled = false;
-    this.mesh.receiveShadow = true;
+    this.wrapped.renderOrder = 1.001;
+    this.mesh.receiveShadow = this.wrapped.receiveShadow = true;
+    // 位置は頂点シェーダーで決まるので、境界球ではなく、コースを輪切りにした帯ごとに画に入るかを調べる
+    this.wrapped.frustumCulled = false;
+    this.mesh.add(this.wrapped);
+    submitTo(this.mesh, view => this.select(view));
+    this.mesh.onBeforeRender = renderer => this.shadow.upload(renderer);
+  }
+
+  /** The stations of the slices around the centre, in the same steps as trackToWorld. */
+  private survey() {
+    const width = this.period / COLUMNS;
+    const from = Math.floor((this.center.value - this.period / 2) / width);
+    const reach = this.zone.value.y;
+    for (let i = 0; i < this.edges.length; i += 2) {
+      const u = THREE.MathUtils.clamp(((from + i / 2) * width - this.stripStart.value) / 4, 0, 31.9999);
+      const k = Math.floor(u);
+      const forward = this.forward.lerpVectors(this.tangents[k], this.tangents[k + 1], u - k).normalize();
+      const left = this.edges[i].lerpVectors(this.samples[k], this.samples[k + 1], u - k);
+      this.edges[i + 1].set(left.x - forward.y * reach, left.y, left.z + forward.x * reach);
+      left.x += forward.y * reach;
+      left.z -= forward.x * reach;
+    }
+    return from;
+  }
+
+  private isInView(slice: number, view: THREE.Frustum) {
+    for (const plane of view.planes) {
+      let corner = 2 * slice;
+      const end = corner + 4;
+      while (corner < end && plane.distanceToPoint(this.edges[corner]) < -OVERHANG) corner++;
+      if (corner === end) return false;
+    }
+    return true;
+  }
+
+  /**
+   * Three quarters of the tufts used to run through the vertex shader only to
+   * be thrown away. Draw the stretch of track from the first to the last slice
+   * in the view instead.
+   */
+  private select(view: THREE.Frustum) {
+    const from = (this.firstSlice ??= this.survey());
+    // Both ends of the strip cut through the same slice. Its tufts are on either side.
+    let first = 0,
+      last = COLUMNS;
+    while (first <= last && !this.isInView(first, view)) first++;
+    while (first < last && !this.isInView(last, view)) last--;
+    this.wrapped.visible = false;
+    const count = last - first + 1;
+    if (count >= COLUMNS) this.draw(this.mesh, 0, COLUMNS);
+    else {
+      const a = THREE.MathUtils.euclideanModulo(from + first, COLUMNS),
+        rest = a + count - COLUMNS;
+      if (rest > 0) {
+        this.draw(this.mesh, 0, rest);
+        this.draw(this.wrapped, a, COLUMNS);
+        this.wrapped.visible = true;
+      } else this.draw(this.mesh, a, a + count);
+    }
+    return count > 0;
+  }
+
+  /** Bind the slices from `first` up to, but not including, `end`. */
+  private draw(mesh: THREE.Mesh, first: number, end: number) {
+    const start = this.columns[first];
+    let geometry = first ? this.slices[first] : this.geometry;
+    if (!geometry) {
+      const { data } = this.geometry.getAttribute("aBlade") as THREE.InterleavedBufferAttribute;
+      geometry = this.slices[first] = new THREE.InstancedBufferGeometry();
+      geometry.setAttribute("position", this.geometry.getAttribute("position"));
+      geometry.setIndex(this.geometry.index);
+      geometry.setAttribute("aBlade", new THREE.InterleavedBufferAttribute(data, 4, 4 * start));
+    }
+    geometry.instanceCount = this.columns[end] - start;
+    mesh.geometry = geometry;
   }
 
   /** 芝を生やす帯の中心（コース上の位置 s） */
   setCenter(x: number, path: CoursePath, turfEnd: number) {
     this.center.value = x;
+    this.firstSlice = undefined;
     const field = path.pointAt(x - 9, 0, this.field);
     this.shadow.update(this.contact, field.x, field.z, this.clock.value);
     this.turfEnd.value = Math.min(1e8, turfEnd);
@@ -777,12 +875,14 @@ export class GrassField {
   /** 芝を生やす |z| の範囲 */
   setZone(inner: number, outer: number) {
     this.zone.value.set(inner, outer);
+    this.firstSlice = undefined;
   }
 
   dispose() {
     this.shadow.texture.dispose();
     this.atlas.dispose();
     this.geometry.dispose();
+    this.slices.forEach(slice => slice.dispose());
     this.material.dispose();
   }
 }

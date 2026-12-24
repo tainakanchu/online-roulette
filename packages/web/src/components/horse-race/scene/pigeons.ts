@@ -1,5 +1,6 @@
 import type { CoursePath } from "../../../utils/trackPath";
 import * as THREE from "three";
+import { submitTo } from "./viewCulling";
 import { FINISH_X, TRACK } from "./environment";
 import { loadModel, takeNode, type ModelNode, type ModelPart } from "./models";
 import { createVolumeTexture } from "./volumeTexture";
@@ -23,6 +24,10 @@ type PartName = (typeof PART_NAMES)[number];
 
 /** 広げた翼と尾は裏からも見えるので両面を描く */
 const DOUBLE_SIDED = new Set<PartName>(["PigeonWingL", "PigeonWingR", "PigeonTailSpread"]);
+/** 飛ぶときは隠す部品（上の 3 つは逆に、飛んでいる間だけ見える） */
+const FOLDED = new Set<PartName>(["PigeonLegs", "PigeonWingsFolded", "PigeonTailFolded"]);
+/** 足元の位置から、広げた翼の先までの距離 */
+const REACH = 0.7;
 
 /** 群れの数と 1 群れの羽数の上限 */
 const FLOCKS = 3;
@@ -166,6 +171,9 @@ export class Pigeons {
   private readonly quaternion = new THREE.Quaternion();
   private readonly hidden = new THREE.Matrix4().makeScale(0, 0, 0);
   private readonly unit = new THREE.Vector3(1, 1, 1);
+  private readonly bounds = new THREE.Sphere(new THREE.Vector3(), REACH);
+  /** 部品の行列が今の姿勢に合っているか */
+  private posed = false;
 
   constructor(private readonly model: PigeonModel) {
     const feather = createFeatherMaterial(this.detail, THREE.FrontSide);
@@ -193,8 +201,8 @@ export class Pigeons {
         mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
         mesh.castShadow = true;
         mesh.receiveShadow = true;
-        // 群れは走路のあちこちに散らばり、飛ぶと高く上がるので、まとめた境界球での視錐台カリングはしない
-        mesh.frustumCulled = false;
+        // 群れは走路のあちこちに散らばり、飛ぶと高く上がる。まとめた境界球ではなく、1 羽ずつ画と影に入るかを調べる
+        submitTo(mesh, (view, rehearsing) => this.pose(name, view, rehearsing));
         this.group.add(mesh);
         return mesh;
       });
@@ -248,7 +256,7 @@ export class Pigeons {
         });
       }
     }
-    this.writeMatrices();
+    this.posed = false;
   }
 
   /**
@@ -272,7 +280,21 @@ export class Pigeons {
         this.updateFlight(pigeon, dt);
       }
     }
-    this.writeMatrices();
+    this.posed = false;
+  }
+
+  /** この部品の見える鳩が 1 羽でも入っているか。行列は、だれかが映る画でだけ作る */
+  private pose(name: PartName, view: THREE.Frustum, rehearsing: boolean) {
+    const seen = this.pigeons.some(({ state, position }) => {
+      if (state === "gone" || (state === "flying" ? FOLDED : DOUBLE_SIDED).has(name)) return false;
+      this.bounds.center.copy(position);
+      return view.intersectsSphere(this.bounds);
+    });
+    if ((seen || rehearsing) && !this.posed) {
+      this.posed = true;
+      this.writeMatrices();
+    }
+    return seen;
   }
 
   /** 地上: ついばむ・歩く・あたりを見回す、を順に繰り返す */

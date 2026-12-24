@@ -12,6 +12,7 @@ import { resolveRaceLanes, type RunningLine } from "../../../utils/racePhysics";
 import { easeBetween, planCelebration, rideTogether, type Celebration } from "../../../utils/raceCelebration";
 import { RaceField } from "../../../utils/raceField";
 import { DirtSpray } from "./dirtSpray";
+import { compareOpaque } from "./drawOrder";
 import { receiveStandShadow, standShadeMargin, SUN_DIRECTION } from "./standCanopy";
 import {
   racePathFor,
@@ -441,6 +442,7 @@ export class RaceScene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.setOpaqueSort(compareOpaque);
     this.renderer.domElement.className = "race-stage-canvas";
     container.appendChild(this.renderer.domElement);
     this.quality = new QualityController(gpuName(this.renderer), loadQualityMode(), this.authoredQuality());

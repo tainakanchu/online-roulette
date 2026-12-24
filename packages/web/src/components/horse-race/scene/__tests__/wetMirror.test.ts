@@ -4,6 +4,7 @@ import { Group, Vector3 } from "three";
 import { DIRT_CHUTE, DIRT_1200_TURF_END, type CoursePath } from "../../../../utils/trackPath";
 import type { LegPose, UpperBodyPose } from "../limbMotion";
 import { WetMirror } from "../wetMirror";
+import { uploadedTexture } from "./uploadedTexture";
 
 const flat: CoursePath = {
   circumference: 1600,
@@ -186,5 +187,31 @@ it("騎手が伏せて尻尾が振れると反射も動き、蹄の水紋には�
   expect(mask(mirror, 0.5, 2.85)).toBe(0);
   expect(mask(mirror, -1.05, 1.62)).toBe(0);
   expect(mask(mirror, -1.05, 0.91)).toBeGreaterThan(28);
+  mirror.dispose();
+});
+
+it("変わった範囲だけを送っても、消した跡や送らなかったフレームも含めて GPU 側の写しが揃う", () => {
+  const mirror = new WetMirror();
+  const target = uploadedTexture(mirror.texture);
+  const horses = [0, 1, 2, 3].map(() => runner());
+  const eye = new Vector3(0, 3, 40);
+  let uploads = 0;
+  for (let frame = 0; frame < 150; frame++) {
+    horses.forEach((horse, i) => {
+      horse.root.position.set(0.28 * frame - 4 * i, 0, 1.6 * i);
+      horse.hoofLandings = (frame + 2 * i) % 6 ? 0 : 1 + (frame % 15);
+    });
+    eye.x = 0.2 * frame;
+    const along = horses.map(({ root }) => root.position.x),
+      lateral = horses.map(({ root }) => root.position.z);
+    mirror.update(horses, eye, flat, along, lateral);
+    if (frame % 40 === 39) mirror.clear();
+    // 砂の映らない画では送らない
+    if (frame % 50 > 35) continue;
+    mirror.upload(target.renderer);
+    uploads++;
+    expect(target.isCurrent()).toBe(true);
+  }
+  expect(target.texels / uploads).toBeLessThan((512 * 512) / 4);
   mirror.dispose();
 });

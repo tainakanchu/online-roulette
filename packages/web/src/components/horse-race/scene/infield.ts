@@ -5,6 +5,7 @@ import { POND } from "./environment";
 import { createPondBank } from "./pondBank";
 import { infieldGlass } from "./infieldGlass";
 import { createChaseRail } from "./infieldRail";
+import { cullByFootprint } from "./viewCulling";
 import { DIRT_HALF_WIDTH, NAKAYAMA_DIRT } from "../../../utils/trackPath";
 import { pavilion, pavilionEntrances, serviceBuildings, vergeCoverOffset, vergeCoverRuns } from "./infieldLayout";
 import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
@@ -67,6 +68,7 @@ export function createInfield(
     });
     mesh.computeBoundingSphere();
     mesh.receiveShadow = true;
+    cullByFootprint(mesh);
     meshes.push(mesh);
     group.add(mesh);
     matrices.length = colors.length = 0;
@@ -294,6 +296,7 @@ export function createInfield(
   const chase = createChaseRail(groundAt, uniforms);
   const covers = createVergeCovers(groundAt, uniforms);
   const bank = createPondBank(POND, groundAt, uniforms, flora);
+  cullByFootprint(covers);
   group.add(chase, covers, bank);
 
   // A small number of utility poles and sagging wires separate the

@@ -19,14 +19,25 @@ interface Lane {
 const extent = new THREE.Sphere();
 const isInside = (plane: THREE.Plane) => plane.distanceToSphere(extent) >= 0;
 
+/** Neighbours in the buffer mostly stand together. This many of them are ruled out with one test. */
+const GROUP = 24;
+
 /**
  * Submit only the instances inside the frame, in their original order.
  * Attributes for dynamic use may change from frame to frame, flagged with
  * needsUpdate as usual. `animate` can put off writing them until a camera is
  * about to see the instance. Padding covers motion in the vertex shader.
+ * A newcomer moves everyone behind it up in the buffers. With `wholeGroups` it
+ * brings along its neighbours, so that a moving camera causes fewer uploads.
  */
-export function cullInstances(mesh: THREE.InstancedMesh, padding: number, animate?: (instance: number) => void) {
-  const boxes: THREE.Box3[] = [];
+export function cullInstances(
+  mesh: THREE.InstancedMesh,
+  padding: number,
+  animate?: (instance: number) => void,
+  wholeGroups = false
+) {
+  const boxes: THREE.Box3[] = [],
+    groups: THREE.Box3[] = [];
   const fixed: Lane[] = [],
     moving: Lane[] = [];
   /** The instance in each slot of the drawn buffers. */
@@ -44,6 +55,9 @@ export function cullInstances(mesh: THREE.InstancedMesh, padding: number, animat
       mesh.getMatrixAt(i, matrix);
       matrix.premultiply(mesh.matrixWorld);
       boxes.push(geometry.boundingBox!.clone().applyMatrix4(matrix).expandByScalar(padding));
+    }
+    for (let i = 0; i < boxes.length; i += GROUP) {
+      groups.push(boxes.slice(i, i + GROUP).reduce((all, box) => all.union(box), new THREE.Box3()));
     }
     order = Uint32Array.from(boxes.keys());
     const lane = (source: THREE.InstancedBufferAttribute) => {
@@ -80,13 +94,23 @@ export function cullInstances(mesh: THREE.InstancedMesh, padding: number, animat
     const everyone = view.planes.every(isInside);
     let count = 0,
       moved = boxes.length;
-    for (let i = 0; i < boxes.length; i++) {
-      if (!everyone && !view.intersectsBox(boxes[i])) continue;
-      if (order[count] !== i) {
-        order[count] = i;
-        moved = Math.min(moved, count);
+    for (let from = 0; from < boxes.length; from += GROUP) {
+      if (!everyone && !view.intersectsBox(groups[from / GROUP])) continue;
+      const to = Math.min(from + GROUP, boxes.length);
+      let all = everyone;
+      for (let i = from; i < to; i++) {
+        if (!all && !view.intersectsBox(boxes[i])) continue;
+        if (wholeGroups && !all) {
+          // Go back for the neighbours that were passed over.
+          all = true;
+          i = from;
+        }
+        if (order[count] !== i) {
+          order[count] = i;
+          moved = Math.min(moved, count);
+        }
+        count++;
       }
-      count++;
     }
     mesh.count = count;
     // Slots beyond the count keep both their person and that person's looks.

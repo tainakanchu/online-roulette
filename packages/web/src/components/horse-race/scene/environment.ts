@@ -14,6 +14,7 @@ import {
   type CoursePath,
 } from "../../../utils/trackPath";
 import { createDirtMaterial } from "./dirt";
+import { drawAsGround, SKY_ORDER } from "./drawOrder";
 import { WetMirror } from "./wetMirror";
 import { createTurfMaterial, GrassField } from "./grass";
 import { createTurfWear } from "./courseRelief";
@@ -35,6 +36,7 @@ import { receiveStandShadow } from "./standCanopy";
 import type { TicketThrow } from "./ticketShower";
 import { createBoundaryTrees } from "./trees";
 import { TurfVision } from "./turfVision";
+import { cullByFootprint, cullStretches, rehearse, sortIntoTiles } from "./viewCulling";
 import { VISION_WIDTH, VISION_HEIGHT, VISION_CENTER_Y } from "./visionDimensions";
 import { createVisionStructure } from "./visionStructure";
 import { createWaterMaterial } from "./water";
@@ -233,12 +235,18 @@ export interface Environment {
   dispose: () => void;
 }
 
+const SKY_RADIUS = 1400;
+
 const SKY_VERTEX = /* glsl */ `
   varying vec3 vWorld;
   void main() {
     vec4 world = modelMatrix * vec4(position, 1.0);
     vWorld = world.xyz;
     gl_Position = projectionMatrix * viewMatrix * world;
+    // 空は最後に描くので、ドームより遠い地面の角を塗りつぶさないよう遠平面に置く。
+    // ドームが描画距離に収まらないカメラ（ターフビジョンの中継と決勝写真）では、遠平面で切れる所を変えない。
+    float range = projectionMatrix[3][2] / (projectionMatrix[2][2] + 1.0);
+    if (range > ${(2 * SKY_RADIUS).toFixed(1)}) gl_Position.z = gl_Position.w;
   }
 `;
 
@@ -341,7 +349,8 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
       uniforms: { ...courseUniforms, ...noise3DUniform(), uSkyMap: { value: null }, uSkyLoaded: { value: false } },
     })
   );
-  const sky = add(new THREE.SphereGeometry(1400, 32, 16), skyMat);
+  const sky = add(new THREE.SphereGeometry(SKY_RADIUS, 32, 16), skyMat);
+  sky.renderOrder = SKY_ORDER;
   // コースが広いので、空はカメラの近く（芝の葉と同じ中心）について回らせる（update で動かす）
   group.add(sky);
   sky.position.set(FINISH_X, 0, 0);
@@ -360,7 +369,12 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
   const paddockFloor = { value: new THREE.Vector4(PADDOCK_AREA.x, PADDOCK_AREA.z, 0, 45) };
   // Match the verge to the terrain it meets, including under wet conditions.
   const verge = track(createFarGroundMaterial(turfDetail, paddockFloor, courseUniforms, VISION_BASE));
-  group.add(add(terrain, verge, { receive: true }));
+  const outskirts = add(terrain, verge, { receive: true });
+  drawAsGround(outskirts);
+  // 1.5km 四方の地面のうち、望遠の画に入るのは一部だけ。195m 四方に分けて、映る所だけを描く
+  const tiles = sortIntoTiles(terrain, 30);
+  cullStretches(outskirts, () => tiles);
+  group.add(outskirts);
   const dirtDetail = track(loadGroundDetail("sand"));
   const wear = track(createTurfWear());
   const turfMat = track(createTurfMaterial(turfDetail, courseUniforms, TURF_STRIPE_PERIOD, wear));
@@ -371,8 +385,17 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
   const ribbons = COURSE_SECTIONS.flatMap(section => {
     const shoulder = createTrackRibbon(section, true, terrainHeightAt);
     const course = createTrackRibbon(section, false, terrainHeightAt);
-    add(shoulder.geometry, verge, { receive: true });
-    add(course.geometry, section.surface === "turf" ? turfMat : dirtMat, { receive: true });
+    const strips = [
+      add(shoulder.geometry, verge, { receive: true }),
+      add(course.geometry, section.surface === "turf" ? turfMat : dirtMat, { receive: true }),
+    ];
+    for (const strip of strips) {
+      drawAsGround(strip);
+      // The strips are surveyed once, in a race on either surface. From one to
+      // the other setDirtStart moves the turf loops by up to 1.02 m.
+      cullByFootprint(strip, 1.1);
+    }
+    if (section.surface === "dirt") strips[1].onBeforeRender = renderer => wetMirror.upload(renderer);
     return [shoulder, course];
   });
   const bladeHeight = { value: 0.068 };
@@ -522,6 +545,10 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
   receiveStandShadow(group, courseUniforms);
   const grandstand = track(createGrandstand(FINISH_X, courseUniforms, sceneryGroundY));
   courseOnly.add(grandstand.group);
+  for (const part of grandstand.group.children) {
+    // 建物だけ。観客は自分で映る人を選ぶ。
+    if (part instanceof THREE.Mesh && !(part instanceof THREE.InstancedMesh)) cullByFootprint(part);
+  }
   const { crowdUniforms } = grandstand;
   const concrete = track(createConcreteMaterial(courseUniforms, { color: "#c9c4bb" }));
   const trees = track(createBoundaryTrees(PADDOCK_AREA, courseUniforms, options.detailedTrees, sceneryGroundY));
@@ -635,12 +662,14 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
     group,
     wetMirror,
     setSkyMap(map) {
+      rehearse();
       skyMat.uniforms.uSkyMap.value = map;
       skyMat.uniforms.uSkyLoaded.value = true;
       water.uniforms.uSkyMap.value = map;
       water.uniforms.uSkyLoaded.value = true;
     },
     setPaddockView(active) {
+      rehearse();
       paddockFloor.value.z = active ? 75 : 0;
       courseOnly.visible = !active;
       if (active) sky.position.set(PADDOCK_AREA.x, 0, PADDOCK_AREA.z);
