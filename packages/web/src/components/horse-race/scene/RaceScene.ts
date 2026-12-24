@@ -6,6 +6,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { runningStyleFor, winnerTime, type RaceSimulation } from "@tainakanchu/roulette-core";
 import { liveResolution } from "../../../utils/raceResolution";
+import { loadQualityMode, QualityController, type QualityMode, type QualitySettings } from "../../../utils/raceQuality";
 import { FieldTurn, fieldDirectionInView, type FieldDirection } from "../broadcastLayout";
 import { resolveRaceLanes, type RunningLine } from "../../../utils/racePhysics";
 import { easeBetween, planCelebration, rideTogether, type Celebration } from "../../../utils/raceCelebration";
@@ -56,6 +57,7 @@ import { CLEAR_SKY, OVERCAST_SKY, overcastAmount } from "./surfaceCommon";
 import { loadGateModel, releaseGateDetail, StartingGate, type GateModel } from "./startingGate";
 import { furlongLayout, FurlongPoles } from "./furlongPole";
 import { BOARD_CAMERA, VISION_CENTER_Y, boardFrame } from "./visionDimensions";
+import { GpuTimer, gpuName } from "./gpuTimer";
 import type { Saddlecloth } from "./saddlecloth";
 import type { VisionInfo } from "./turfVision";
 import type { NewsSegment } from "../../../utils/raceNews";
@@ -236,6 +238,12 @@ export class RaceScene {
   private readonly contact = new GroundContact();
   private readonly dust = new HoofKickback(SUN_DIRECTION);
   private lastFrameAt: number | null = null;
+  /** 遅い機械でだけ描画を軽くする調整役と、その判断に使う計測 */
+  private readonly quality: QualityController;
+  private readonly gpuTimer: GpuTimer;
+  private loopTime = 0;
+  private programCount = 0;
+  private sampledShot: Shot = "idle";
   private readonly resizeObserver: ResizeObserver;
   private resultPanel: HTMLElement | null = null;
   private readonly lookAt = new THREE.Vector3(0, 1.5, 0);
@@ -424,7 +432,8 @@ export class RaceScene {
   private frameCount = 0;
 
   constructor(private readonly container: HTMLElement) {
-    this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: "high-performance" });
+    // 画面に直接描くのは全画面の加工とニュースの平らな図版だけなので、キャンバス自体に深度はいらない。
+    this.renderer = new THREE.WebGLRenderer({ antialias: false, depth: false, powerPreference: "high-performance" });
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -432,6 +441,8 @@ export class RaceScene {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.domElement.className = "race-stage-canvas";
     container.appendChild(this.renderer.domElement);
+    this.quality = new QualityController(gpuName(this.renderer), loadQualityMode(), this.authoredQuality());
+    this.gpuTimer = new GpuTimer(this.renderer);
 
     const sunDir = SUN_DIRECTION;
     this.scene.environment = this.daylight;
@@ -1025,6 +1036,17 @@ export class RaceScene {
     this.resultPanel = panel;
   }
 
+  /** 画質の選び方。次に開いたときまで残すのは呼ぶ側（saveQualityMode） */
+  setQualityMode(mode: QualityMode) {
+    this.quality.setMode(mode);
+    this.sizeImage();
+  }
+
+  /** いまの画質の段と直近の計測（調査とベンチマーク用の写し） */
+  get qualityState() {
+    return this.quality.snapshot();
+  }
+
   /**
    * レースの位置（スタートで startX、ゴールで FINISH_X）から、馬の中心（root）の x を求める。
    * JRA の着順は鼻先（鼻端）が決勝線に達した順なので、レースの位置を鼻先の位置として描く。
@@ -1296,6 +1318,7 @@ export class RaceScene {
     this.clothFlags?.dispose();
     this.softWorld?.dispose();
     this.photoFinish.dispose();
+    this.gpuTimer.dispose();
     this.finishWarmTarget.dispose();
     this.finishStillTarget.dispose();
     this.studio?.dispose();
@@ -1484,14 +1507,17 @@ export class RaceScene {
     }
   }
 
-  private sizeImage(width: number, height: number, ratio: number, samples: number, shadowSize: number) {
-    this.renderer.setDrawingBufferSize(width, height, ratio);
+  /** 描画先をいまの画質の段に合わせる。カメラには触れないので、カットの途中で段が変わっても画角は動かない。 */
+  private sizeImage() {
+    const { width, height, pixelRatio, samples, shadowSize } = this.quality.settings;
+    this.renderer.setDrawingBufferSize(width, height, pixelRatio);
     const canvas = this.renderer.domElement;
-    this.raceImage.samples = samples;
     // Warm the same MSAA/depth layout used by the first televised finish frame.
-    if (this.finishWarmTarget.samples !== samples) {
-      this.finishWarmTarget.dispose();
-      this.finishWarmTarget.samples = samples;
+    for (const target of [this.raceImage, this.finishWarmTarget]) {
+      if (target.samples === samples) continue;
+      // Three only reallocates for a new size, and a tier may change the samples alone.
+      target.dispose();
+      target.samples = samples;
     }
     // All passes, including depth and lens blur, use physical pixels.
     this.composer.setSize(canvas.width, canvas.height);
@@ -1501,12 +1527,15 @@ export class RaceScene {
     const shadow = this.sun.shadow;
     shadow.mapSize.setScalar(shadowSize);
     shadow.map?.setSize(shadowSize, shadowSize);
-    this.camera.aspect = width / height;
-    this.camera.fov = this.shotFov(this.shot);
-    this.camera.updateProjectionMatrix();
+    // 決勝写真のセンサーは、影を描き直さずに本線より先に描く。作り直した影の描画先をそのまま使わせると、
+    // 深度だけが元の大きさで確保され、次に大きさが変わるまで影が消える。
+    this.renderer.shadowMap.needsUpdate = true;
+    if (this.racingLine && !this.winnerCrossed) this.sizeFinishStillTarget();
+    this.studio?.setSize(width, height);
   }
 
-  private resize() {
+  /** 既定の画質。いまの枠の大きさと画面の密度から決まる */
+  private authoredQuality(): QualitySettings {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
     const { pixelRatio, samples } = liveResolution(
@@ -1516,9 +1545,17 @@ export class RaceScene {
       this.compact,
       this.renderer.capabilities.maxTextureSize
     );
-    this.sizeImage(width, height, pixelRatio, samples, height * pixelRatio > 1350 ? 3072 : 2048);
-    if (this.racingLine && !this.winnerCrossed) this.sizeFinishStillTarget();
-    this.studio?.setSize(width, height);
+    const shadowSize = height * pixelRatio > 1350 ? 3072 : 2048;
+    return { width, height, pixelRatio, samples, shadowSize, blurTaps: this.compact ? 10 : 16, visionEvery: 2 };
+  }
+
+  private resize() {
+    this.quality.fit(this.authoredQuality());
+    this.sizeImage();
+    const { width, height } = this.quality.settings;
+    this.camera.aspect = width / height;
+    this.camera.fov = this.shotFov(this.shot);
+    this.camera.updateProjectionMatrix();
   }
 
   private setShot(shot: Shot, cut = true, force = false) {
@@ -1578,13 +1615,16 @@ export class RaceScene {
     const now = performance.now();
     const elapsed = (now - (this.lastFrameAt ?? now)) / 1000;
     this.lastFrameAt = now;
+    this.adaptQuality(elapsed * 1000);
     const dt = Math.min(0.1, elapsed);
     this.time += elapsed;
     this.updateNews();
     this.update(dt);
     // ニュースのスタジオを映している間は、競馬場は動かすだけで描かない（VTR のカットでは競馬場を映す）
     const studio = this.studio;
-    const inStudio = studio && this.news && this.news.index >= 0 && !this.replay;
+    const onAir = !!this.news && this.news.index >= 0;
+    studio?.setOnAir(onAir);
+    const inStudio = studio && onAir && !this.replay;
     if (inStudio) {
       studio.update(this.news?.time ?? 0);
       studio.render();
@@ -1594,9 +1634,11 @@ export class RaceScene {
       return;
     }
     this.syncCoats();
+    if (this.quality.isStruggling) this.gpuTimer.begin();
     if (this.running && !this.replay) this.photoFinish.capture(this.renderer, this.scene, this.raceT);
     this.composer.render();
     this.renderVisionVideo();
+    this.gpuTimer.end();
     this.frameListener?.(this.renderer.domElement);
     this.markNewsFrame();
     if (this.finishPhotoPending) {
@@ -1608,7 +1650,32 @@ export class RaceScene {
       // the readback cannot interrupt the pan following the winner.
       this.developFinishStill();
     }
+    this.loopTime = performance.now() - now;
   };
+
+  /**
+   * 前のフレームの重さを調整役に渡し、段が変わったら描画先を作り直す。大きさを変えるとキャンバスは空になるので、
+   * 描く前に呼ぶ。入線したフレームは同じ loop() の中で写真に写すので、その間に大きさが変わることもない。
+   */
+  private adaptQuality(interval: number) {
+    const programCount = this.renderer.info.programs?.length ?? 0;
+    // 読み込み中・シェーダーを作ったフレーム・ニュースのスタジオ・裏のタブでは、間隔がレースの重さを表さない。
+    const isLoading = (this.inPaddock && !this.paddock) || (!!this.studioLoading && !this.studio?.isReady);
+    // 確定の後も数えない。流しのカットは全馬とスタンドが一度に入り、レース中のどのカットより重いことがある。
+    const isOver = this.shot === "board" || this.shot === "pullUp";
+    const live = !this.running ? "calm" : this.shot === this.sampledShot ? "shot" : "cut";
+    const isChanged = this.quality.frame({
+      interval,
+      js: this.loopTime,
+      gpu: this.gpuTimer.read(),
+      eligible: !isLoading && !isOver && !this.news && !document.hidden && programCount === this.programCount,
+      // 入線のカットは一番見られるところなので、描画先を作り直して引っかけない。
+      moment: this.news || this.shot === "finish" ? "locked" : live,
+    });
+    this.programCount = programCount;
+    this.sampledShot = this.shot;
+    if (isChanged) this.sizeImage();
+  }
 
   /** 馬のレース内部での位置（単位） */
   private horseProgress(i: number, raceTime = this.raceT): number {
@@ -2068,6 +2135,9 @@ export class RaceScene {
     const moving = this.running || !!this.replay;
     this.blur.temporalSampling = !this.compact && moving && this.shot !== "board" && this.shot !== "pullUp";
     this.blur.setRunners(moving ? this.horses : [], dt);
+    this.blur.samples = this.quality.settings.blurTaps;
+    // 足りていない機械では、次のレースで段が下がっても間に合うよう、軽い版を先に作っておく。
+    this.blur.preparesLight = !moving && this.quality.isStruggling;
     const focusDistance = this.camera.position.distanceTo(this.lookAt);
     const airlight = paddock || this.shot === "board" ? 0 : 0.52;
     // スタンドから向正面までの光路も含め、馬群の少し手前までを薄い空気の層にする。
@@ -2268,12 +2338,12 @@ export class RaceScene {
     vision.camera.updateProjectionMatrix();
   }
 
-  /** ターフビジョンの中継映像を描く。画面が映っていないときと、1 フレームおきの残りは描かない */
+  /** ターフビジョンの中継映像を描く。画面が映っていないときと、数フレームおきの残りは描かない */
   private renderVisionVideo() {
     const vision = this.environment.vision;
     this.frameCount += 1;
-    if (this.shot === "finish" || !this.courseEquipment.visible || this.frameCount % 2 !== 0 || !vision.showsVideo)
-      return;
+    const isTurn = this.frameCount % this.quality.settings.visionEvery === 0;
+    if (this.shot === "finish" || !this.courseEquipment.visible || !isTurn || !vision.showsVideo) return;
     this.frustumMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.frustumMatrix);
     if (!vision.isVideoVisible(this.frustum)) return;

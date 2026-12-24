@@ -165,6 +165,10 @@ export class NewsStudio {
   private readonly pose = pose([0, 0, 0], [0, 0, 0], 30);
   private segment: NewsSegment | null = null;
   private segmentTime = 0;
+  private readonly frameSize = new THREE.Vector2(1, 1);
+  private onAir = false;
+  /** 材質のコンパイルまで済んだか */
+  isReady = false;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
@@ -226,12 +230,15 @@ export class NewsStudio {
    * renderer is shared with the race, so restore it before yielding. */
   async prepareMaterials() {
     const previous = this.renderer.getRenderTarget();
+    let compiled: Promise<unknown>;
     try {
       this.renderer.setRenderTarget(this.composer.readBuffer);
-      return this.renderer.compileAsync(this.scene, this.camera);
+      compiled = this.renderer.compileAsync(this.scene, this.camera);
     } finally {
       this.renderer.setRenderTarget(previous);
     }
+    await compiled;
+    this.isReady = true;
   }
 
   /** 大型ビジョンに出す写真・結果 */
@@ -303,14 +310,22 @@ export class NewsStudio {
     // Fullscreen and the compact player use different sampling densities.
     // Do not retain the pixel ratio in effect when the studio was loaded.
     const ratio = Math.min(this.renderer.getPixelRatio(), Math.sqrt(3_686_400 / (width * height)));
-    const w = Math.floor(width * ratio),
-      h = Math.floor(height * ratio);
-    this.composer.setSize(w, h);
-    this.reflection.setSize(w, h);
+    this.frameSize.set(Math.floor(width * ratio), Math.floor(height * ratio));
+    this.sizeTargets();
     this.camera.aspect = width / height;
     const panelAspect = WALL_ASPECT / this.camera.aspect;
     this.resultPanel.scale.set(Math.min(1, panelAspect), Math.min(1, 1 / panelAspect), 1);
     this.updateCamera(this.segmentTime);
+  }
+
+  /**
+   * 描画先は放送中だけ本来の大きさで持つ。スタジオは発走時に読み込むが、ニュースまでは映さないので、
+   * その間は 1 画素に畳んで GPU のメモリーをレースに空ける。確保し直す最初のコマは、切り替えの黒に隠れる。
+   */
+  setOnAir(onAir: boolean) {
+    if (this.onAir === onAir) return;
+    this.onAir = onAir;
+    this.sizeTargets();
   }
 
   dispose() {
@@ -330,6 +345,13 @@ export class NewsStudio {
   }
 
   // ----- 内部 -----
+
+  private sizeTargets() {
+    const width = this.onAir ? this.frameSize.x : 1;
+    const height = this.onAir ? this.frameSize.y : 1;
+    this.composer.setSize(width, height);
+    this.reflection.setSize(width, height);
+  }
 
   private track<T extends { dispose: () => void }>(item: T): T {
     this.disposables.push(item);
