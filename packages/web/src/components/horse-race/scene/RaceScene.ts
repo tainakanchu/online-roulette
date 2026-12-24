@@ -71,6 +71,7 @@ import { liveRaceStep, MAX_POST_FINISH_SECONDS, replayStartTime } from "../../..
 import type { NewsStudio } from "./newsStudio";
 import type { NewsWallInfo } from "./newsScreens";
 import { loadPaddockModels, Paddock, PADDOCK_CENTER, type PaddockBoardLabels, type PaddockEntry } from "./paddock";
+import { RunnerSight } from "./runnerSight";
 import { formatRaceClock, formatRaceTime, marginLabel, winningTimeSeconds } from "../../../utils/raceResult";
 
 export type { VisionInfo } from "./turfVision";
@@ -197,6 +198,8 @@ const PHOTO_HOLD_SECONDS = 4.5;
 const PHOTO_PIXELS_PER_LENGTH = HORSE_LENGTH_UNITS * PhotoFinish.pixelsPerMeter;
 /** 決勝写真の左端から、勝ち馬の鼻先までのピクセル */
 const PHOTO_WINNER_PIXEL = 300;
+/** 決勝写真を撮り始める何秒前から、映らない馬も省かずに描いておくか */
+const PHOTO_LEAD_SECONDS = 0.5;
 /** ターフビジョンの画面の中心（environment.ts の配置と合わせる） */
 const BOARD_CENTER = new THREE.Vector3(VISION_BASE.x, VISION_CENTER_Y, VISION_BASE.z);
 /** 先頭が発馬機からこれだけ離れたら、発馬機を片付ける（m） */
@@ -433,6 +436,9 @@ export class RaceScene {
   private readonly frustum = new THREE.Frustum();
   private readonly frustumMatrix = new THREE.Matrix4();
   private frameCount = 0;
+  /** このフレームの最後に、ターフビジョンの中継映像を描くか */
+  private visionVideoDue = false;
+  private readonly sight = new RunnerSight();
 
   constructor(private readonly container: HTMLElement) {
     // 画面に直接描くのは全画面の加工とニュースの平らな図版だけなので、キャンバス自体に深度はいらない。
@@ -550,6 +556,8 @@ export class RaceScene {
     this.composer.addPass(this.cinema);
     // 馬名のラベル（レイヤー 1）は霧・ぶれ・ぼけ・ブルームの後から重ねて、くっきり読めるようにする
     this.labels = new LayerOverlayPass(this.scene, this.camera, LABEL_LAYER);
+    // 名前だけを描くときも照明の数を保つ。変わるたびに、three.js が次のフレームで全材質のプログラムを引き直す
+    for (const light of [this.sun, this.hemisphere]) light.layers.enable(LABEL_LAYER);
     this.output = new OutputPass();
     this.composer.addPass(this.labels);
     this.composer.addPass(this.output);
@@ -1609,13 +1617,32 @@ export class RaceScene {
     } else {
       wetMirror.clear();
     }
-    for (const horse of this.horses) horse.syncCoatSpace(this.camera, this.renderer.domElement.height);
+    this.aimSight();
     for (const horse of this.horses) {
-      if (!horse.root.visible) continue;
+      const seen = this.sight.sees(horse.root.position);
+      horse.syncCoatSpace(this.camera, this.renderer.domElement.height, seen);
+      horse.setDrawn(seen || this.sight.seesShadow(horse.root.position));
+    }
+    for (const horse of this.horses) {
+      if (!horse.seen || !horse.root.visible) continue;
       for (const other of this.horses) {
         if (other !== horse && other.root.visible) horse.shadeBeside(other);
       }
     }
+    const distance = (horse: HorseModel) => horse.root.position.distanceToSquared(this.camera.position);
+    [...this.horses].sort((a, b) => distance(a) - distance(b)).forEach((horse, rank) => horse.setDrawOrder(rank));
+  }
+
+  /** このフレームで馬を映すカメラをそろえる。どれにも映らない馬は、見た目だけの計算と描画を省く */
+  private aimSight() {
+    const { sight, photoFinish } = this;
+    // 決勝写真のセンサーは全馬を撮り、影は 1 つ前のフレームのものを使う。撮り始める少し前から、誰も省かない
+    const exposing = this.running && !this.replay && !photoFinish.done;
+    sight.begin(exposing && photoFinish.xAt(this.raceT + PHOTO_LEAD_SECONDS * this.raceRate) > 0);
+    sight.watch(this.camera);
+    this.frameCount += 1;
+    this.visionVideoDue = this.isVisionVideoDue();
+    if (this.visionVideoDue) sight.watch(this.environment.vision.camera);
   }
 
   private loop = () => {
@@ -1642,11 +1669,16 @@ export class RaceScene {
       return;
     }
     this.syncCoats();
+    // syncCoats が全部の行列をそろえた。写すカメラごとに、また計算させない
+    this.scene.matrixWorldAutoUpdate = false;
     if (this.quality.isStruggling) this.gpuTimer.begin();
     if (this.running && !this.replay) this.photoFinish.capture(this.renderer, this.scene, this.raceT);
     this.composer.render();
-    this.renderVisionVideo();
+    if (this.visionVideoDue) this.environment.vision.renderVideo(this.renderer, this.scene);
     this.gpuTimer.end();
+    this.scene.matrixWorldAutoUpdate = true;
+    // 発走前のシェーダーの準備など、ループの外の描画や、出走馬から外れて歩き去る馬には、この判定を残さない
+    for (const horse of this.horses) horse.setDrawn(true);
     this.frameListener?.(this.renderer.domElement);
     this.markNewsFrame();
     if (this.finishPhotoPending) {
@@ -2346,16 +2378,14 @@ export class RaceScene {
     vision.camera.updateProjectionMatrix();
   }
 
-  /** ターフビジョンの中継映像を描く。画面が映っていないときと、数フレームおきの残りは描かない */
-  private renderVisionVideo() {
+  /** ターフビジョンの中継映像をこのフレームで描くか。画面が映っていないときと、数フレームおきの残りは描かない */
+  private isVisionVideoDue() {
     const vision = this.environment.vision;
-    this.frameCount += 1;
     const isTurn = this.frameCount % this.quality.settings.visionEvery === 0;
-    if (this.shot === "finish" || !this.courseEquipment.visible || !isTurn || !vision.showsVideo) return;
+    if (this.shot === "finish" || !this.courseEquipment.visible || !isTurn || !vision.showsVideo) return false;
     this.frustumMatrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse);
     this.frustum.setFromProjectionMatrix(this.frustumMatrix);
-    if (!vision.isVideoVisible(this.frustum)) return;
-    vision.renderVideo(this.renderer, this.scene);
+    return vision.isVideoVisible(this.frustum);
   }
 
   private leaderX(): number {

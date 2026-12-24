@@ -367,6 +367,8 @@ export class Paddock {
     horse.root.position.y += RING_HEIGHT;
     horse.root.rotation.y = heading;
     horse.update(dt, walker.speed);
+    // 出走馬から外れた馬には、描画前の syncCoatSpace() が呼ばれない。騎手を乗せたまま出ていく馬の手綱は、ここで首に合わせる
+    if (walker.onLeft) horse.reins.settle();
     horse.reflectionRing.set(PADDOCK_CENTER.x, PADDOCK_CENTER.z, this.shape.straightHalf, this.shape.radius + 3);
     // 引き手は馬の左（進む向きの左 = 周回の内側）、肩の横
     const forwardX = Math.cos(heading);

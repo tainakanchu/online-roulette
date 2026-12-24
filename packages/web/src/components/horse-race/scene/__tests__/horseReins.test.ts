@@ -216,3 +216,65 @@ it("clears the actual jugular ridge of a broad neck on both sides while keeping 
   material.dispose();
   reins.mesh.geometry.dispose();
 });
+
+it("points every normal of the strap and its keepers out of the leather", () => {
+  const { geometry, pose, dispose } = makeRig();
+  const { position, normal } = geometry.attributes;
+  const centre = new THREE.Vector3(),
+    point = new THREE.Vector3(),
+    out = new THREE.Vector3();
+  let depth = Infinity,
+    error = 0;
+  pose(0.15);
+  // Twelve vertices surround the centre of each section. The lips of the
+  // keepers face along the strap, which leaves the least depth there, 0.7 mm.
+  for (let ring = 0; ring < position.count; ring += 12) {
+    centre.setScalar(0);
+    for (let i = ring; i < ring + 12; i++) centre.addScaledVector(point.fromBufferAttribute(position, i), 1 / 12);
+    for (let i = ring; i < ring + 12; i++) {
+      out.fromBufferAttribute(normal, i);
+      error = Math.max(error, Math.abs(out.length() - 1));
+      depth = Math.min(depth, point.fromBufferAttribute(position, i).sub(centre).dot(out));
+    }
+  }
+  expect(error).toBeLessThan(0.002);
+  expect(depth).toBeGreaterThan(0.0005);
+  dispose();
+});
+
+it("defers the straps until a camera needs them, then follows the last grip within a fixed bound", () => {
+  const material = new THREE.MeshBasicMaterial();
+  const reins = new Reins(material),
+    direct = new Reins(material);
+  const neck = new THREE.Group(),
+    head = new THREE.Group();
+  neck.position.set(...NECK_ROOT);
+  head.position.x = NECK_LENGTH;
+  const hands = [new THREE.Vector3(0.81, 2, -0.124), new THREE.Vector3(0.81, 2, 0.124)] as const;
+  const motion = { phase: 0, speed: 17 };
+  const { position } = reins.mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
+  const { boundingSphere } = reins.mesh.geometry;
+  const point = new THREE.Vector3();
+  for (let phase = 0; phase < 6.3; phase += 0.7) {
+    const { version } = position;
+    for (const lag of [0.4, 0]) {
+      motion.phase = phase - lag;
+      neck.rotation.z = 0.62 + 0.15 * Math.sin(motion.phase);
+      head.rotation.z = -1.42 - 0.12 * Math.sin(motion.phase);
+      hands[0].x = 0.74 + 0.13 * Math.cos(motion.phase);
+      reins.hold(neck, head, hands, motion);
+    }
+    expect(position.version).toBe(version);
+    reins.settle();
+    direct.pose(neck, head, hands, motion);
+    expect(position.array).toEqual(direct.mesh.geometry.getAttribute("position").array);
+    reins.settle();
+    expect(position.version).toBe(version + 1);
+    for (let i = 0; i < position.count; i++) {
+      expect(boundingSphere!.distanceToPoint(point.fromBufferAttribute(position, i))).toBeLessThan(-0.3);
+    }
+  }
+  expect(reins.mesh.frustumCulled).toBe(true);
+  for (const { mesh } of [reins, direct]) mesh.geometry.dispose();
+  material.dispose();
+});

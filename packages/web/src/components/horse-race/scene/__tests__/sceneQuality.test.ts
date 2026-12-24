@@ -135,15 +135,14 @@ describe("画質の段と描画先", () => {
 describe("段で変わる描き方", () => {
   it("ビジョンの中継映像は 2 フレームに 1 度、軽い段では 4 フレームに 1 度描く", () => {
     const { race } = stage(606, 379);
-    const vision = { showsVideo: true, isVideoVisible: () => true, renderVideo: vi.fn() };
+    const vision = { showsVideo: true, isVideoVisible: () => true };
     const frustum = { frustum: new THREE.Frustum(), frustumMatrix: new THREE.Matrix4() };
-    Object.assign(race, { environment: { vision }, courseEquipment: { visible: true }, frameCount: 0, ...frustum });
+    Object.assign(race, { environment: { vision }, courseEquipment: { visible: true }, ...frustum });
     const drawnFrames = () =>
-      Array.from({ length: 8 }, (_, i) => {
-        vision.renderVideo.mockClear();
-        race["renderVisionVideo"]();
-        return vision.renderVideo.mock.calls.length ? i + 1 : 0;
-      }).filter(Boolean);
+      Array.from({ length: 8 }, (_, i) => i + 1).filter(frameCount => {
+        Object.assign(race, { frameCount });
+        return race["isVisionVideoDue"]();
+      });
     expect(drawnFrames()).toEqual([2, 4, 6, 8]);
     race.setQualityMode("light");
     expect(drawnFrames()).toEqual([4, 8]);
