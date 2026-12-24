@@ -36,7 +36,7 @@ import {
   type Environment,
 } from "./environment";
 import { HORSE_NOSE_REACH, HorseModel, type HorseSpec } from "./horseModel";
-import { CourseExtras, loadCourseExtraModels } from "./courseExtras";
+import { CourseExtras, loadCourseExtraModels, type CourseExtraModels } from "./courseExtras";
 import { loadPigeonModel, Pigeons } from "./pigeons";
 import { ClothFlags } from "./clothFlag";
 import { SoftBodyWorld } from "./softBodyPhysics";
@@ -60,7 +60,11 @@ import { furlongLayout, FurlongPoles } from "./furlongPole";
 import { BOARD_CAMERA, VISION_CENTER_Y, boardFrame } from "./visionDimensions";
 import { GpuTimer, gpuName } from "./gpuTimer";
 import type { Saddlecloth } from "./saddlecloth";
-import { loadHorseSkin } from "./thoroughbredSkin";
+import { nextTask } from "./nextTask";
+import { ShaderWarmup } from "./shaderWarmup";
+import { StepQueue } from "./stepQueue";
+import { racePhotosReady } from "./racePhotos";
+import { loadHorseSkin, releaseHorseSkin } from "./thoroughbredSkin";
 import type { VisionInfo } from "./turfVision";
 import { PADDOCK_VOLUMES, volumesReady } from "./volumeStore";
 import type { NewsSegment } from "../../../utils/raceNews";
@@ -68,8 +72,8 @@ import { CameraOperator, type OperatorFrame } from "../../../utils/cameraOperato
 import { panBroadcast, primeBroadcast, zoomBroadcast } from "./broadcastTracking";
 import { cutAt, frameBroadcast, planBroadcast, type BroadcastCut, type RaceShot } from "../../../utils/raceCamera";
 import { liveRaceStep, MAX_POST_FINISH_SECONDS, replayStartTime } from "../../../utils/raceTiming";
-import type { NewsStudio } from "./newsStudio";
-import type { NewsWallInfo } from "./newsScreens";
+import type { NewsStudio, StudioRoom } from "./newsStudio";
+import type { NewsScreens, NewsWallInfo } from "./newsScreens";
 import { loadPaddockModels, Paddock, PADDOCK_CENTER, type PaddockBoardLabels, type PaddockEntry } from "./paddock";
 import { RunnerSight } from "./runnerSight";
 import { formatRaceClock, formatRaceTime, marginLabel, winningTimeSeconds } from "../../../utils/raceResult";
@@ -128,6 +132,8 @@ export type { PaddockBoardLabels, PaddockEntry } from "./paddock";
 /** パドックで今カメラが映している馬（テロップ用）。入ってきたところなら entering */
 export interface PaddockFocus {
   number: number;
+  /** 出走馬が変わってから新しい馬がそろうまで、番号は前のものなので、馬名でも見分ける */
+  name: string;
   entering: boolean;
 }
 
@@ -214,6 +220,20 @@ const SHADOW_UP = SUN_DIRECTION.clone().cross(SHADOW_RIGHT);
  */
 const LABEL_LAYER = 1;
 
+/** 馬の体とパドックが届くのを待つ上限（ms）。過ぎたら、仮の体とコースの画で始める */
+const PADDOCK_MS = 20000;
+/** その後、空と写真が届くのを待つ上限（ms）。過ぎたら、届いたものだけで始める */
+const LATE_ASSETS_MS = 3000;
+/** 出走が決まってから騎手が乗るまで、残りの用意に 1 コマあたり使う時間（ms） */
+const HURRY_MS = 30;
+/** 裏の用意にこれより長くかかったら、フレームの間隔はレースの重さを表さない（ms） */
+const NOTICEABLE_MS = 4;
+
+const isSameHorse = (a: HorseSpec, b: HorseSpec) =>
+  a.name === b.name && a.number === b.number && a.color === b.color && a.seed === b.seed && a.login === b.login;
+
+const pause = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
 /** 馬場状態ごとの水分（シェーダーの濡れ具合） */
 const GOING_WETNESS: Record<TrackGoing, number> = { firm: 0, good: 0.35, yielding: 0.7, soft: 1 };
 
@@ -222,7 +242,8 @@ export class RaceScene {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly courseEquipment = new THREE.Group();
-  private daylight = createDaylightProbe(SUN_DIRECTION);
+  /** 映り込みに使う空。写真が届くまでは無く、待ちきれなければ計算で作った空を使う */
+  private daylight: THREE.Texture | null = null;
   private readonly camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.45, 3000);
   private readonly composer: EffectComposer;
   private readonly compact = Math.min(window.innerWidth, window.innerHeight) < 600;
@@ -280,11 +301,35 @@ export class RaceScene {
 
   private horses: HorseModel[] = [];
   private lanes: number[] = [];
+  /**
+   * 最初の画を出したか。それまでは何も描かず、画面には読み込み中の表示を残す。
+   * コースはパドックの裏に隠れているので、描けば待ち時間が延びるだけになる
+   */
+  private isOnAir = false;
+  /** 最初の画を描いたら解決し、組み立てに失敗したら拒否する。その前に片付けたら、どちらにもならない */
+  readonly opened: Promise<void>;
+  private announce!: { opened: () => void; failed: (error: unknown) => void };
+  /** 頼まれた出走馬。1 頭ずつ組み、そろってから入れ替える */
+  private readonly field = new StepQueue();
+  /** 映っていないものの用意。出走までに済ませる */
+  private readonly backstage = new StepQueue();
+  /** ニュースのスタジオの用意。出走は待たせず、ニュースまでに済ませる */
+  private readonly newsroom = new StepQueue();
+  /** 最初の画が待つもの。どちらも失敗を拒否にはせず、届かないまま先へ進ませる */
+  private readonly arrivals: Record<"paddock" | "daylight", Promise<void>>;
+  private readonly shaders: ShaderWarmup;
+  /** 裏の用意が、前のフレームを延ばしたかもしれないか */
+  private wasHeldUp = false;
   private gate: StartingGate | null = null;
   /** Blender で作ったゲートのモジュール（読み込めるまでは簡易なゲート） */
   private gateModel: GateModel | null = null;
   private laneWidth = 1.7;
   private disposed = false;
+  private isOpening = false;
+  private isCourseOrdered = false;
+  /** 組み終えて、ほかの馬がそろうのを待っている馬 */
+  private readonly stable: HorseModel[] = [];
+  private saddlecloth: Saddlecloth | null = null;
   /** Blender で作ったコースの標識・備品（読み込めるまでは手続き生成の簡易な標識） */
   private courseProps: CourseProps | null = null;
   /** コース全般の備品・車両・植栽・係員（course-extras.glb） */
@@ -305,7 +350,7 @@ export class RaceScene {
   private photoUntil = 0;
   /** 会場の風（旗・尻尾・芝と木の揺れ） */
   private readonly wind: CourseWind;
-  private readonly tickets: TicketShower;
+  private tickets: TicketShower | null = null;
   private upset = false;
   /** 旗の布を動かす物理エンジン。WebAssembly を読み込むまでは頂点シェーダーで旗を揺らす */
   private softWorld: SoftBodyWorld | null = null;
@@ -393,6 +438,8 @@ export class RaceScene {
   private videoCut: BroadcastCut | null = null;
   /** レース後のニュース（スタジオは最初に要ったときに読み込む） */
   private studio: NewsStudio | null = null;
+  /** スタジオの天板や床に映り込む部屋 */
+  private studioRoom: StudioRoom | null = null;
   private studioLoading: Promise<NewsStudio | null> | null = null;
   private news: {
     segments: NewsSegment[];
@@ -448,14 +495,16 @@ export class RaceScene {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.02;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    // 1 本ごとにエラーの記録を GPU プロセスに問い合わせるので、開発中だけにする。最初の画だけで 80 本ある
+    this.renderer.debug.checkShaderErrors = import.meta.env.DEV;
     this.renderer.setOpaqueSort(compareOpaque);
     this.renderer.domElement.className = "race-stage-canvas";
     container.appendChild(this.renderer.domElement);
     this.quality = new QualityController(gpuName(this.renderer), loadQualityMode(), this.authoredQuality());
     this.gpuTimer = new GpuTimer(this.renderer);
+    this.shaders = new ShaderWarmup(this.renderer, this.scene, this.camera, this.raceImage);
 
     const sunDir = SUN_DIRECTION;
-    this.scene.environment = this.daylight;
     this.scene.environmentIntensity = 0.32;
     this.scene.add(this.hemisphere);
     this.sun = new THREE.DirectionalLight("#fff0d7", 3.35);
@@ -479,25 +528,11 @@ export class RaceScene {
       grassBlades: this.compact ? 80000 : 210000,
       contact: this.contact,
       detailedTrees: !this.compact,
+      backstage: this.backstage,
+      shaders: this.shaders,
     });
     this.scene.add(this.environment.group, this.courseEquipment);
-    void loadPhotographicDaylight(sunDir)
-      .then(probe => {
-        if (this.disposed) {
-          probe.dispose();
-          return;
-        }
-        this.scene.environment = probe;
-        this.environment.setSkyMap(probe);
-        this.daylight.dispose();
-        this.daylight = probe;
-        // The HDR probe changes the cube-UV size in the program key.
-        this.warmLateScenery();
-      })
-      .catch(error => console.warn("Could not load the outdoor light probe", error));
     this.wind = new CourseWind(this.environment.uniforms);
-    this.tickets = new TicketShower(this.environment.ticketThrowers);
-    this.courseEquipment.add(this.tickets.mesh);
     this.courseEquipment.add(this.courseMarks);
     this.courseEquipment.add(this.dust.points);
 
@@ -563,87 +598,200 @@ export class RaceScene {
     this.composer.addPass(this.output);
     this.updateHorseLabels();
 
-    loadGateModel()
-      .then(model => {
-        if (this.disposed) return;
-        this.gateModel = model;
-        this.rebuildGate(true);
-      })
-      .catch(error => console.warn("Failed to load starting gate model", error));
-    loadCoursePropModels()
-      .then(models => {
-        if (this.disposed) return;
-        this.courseProps = new CourseProps(models, SUN_DIRECTION);
-        this.courseProps.setClothFlags(this.clothFlags);
-        this.buildCourseMarks();
-      })
-      .catch(error => console.warn("Failed to load course props", error));
-    const extrasReady = loadCourseExtraModels()
-      .then(models => {
-        if (this.disposed) return null;
-        this.courseExtras = new CourseExtras(models, this.environment.uniforms, SUN_DIRECTION);
-        this.courseExtras.setClothFlags(this.clothFlags);
-        this.courseExtras.layout(this.startX, this.path);
-        if (this.gate) this.courseExtras.placeGateCrew(this.gate.group, this.lanes, this.laneWidth, this.halfWidth);
-        this.courseEquipment.add(this.courseExtras.group);
-        receiveStandShadow(this.courseExtras.group, this.environment.uniforms);
-        this.warmLateScenery();
-        return this.courseExtras;
-      })
-      .catch(error => {
-        console.warn("Failed to load course extras", error);
-        return null;
-      });
-    // パドックの植え込みはコースの生垣と同じ葉の質感を使うので、備品を読み込んでから組み立てる
-    Promise.all([loadPaddockModels(), extrasReady, volumesReady(PADDOCK_VOLUMES)])
-      .then(([models, extras]) => {
-        if (this.disposed) return;
-        this.paddock = new Paddock(models, this.environment.uniforms, extras?.foliage ?? null);
-        receiveStandShadow(this.paddock.group, this.environment.uniforms);
-        this.scene.add(this.paddock.group);
-        if (this.paddockEntries) this.paddock.setEntries(this.paddockEntries.entries, this.paddockEntries.labels);
-        // A fast start may already have taken the mounted field to the gate.
-        // Register inactive walkers without moving or dismounting those horses.
-        this.paddock.setActive(this.inPaddock);
-        this.paddock.sync(this.horses, {
-          animateEntry: false,
-          replaced: new Map(),
-          onLeft: horse => this.removeHorse(horse),
-        });
-        if (this.inPaddock) this.enterPaddock(false);
-        else this.showPaddockEnvironment(false);
-      })
-      .catch(error => console.warn("Failed to load paddock", error));
-    loadPigeonModel()
-      .then(model => {
-        if (this.disposed) return;
-        this.pigeons = new Pigeons(model);
-        this.pigeons.reset(this.startX, this.path);
-        this.courseEquipment.add(this.pigeons.group);
-      })
-      .catch(error => console.warn("Failed to load pigeons", error));
-    // 重力は 9.8m/s² を 1m ≒ 1.5 単位に直した値
-    SoftBodyWorld.create(9.8 * 1.5)
-      .then(world => {
-        if (this.disposed) {
-          world.dispose();
-          return;
-        }
-        this.softWorld = world;
-        this.clothFlags = new ClothFlags(world, this.wind);
-        this.courseEquipment.add(this.clothFlags.group);
-        this.courseProps?.setClothFlags(this.clothFlags);
-        this.courseExtras?.setClothFlags(this.clothFlags);
-        // 旗を物理の布で組み直す
-        this.buildCourseMarks();
-      })
-      .catch(error => console.warn("Failed to load physics engine", error));
+    // まずパドックを映す。コースは隠したまま、最初の画に要るものだけを先に取りに行く
+    this.showPaddockEnvironment(true);
+    this.arrivals = { paddock: this.loadPaddock(), daylight: this.loadDaylight() };
+    this.opened = new Promise((opened, failed) => (this.announce = { opened, failed }));
 
     this.camera.position.copy(this.cameraBase);
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(container);
     this.resize();
     this.loop();
+  }
+
+  // ----- 読み込み -----
+
+  /**
+   * 最初の画まで。要るものがそろったらシェーダーをまとめて頼み、できあがってから描き始める。
+   * 頼んでから待つ間と、中継の合間に、隠れているコースを用意する
+   */
+  private async open() {
+    const patience = pause(PADDOCK_MS);
+    await this.work(this.environment.buildSurroundings());
+    // 馬の体が届く前に組むと、仮の体を作ってから差し替えることになる
+    await Promise.race([loadHorseSkin(), patience]);
+    await this.workOff(this.field);
+    await Promise.race([this.arrivals.paddock, patience]);
+    await Promise.race([this.arrivals.daylight.then(racePhotosReady), pause(LATE_ASSETS_MS)]);
+    if (this.disposed) return;
+    if (!this.daylight) this.setDaylight(createDaylightProbe(SUN_DIRECTION));
+    if (this.paddock) this.enterPaddock(false);
+    // 待っている間に出走馬が変わったら、新しい馬の分も頼み直す
+    do {
+      await this.workOff(this.field);
+      if (!this.paddock) {
+        // パドックを読み込めなければ、ゲートの前で待つコースの画で始める
+        this.loadCourse();
+        await this.workOff(this.backstage);
+        if (this.disposed) return;
+        this.showPaddockEnvironment(false);
+        this.waitAtGate();
+      }
+      await this.work(this.shaders.askForPicture(this.composer.passes));
+      if (this.disposed) return;
+      this.loadCourse();
+      while (!this.disposed && !this.shaders.isLinked) {
+        // 組むものが無くなったら、間をあけて尋ねる。続けて尋ねても、作る側の手を取るだけになる
+        await (this.backstage.isEmpty ? pause(0) : nextTask());
+        this.backstage.step();
+      }
+      await this.work(this.shaders.prepareDraw());
+    } while (!this.disposed && !this.field.isEmpty);
+    if (this.disposed) return;
+    this.isOnAir = true;
+    // コースの画を用意している間に、待ちきれなかったパドックが届いた
+    if (this.paddock && !this.isPaddockShot(this.shot)) this.enterPaddock(false);
+  }
+
+  /** 1 歩ごとに譲りながら進める。途中で片付けられたら、残りは行わない */
+  private async work(steps: Iterable<void>) {
+    const rest = steps[Symbol.iterator]();
+    while (!this.disposed && !rest.next().done) await nextTask();
+  }
+
+  private async workOff(queue: StepQueue) {
+    while (!this.disposed && !queue.isEmpty) {
+      queue.step();
+      await nextTask();
+    }
+  }
+
+  private async loadDaylight() {
+    try {
+      const probe = await loadPhotographicDaylight(SUN_DIRECTION);
+      if (this.disposed) {
+        probe.dispose();
+        return;
+      }
+      this.environment.setSkyMap(probe);
+      this.setDaylight(probe);
+    } catch (error) {
+      console.warn("Could not load the outdoor light probe", error);
+    }
+  }
+
+  /** three.js はどちらの空も同じ大きさの PMREM に直すので、写真が遅れて届いても、シェーダーは作り直しにならない */
+  private setDaylight(probe: THREE.Texture) {
+    this.scene.environment = probe;
+    this.daylight?.dispose();
+    this.daylight = probe;
+  }
+
+  private async loadPaddock() {
+    try {
+      const [models] = await Promise.all([loadPaddockModels(), volumesReady(PADDOCK_VOLUMES)]);
+      if (this.disposed) return;
+      const paddock = new Paddock(models, this.environment.uniforms);
+      await this.work(paddock.build(models));
+      if (this.disposed) {
+        paddock.dispose();
+        return;
+      }
+      this.paddock = paddock;
+      receiveStandShadow(this.paddock.group, this.environment.uniforms);
+      this.scene.add(this.paddock.group);
+      if (this.paddockEntries) this.paddock.setEntries(this.paddockEntries.entries, this.paddockEntries.labels);
+      // A fast start may already have taken the mounted field to the gate.
+      // Register inactive walkers without moving or dismounting those horses.
+      this.paddock.setActive(this.inPaddock);
+      this.paddock.sync(this.horses, {
+        animateEntry: false,
+        replaced: new Map(),
+        onLeft: horse => this.removeHorse(horse),
+      });
+      if (!this.isOnAir) return;
+      if (this.inPaddock) this.enterPaddock(false);
+      else this.showPaddockEnvironment(false);
+    } catch (error) {
+      console.warn("Failed to load paddock", error);
+    }
+  }
+
+  /** コースと備品など、パドックには映らないもの。届いたものから、中継の合間に組む。2 回目からは何もしない */
+  private loadCourse() {
+    if (this.isCourseOrdered) return;
+    this.isCourseOrdered = true;
+    const receive = <T>(name: string, arrival: Promise<T>, take: (model: T) => void) => {
+      arrival
+        .then(model => {
+          if (!this.disposed) take(model);
+        })
+        .catch(error => console.warn(`Failed to load ${name}`, error));
+    };
+    this.environment.loadCourse();
+    this.shaders.add(this.dust.points);
+    this.backstage.add("tickets", () => {
+      this.tickets = new TicketShower(this.environment.ticketThrowers);
+      this.courseEquipment.add(this.tickets.mesh);
+      this.shaders.add(this.tickets.mesh);
+    });
+    receive("starting gate model", loadGateModel(), model => {
+      this.gateModel = model;
+      this.backstage.add("starting gate", () => this.rebuildGate(true));
+    });
+    receive("course props", loadCoursePropModels(), models => {
+      this.backstage.add("course props", () => {
+        this.courseProps = new CourseProps(models, SUN_DIRECTION);
+        this.courseProps.setClothFlags(this.clothFlags);
+        this.requestCourseMarks();
+      });
+    });
+    receive("course extras", loadCourseExtraModels(), models => {
+      this.backstage.add("course extras", () => this.buildExtras(models));
+    });
+    receive("pigeons", loadPigeonModel(), model => {
+      this.backstage.add("pigeons", () => {
+        this.pigeons = new Pigeons(model);
+        this.pigeons.reset(this.startX, this.path);
+        this.courseEquipment.add(this.pigeons.group);
+        this.shaders.add(this.pigeons.group);
+      });
+    });
+    this.newsroom.add("news", () => void this.prepareNews());
+    // 重力は 9.8m/s² を 1m ≒ 1.5 単位に直した値
+    const physics = SoftBodyWorld.create(9.8 * 1.5).then(world => {
+      // 画面を閉じた後に届いたら、WebAssembly 側のメモリーを返すだけにする
+      if (this.disposed) world.dispose();
+      return world;
+    });
+    receive("physics engine", physics, world => {
+      this.softWorld = world;
+      this.clothFlags = new ClothFlags(world, this.wind);
+      this.courseEquipment.add(this.clothFlags.group);
+      this.courseProps?.setClothFlags(this.clothFlags);
+      this.courseExtras?.setClothFlags(this.clothFlags);
+      // 旗を物理の布で組み直す
+      this.requestCourseMarks();
+    });
+  }
+
+  private *buildExtras(models: CourseExtraModels) {
+    const extras = new CourseExtras(models, this.environment.uniforms, SUN_DIRECTION);
+    this.courseExtras = extras;
+    extras.setClothFlags(this.clothFlags);
+    yield* extras.build();
+    yield;
+    extras.layout(this.startX, this.path);
+    yield;
+    if (this.gate) {
+      extras.placeGateCrew(this.gate.group, this.lanes, this.laneWidth, this.halfWidth);
+      this.shaders.add(this.gate.group);
+    }
+    this.courseEquipment.add(extras.group);
+    receiveStandShadow(extras.group, this.environment.uniforms);
+    this.shaders.add(extras.group);
+    this.warmLateScenery();
   }
 
   // ----- 公開 API -----
@@ -654,10 +802,43 @@ export class RaceScene {
 
   /**
    * 出走馬とコース（距離）をセットする。レース前の状態（パドック）に戻る。
+   * パドックを映している間は、新しい馬がそろうまで今の馬が周回を続ける。最初の 1 回で読み込みを始める
+   */
+  setField(specs: HorseSpec[], distanceMeters: number) {
+    this.field.add("field", () => this.gatherField(specs, distanceMeters));
+    if (!this.isOpening) {
+      this.isOpening = true;
+      this.open().catch(this.announce.failed);
+    } else if (this.isOnAir && (!this.isInPaddock() || this.mounting)) this.field.finish();
+  }
+
+  /** 足りない馬を 1 歩に 1 頭ずつ組み、そろったら入れ替える */
+  private *gatherField(specs: HorseSpec[], distanceMeters: number) {
+    const known = [...this.horses, ...this.stable];
+    for (const spec of specs) {
+      if (known.some(horse => isSameHorse(horse.spec, spec))) continue;
+      const horse = this.createHorse(spec);
+      this.stable.push(horse);
+      if (this.isOnAir) this.shaders.ask(horse.root);
+      yield;
+    }
+    this.takeField(specs, distanceMeters);
+  }
+
+  private createHorse(spec: HorseSpec) {
+    const horse = new HorseModel(spec);
+    if (this.saddlecloth) horse.setSaddlecloth(this.saddlecloth);
+    receiveStandShadow(horse.root, this.environment.uniforms);
+    horse.root.visible = false;
+    this.scene.add(horse.root);
+    return horse;
+  }
+
+  /**
    * 馬は名前で見分けて使い回し、新しい参加者の馬はパドックの入口から入ってきて、いなくなった参加者の馬は出ていく。
    * 馬番や色が変わった馬（前の参加者が抜けて番号が繰り上がった馬など）は作り直すが、パドックの位置は引き継ぐ
    */
-  setField(specs: HorseSpec[], distanceMeters: number) {
+  private takeField(specs: HorseSpec[], distanceMeters: number) {
     const wasInPaddock = this.inPaddock && this.paddock?.isActive === true;
     this.stopRace();
     this.distanceMeters = distanceMeters;
@@ -670,20 +851,16 @@ export class RaceScene {
     const replaced = new Map<HorseModel, HorseModel>();
     const next = specs.map(spec => {
       const old = pool.get(spec.name)?.shift();
-      const isSame =
-        old &&
-        old.spec.number === spec.number &&
-        old.spec.color === spec.color &&
-        old.spec.seed === spec.seed &&
-        old.spec.login === spec.login;
-      if (old && isSame) return old;
-      const horse = new HorseModel(spec);
-      receiveStandShadow(horse.root, this.environment.uniforms);
-      this.scene.add(horse.root);
+      if (old && isSameHorse(old.spec, spec)) return old;
+      const waiting = this.stable.findIndex(horse => isSameHorse(horse.spec, spec));
+      const horse = waiting < 0 ? this.createHorse(spec) : this.stable.splice(waiting, 1)[0];
+      horse.root.visible = true;
       if (old) replaced.set(horse, old);
       return horse;
     });
     const removed = [...pool.values()].flat();
+    // 組んでいる間に頼み直されて、出番の無くなった馬
+    this.stable.splice(0).forEach(horse => this.removeHorse(horse));
     // 入場の演出は、もともといた馬に新しい参加者の馬が加わるときだけ。
     // 最初に開いたときや、全員が入れ替わったときは、入場させずに最初から周回させる（全員がそろって入ってこない）
     const isAddingToField = next.some(horse => this.horses.includes(horse)) || replaced.size > 0;
@@ -702,11 +879,34 @@ export class RaceScene {
         onLeft: horse => this.removeHorse(horse),
       });
     }
+    for (const horse of next) this.backstage.add(`rider ${horse.root.uuid}`, () => this.tailorRider(horse));
     for (const old of replaced.values()) this.removeHorse(old);
     // パドックが無いとき・レースの後は、いなくなった馬はすぐ片付ける（パドックでは出ていき終えてから）
     if (!this.paddock || !wasInPaddock) removed.forEach(horse => this.removeHorse(horse));
     this.buildCourse();
+    if (this.visionInfo) this.setVision(this.visionInfo);
     this.enterPaddock(!wasInPaddock);
+  }
+
+  /** 騎手を仕立てる。騎乗合図までは映らないので、中継の合間に先に済ませておく */
+  private *tailorRider(horse: HorseModel) {
+    let parts = horse.tailor();
+    for (; !parts; parts = horse.tailor()) yield;
+    for (const part of parts) {
+      receiveStandShadow(part, this.environment.uniforms);
+      this.shaders.add(part);
+    }
+  }
+
+  private showRiders() {
+    for (const horse of this.horses) {
+      // 仕立てが間に合わなかった騎手はその場で済ませ、シェーダーは描く前にまとめて頼む
+      for (const part of horse.mount()) {
+        receiveStandShadow(part, this.environment.uniforms);
+        this.shaders.ask(part);
+      }
+      horse.setJockeyVisible(true);
+    }
   }
 
   /** パドックに戻る（レース前の状態）。出走を押すまで、馬は騎手を乗せずに周回する */
@@ -724,6 +924,9 @@ export class RaceScene {
 
   /** 騎乗合図（止まーれー）。馬が止まり、少しして騎手が乗る */
   callToMount() {
+    this.field.finish();
+    // 馬が止まって騎手が乗るまでに、残りのシェーダーをまとめて作らせておく
+    this.shaders.finish();
     this.paddock?.stopAll();
     this.mountAt = this.time + 0.9;
     this.mounting = true;
@@ -800,7 +1003,8 @@ export class RaceScene {
   }
 
   setSaddlecloth(design: Saddlecloth) {
-    for (const horse of this.horses) horse.setSaddlecloth(design);
+    this.saddlecloth = design;
+    for (const horse of [...this.horses, ...this.stable]) horse.setSaddlecloth(design);
   }
 
   /** ターフビジョンに出すレースの情報（着順や時計はシーンがレースの進み具合から決める） */
@@ -913,8 +1117,8 @@ export class RaceScene {
     );
   }
 
-  // Either the course props or the HDR sky can arrive after the warm-up.
-  // compile() alone leaves a blocking uniform lookup on the first draw.
+  // The course props can arrive after the warm-up. Draw them once out of
+  // sight, rather than when the final straight comes into view.
   private warmLateScenery() {
     if (!this.racingLine || !this.courseExtras) return;
     const previous = this.renderer.getRenderTarget();
@@ -937,17 +1141,17 @@ export class RaceScene {
     // The paper is invisible until the first throw, about a second before
     // the winner crosses. Draw one instance into the offscreen target so
     // its shader and texture are resident before the countdown.
-    const slips = this.tickets.mesh;
-    const visible = slips.visible,
-      count = slips.count;
+    const slips = this.tickets?.mesh;
     // Prime the airborne debris and wet splash before a turf-to-dirt transition.
     // The instanced pools are empty at the gate, so this leaves no visible marks.
     const hiddenPools = this.dust.points.children.filter(mesh => !mesh.visible);
     try {
       for (const mesh of hiddenPools) mesh.visible = true;
       for (const station of [plan.cuts[plan.cuts.length - 1], plan.winner]) {
-        slips.visible = upset && station !== plan.winner;
-        slips.count = Math.min(1, slips.instanceMatrix.count);
+        if (slips) {
+          slips.visible = upset && station !== plan.winner;
+          slips.count = Math.min(1, slips.instanceMatrix.count);
+        }
         const at = this.path.pointAt(FINISH_X + (station === plan.winner ? 25 : -18));
         camera.position.copy(station.position);
         camera.fov = 32;
@@ -961,15 +1165,15 @@ export class RaceScene {
         else draw();
       }
       this.environment.vision.copyBroadcast(this.renderer, this.finishWarmTarget);
-      // compileAsync prepares the shader programs, but Three uploads
-      // uniforms and textures on first draw. Keep that out of the recording.
-      if (this.studio) {
+      // Three uploads the geometry on first draw. Keep that out of the recording.
+      // Drawing a half-made studio would link all the rest of its shaders while
+      // the screen is black. prepareNext() completes it during the race.
+      if (this.studio?.isReady) {
         this.renderer.setRenderTarget(this.finishWarmTarget);
         this.renderer.render(this.studio.scene, this.studio.camera);
       }
     } finally {
-      slips.visible = visible;
-      slips.count = count;
+      if (slips) slips.visible = false;
       for (const mesh of hiddenPools) mesh.visible = false;
       this.sun.position.copy(sunOrigin);
       this.sun.target.position.copy(targetOrigin);
@@ -999,6 +1203,9 @@ export class RaceScene {
 
   /** 出走の前に、全馬をゲートに収める（パドックから騎手を乗せて移る） */
   resetToGate() {
+    // 開いてすぐに出走を押されると、用意が残っている。暗転している間に済ませる
+    this.field.finish();
+    this.backstage.finish();
     this.stopRace();
     this.inPaddock = false;
     this.paddock?.setActive(false);
@@ -1006,7 +1213,8 @@ export class RaceScene {
     this.dust.reset();
     this.mountAt = Infinity;
     this.mounting = false;
-    for (const horse of this.horses) horse.setJockeyVisible(true);
+    this.showRiders();
+    this.shaders.finish();
     this.notifyPaddockFocus(null);
     this.placeAtGate();
     this.gate?.close();
@@ -1090,7 +1298,7 @@ export class RaceScene {
     this.mountAt = Infinity;
     this.mounting = false;
     if (!this.paddock) {
-      this.setShot("idle", true, true);
+      if (this.isOnAir) this.waitAtGate();
       return;
     }
     for (const horse of this.horses) {
@@ -1102,6 +1310,12 @@ export class RaceScene {
     if (!this.isPaddockShot(this.shot)) this.setShot("paddockWide", true, true);
   }
 
+  /** パドックが無いときのレース前。騎手を乗せて、ゲートの前で待つ */
+  private waitAtGate() {
+    this.showRiders();
+    this.setShot("idle", true, true);
+  }
+
   private showPaddockEnvironment(active: boolean) {
     this.courseEquipment.visible = !active;
     this.environment.setPaddockView(active);
@@ -1111,11 +1325,11 @@ export class RaceScene {
     return shot === "paddockWide" || shot === "paddockFollow" || shot === "paddockEntry";
   }
 
-  private notifyPaddockFocus(focus: PaddockFocus | null) {
-    const key = focus ? `${focus.number}:${focus.entering}` : "";
+  private notifyPaddockFocus(horse: HorseModel | null, entering = false) {
+    const key = horse ? `${horse.spec.number}:${horse.spec.name}:${entering}` : "";
     if (key === this.lastPaddockFocus) return;
     this.lastPaddockFocus = key;
-    this.paddockListener?.(focus);
+    this.paddockListener?.(horse && { number: horse.spec.number, name: horse.spec.name, entering });
   }
 
   /**
@@ -1130,7 +1344,7 @@ export class RaceScene {
       if (this.shot !== "paddockEntry" || this.paddockFocus !== entering) {
         this.paddockFocus = entering;
         this.setShot("paddockEntry", true, true);
-        this.notifyPaddockFocus({ number: entering.spec.number, entering: true });
+        this.notifyPaddockFocus(entering, true);
       }
       return;
     }
@@ -1138,7 +1352,7 @@ export class RaceScene {
     const isFocusGone = this.shot !== "paddockWide" && (!focus || !this.horses.includes(focus));
     if (this.shot === "paddockEntry" && focus && !isFocusGone) {
       this.setShot("paddockFollow");
-      this.notifyPaddockFocus({ number: focus.spec.number, entering: false });
+      this.notifyPaddockFocus(focus);
       return;
     }
     if (!isFocusGone && this.shotTime < this.paddockCutLength) return;
@@ -1163,7 +1377,7 @@ export class RaceScene {
       this.paddockSubjectPrev.distanceTo(this.paddockFocus.root.position) < 16;
     this.setShot("paddockFollow", !isPanning, true);
     if (isPanning) this.paddockOperator.retarget();
-    this.notifyPaddockFocus({ number: this.paddockFocus.spec.number, entering: false });
+    this.notifyPaddockFocus(this.paddockFocus);
   }
 
   /** 確定した結果（ニュースの原稿と結果の表に使う）。確定前は null */
@@ -1187,29 +1401,48 @@ export class RaceScene {
     };
   }
 
-  /** ニュースのスタジオを先に読み込んでおく（レースが始まったら呼ぶ。2 回目以降は同じものを返す） */
+  /**
+   * ニュースのスタジオを先に用意しておく（2 回目以降は同じものを返す）。コースの用意が済んだら始め、
+   * 間に合わなければ出走と同時に始める。レース中に組むと、中継が引っかかる
+   */
   prepareNews(): Promise<NewsStudio | null> {
-    if (!this.studioLoading) {
-      this.studioLoading = import("./newsStudio")
-        .then(async ({ NewsStudio, loadNewsModels }) => {
-          // 画面を閉じた後に読み込むと、スタジオの 3D テクスチャの中身を片付ける機会がもうない
-          if (this.disposed) return null;
-          const models = await loadNewsModels();
-          if (this.disposed) return null;
-          const studio = new NewsStudio(this.renderer, models);
+    this.studioLoading ??= this.loadNews().catch(error => {
+      console.warn("Failed to load news studio", error);
+      // 次のレースでもう一度読み込めるようにする
+      this.studioLoading = null;
+      return null;
+    });
+    return this.studioLoading;
+  }
+
+  private async loadNews() {
+    const { NewsStudio, StudioRoom, createNewsScreens, loadNewsModels } = await import("./newsStudio");
+    // 画面を閉じた後に読み込むと、スタジオの 3D テクスチャの中身を片付ける機会がもうない
+    if (this.disposed) return null;
+    const models = await loadNewsModels();
+    if (this.disposed) return null;
+    this.studioRoom ??= new StudioRoom(this.renderer, this.finishWarmTarget);
+    while (!this.disposed && !this.studioRoom.isReady) await pause(20);
+    if (this.disposed) return null;
+    // 部屋を描くのは、中継のコマの外で済ませる
+    const light = this.studioRoom.draw();
+    const built = new Promise<NewsStudio>((ready, failed) => {
+      let screens: NewsScreens;
+      this.newsroom.add("news screens", () => void (screens = createNewsScreens(models)));
+      this.newsroom.add("studio", () => {
+        try {
+          const studio = new NewsStudio(this.renderer, models, screens, light);
           studio.setSize(Math.max(1, this.container.clientWidth), Math.max(1, this.container.clientHeight));
           this.studio = studio;
-          void studio.prepareMaterials().catch(error => console.warn("Failed to precompile studio materials", error));
-          return studio;
-        })
-        .catch(error => {
-          console.warn("Failed to load news studio", error);
-          // 次のレースでもう一度読み込めるようにする
-          this.studioLoading = null;
-          return null;
-        });
-    }
-    return this.studioLoading;
+          ready(studio);
+        } catch (error) {
+          failed(error);
+        }
+      });
+    });
+    // もうニュースの時間なら、合間を待たずに組む
+    if (this.news) this.newsroom.finish();
+    return built;
   }
 
   /**
@@ -1219,6 +1452,7 @@ export class RaceScene {
     this.stopNews();
     const news = { segments, index: -1, time: 0, startedAt: null, callbacks };
     this.news = news;
+    this.newsroom.finish();
     void this.prepareNews().then(studio => {
       // 読み込んでいる間に止められた / 別のニュースが始まった
       if (this.news !== news) return;
@@ -1310,16 +1544,20 @@ export class RaceScene {
     this.disposed = true;
     cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
-    for (const horse of this.horses) horse.dispose();
+    this.field.clear();
+    this.backstage.clear();
+    this.newsroom.clear();
+    this.shaders.dispose();
+    for (const horse of [...this.horses, ...this.stable]) horse.dispose();
     this.gate?.dispose();
     releaseGateDetail();
     this.courseDisposables.forEach(d => d.dispose());
     this.environment.dispose();
-    this.daylight.dispose();
+    this.daylight?.dispose();
     this.dust.dispose();
     this.contact.dispose();
     this.sun.shadow.dispose();
-    this.tickets.dispose();
+    this.tickets?.dispose();
     this.bloom.dispose();
     this.fog.dispose();
     this.blur.dispose();
@@ -1338,10 +1576,12 @@ export class RaceScene {
     this.finishWarmTarget.dispose();
     this.finishStillTarget.dispose();
     this.studio?.dispose();
+    this.studioRoom?.dispose();
     this.paddock?.dispose();
     this.composer.dispose();
     this.raceImage.dispose();
     releaseNoise3D();
+    releaseHorseSkin();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }
@@ -1397,10 +1637,22 @@ export class RaceScene {
     this.callbacks = {};
   }
 
+  /** 頭数・距離・馬場に合わせてコースを組み直す。パドックの裏に隠れている間は、中継の合間に回す */
   private buildCourse() {
     this.environment.setRailCourse(this.surface, this.distanceMeters);
-    this.rebuildGate();
-    this.buildCourseMarks();
+    this.backstage.add("starting gate", () => this.rebuildGate());
+    this.requestCourseMarks();
+    if (this.isOnAir && !this.isInPaddock()) this.backstage.finish();
+  }
+
+  private requestCourseMarks() {
+    this.backstage.add("course marks", () => {
+      this.buildCourseMarks();
+      // 発走地点の係員と車も置き直している。旗の布は、竿とは別にワールド座標で置いてある
+      for (const part of [this.courseMarks, this.courseExtras?.group, this.clothFlags?.group]) {
+        if (part) this.shaders.add(part);
+      }
+    });
   }
 
   /** 決勝線はゴール板の鏡の中心。走路には帯を描かず、芝や砂の蹄跡をそのまま残す。 */
@@ -1518,9 +1770,10 @@ export class RaceScene {
         this.gate.copyStateFrom(previous);
         this.gate.group.visible = previous.group.visible;
       }
+      this.shaders.ask(this.gate.group);
       this.courseEquipment.remove(previous.group);
       previous.dispose();
-    }
+    } else this.shaders.add(this.gate.group);
   }
 
   /** 描画先をいまの画質の段に合わせる。カメラには触れないので、カットの途中で段が変わっても画角は動かない。 */
@@ -1650,6 +1903,7 @@ export class RaceScene {
     const now = performance.now();
     const elapsed = (now - (this.lastFrameAt ?? now)) / 1000;
     this.lastFrameAt = now;
+    if (!this.isOnAir) return;
     this.adaptQuality(elapsed * 1000);
     const dt = Math.min(0.1, elapsed);
     this.time += elapsed;
@@ -1691,7 +1945,30 @@ export class RaceScene {
       this.developFinishStill();
     }
     this.loopTime = performance.now() - now;
+    this.announce.opened();
+    this.prepareNext();
   };
+
+  /**
+   * 映っていないものの用意を 1 歩だけ進める。シェーダーを待つ間に次を組むので、作る側の手も空かない。
+   * 画質を見極めている間は休む
+   */
+  private prepareNext() {
+    const from = performance.now();
+    if (this.mounting && !this.backstage.isEmpty) {
+      // 出走が決まったら急ぐ。騎手が乗るまでに組めるだけ組み、シェーダーはまとめて頼んでおく
+      while (!this.backstage.isEmpty && performance.now() - from < HURRY_MS) this.backstage.step();
+      this.shaders.finish();
+    } else if (!this.field.isEmpty) {
+      // 新しい馬は、毛色や白斑によってはまだ無いシェーダーを使う。できるまで外で待たせ、今いる馬の足を止めない
+      if (this.shaders.isLinked) this.field.step();
+    } else if (!this.quality.isDeciding && !this.shaders.step()) {
+      if (!this.backstage.isEmpty) this.backstage.step();
+      else if (!this.studio?.shaders.step()) this.newsroom.step();
+    }
+    this.wasHeldUp =
+      performance.now() - from > NOTICEABLE_MS || this.shaders.isInTheWay || !!this.studio?.shaders.isInTheWay;
+  }
 
   /**
    * 前のフレームの重さを調整役に渡し、段が変わったら描画先を作り直す。大きさを変えるとキャンバスは空になるので、
@@ -1700,7 +1977,8 @@ export class RaceScene {
   private adaptQuality(interval: number) {
     const programCount = this.renderer.info.programs?.length ?? 0;
     // 読み込み中・シェーダーを作ったフレーム・ニュースのスタジオ・裏のタブでは、間隔がレースの重さを表さない。
-    const isLoading = (this.inPaddock && !this.paddock) || (!!this.studioLoading && !this.studio?.isReady);
+    // 裏の用意は、手間取ったフレームだけを除く。遅い機械ほど長く続くので、終わるまで待つと軽くするのが遅れる。
+    const isLoading = this.wasHeldUp || (this.inPaddock && !this.paddock);
     // 確定の後も数えない。流しのカットは全馬とスタンドが一度に入り、レース中のどのカットより重いことがある。
     const isOver = this.shot === "board" || this.shot === "pullUp";
     const live = !this.running ? "calm" : this.shot === this.sampledShot ? "shot" : "cut";
@@ -2108,7 +2386,7 @@ export class RaceScene {
     this.contact.update(this.horses, this.runningPath, this.trackX, this.trackZ, this.isInPaddock());
     if (this.time >= this.mountAt) {
       this.mountAt = Infinity;
-      for (const horse of this.horses) horse.setJockeyVisible(true);
+      this.showRiders();
     }
     this.updatePaddockCuts();
 
@@ -2121,8 +2399,8 @@ export class RaceScene {
       this.pigeons?.update(dt, this.running ? this.leaderX() : -Infinity);
       this.dust.update(dt);
       const finishSeconds = this.upset && race ? (this.raceT - winnerTime(race)) * this.secondsPerUnit : -100;
-      this.environment.crowdFinishSeconds.value = finishSeconds;
-      this.tickets.update(finishSeconds, this.wind);
+      this.environment.setFinishSeconds(finishSeconds);
+      this.tickets?.update(finishSeconds, this.wind);
       this.environment.vision.update();
     }
     this.updateCamera(this.isBroadcastShot(this.shot) ? trackingDt : realDt);

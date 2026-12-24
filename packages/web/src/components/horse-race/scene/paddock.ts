@@ -104,7 +104,7 @@ export class Paddock {
   private active = true;
   private readonly board: PaddockBoard;
   private pendingBoard: { entries: PaddockEntry[]; labels: PaddockBoardLabels } | null = null;
-  private readonly updateSpectators: ReturnType<typeof createPaddockViewers>["update"];
+  private updateSpectators: ReturnType<typeof createPaddockViewers>["update"] = () => {};
   private readonly crowdUniforms = { uTime: { value: 0 }, uAmp: { value: 0.035 }, uFinishSeconds: { value: -100 } };
   private readonly local = new THREE.Vector3();
   private readonly v = new THREE.Vector3();
@@ -112,19 +112,25 @@ export class Paddock {
 
   constructor(
     models: PaddockModels,
-    private readonly uniforms: CourseUniforms,
-    foliage: THREE.Data3DTexture | null
+    private readonly uniforms: CourseUniforms
   ) {
     this.group.position.copy(PADDOCK_CENTER);
     this.readShape(models.set);
     this.passages = paddockPassages(this.shape, this.entranceX);
     this.board = this.track(new PaddockBoard(this.track(createPaddockBoardBackground())));
+  }
+
+  /** セット・植え込み・観客・引き手を 1 歩ずつ組む。終わるまで映さない */
+  *build(models: PaddockModels) {
+    yield;
     this.buildSet(models.set);
-    const planting = createPaddockFlowers(this.shape, mulberry32(1956), foliage !== null);
+    yield;
+    const planting = createPaddockFlowers(this.shape, mulberry32(1956));
     this.group.add(planting.mesh);
     this.disposables.push(planting);
     this.buildLawnLogo();
-    this.updateSpectators = this.buildCrowd();
+    yield* this.buildCrowd();
+    yield;
     this.readGrooms(models.groom);
     this.group.add(this.walkersGroup);
     this.walkersGroup.add(this.shoeContacts.mesh);
@@ -368,7 +374,7 @@ export class Paddock {
     horse.root.rotation.y = heading;
     horse.update(dt, walker.speed);
     // 出走馬から外れた馬には、描画前の syncCoatSpace() が呼ばれない。騎手を乗せたまま出ていく馬の手綱は、ここで首に合わせる
-    if (walker.onLeft) horse.reins.settle();
+    if (walker.onLeft) horse.reins?.settle();
     horse.reflectionRing.set(PADDOCK_CENTER.x, PADDOCK_CENTER.z, this.shape.straightHalf, this.shape.radius + 3);
     // 引き手は馬の左（進む向きの左 = 周回の内側）、肩の横
     const forwardX = Math.cos(heading);
@@ -738,11 +744,12 @@ export class Paddock {
     this.group.add(plane);
   }
 
-  private buildCrowd() {
+  private *buildCrowd() {
     const random = mulberry32(2024);
     const gallery = createPaddockGallery(random, this.shape);
     this.group.add(gallery.group);
     this.disposables.push(...gallery.materials);
+    yield;
     const spectators = createPaddockViewers(gallery.viewers, random, {
       ...this.crowdUniforms,
       uSunDir: this.uniforms.uSunDir,
@@ -750,7 +757,7 @@ export class Paddock {
     });
     this.group.add(spectators.mesh);
     this.disposables.push(spectators.material, spectators.mesh);
-    return spectators.update;
+    this.updateSpectators = spectators.update;
   }
 
   /** 厩務員の 2 種類（GroomA・GroomB）の部品を読む。ジオメトリと材質は全員で使い回す */

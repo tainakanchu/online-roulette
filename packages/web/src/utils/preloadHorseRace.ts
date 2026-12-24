@@ -2,8 +2,8 @@ import { sculptHorseSkin } from "../components/horse-race/scene/horseSkinStore";
 
 // 競馬モードは別チャンクなので、開きそうになった時点で先に取りに行く。
 
-/** 開いた直後に要るモデル（パドックは course-extras の読み込みを待つ）。馬は Worker が自分で読む */
-const FIRST_MODELS = ["paddock.glb", "paddock-groom.glb", "course-extras.glb"];
+/** 最初の画（パドック）に要るモデル。馬は Worker が自分で読み、コースのものは、その後でシーンが取りに行く */
+const FIRST_MODELS = ["paddock.glb", "paddock-groom.glb"];
 const RELOADED_KEY = "roulette-chunk-reload";
 
 let started = false;

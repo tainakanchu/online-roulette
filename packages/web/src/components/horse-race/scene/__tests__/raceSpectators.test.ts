@@ -36,7 +36,14 @@ it("shows every viewer in the frame with their own face and coat, posed at the t
     uFinishSeconds: { value: -100 },
     uField: { value: new THREE.Vector2() },
   };
-  const crowd = createRaceViewers(viewers, new THREE.Texture(), uniforms, 0.05);
+  const owned: { dispose(): void }[] = [];
+  const steps = createRaceViewers(viewers, new THREE.Texture(), uniforms, 0.05, item => {
+    owned.push(item);
+    return item;
+  });
+  let step = steps.next();
+  while (!step.done) step = steps.next();
+  const crowd = step.value;
   const recorder = createInstanceRecorder(["instanceColor", "outfit", "style", "crowdLight", "pose", "mood"]);
   try {
     const empty = new THREE.InstancedMesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial(), 0);
@@ -108,7 +115,7 @@ it("shows every viewer in the frame with their own face and coat, posed at the t
     expect(seen).toBeGreaterThan(200);
   } finally {
     paint.mockRestore();
-    crowd.dispose();
+    for (const item of owned) item.dispose();
     recorder.renderer.dispose();
   }
 });

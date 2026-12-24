@@ -753,8 +753,14 @@ function fitHead(rig: JockeyArticulation, mat: Materials, mesh: MeshFactory, see
 }
 
 /** Four continuous limbs, driven by one palette per rider. The boots, helmet
- * and rein contacts stay fixed at their joints. */
-export function dressJockey(jockey: THREE.Group, mat: Materials, mesh: MeshFactory, seed = 0): JockeyRig {
+ * and rein contacts stay fixed at their joints. Gives way between the garments,
+ * as nobody sees the rider before the call to mount. */
+export function* dressJockey(
+  jockey: THREE.Group,
+  mat: Materials,
+  mesh: MeshFactory,
+  seed = 0
+): Generator<void, JockeyRig> {
   const rig = new JockeyArticulation(jockey, seed);
   rig.bones.push(rig.sides[0].grip, rig.sides[1].grip);
   // Cut the garments on a flexed rider. This keeps the crotch and sleeve folds
@@ -763,13 +769,17 @@ export function dressJockey(jockey: THREE.Group, mat: Materials, mesh: MeshFacto
   rig.pose({ phase: 0, speed: 11, effort: 0.45, bodyLift: 0, bodyPitch: 0, neckPitch: 0.78 });
   const torso = makeJacket(rig, mat, mesh, seed);
   const knees = shadeClothes(rig, torso, mat.silk, mat.breeches, mat.silk.pack);
+  yield;
   const expression = fitHead(rig, mat, mesh, seed);
   const glove = gloveLeather(mat.silk, rig, jockey);
   const fingers: number[][] = [];
-  const clothes = rig.sides.map(limb => {
+  const clothes: ReturnType<typeof fitClothes>[] = [];
+  for (const limb of rig.sides) {
+    yield;
     fingers.push(fitBootAndGlove(limb, mat, mesh, seed, glove));
-    return fitClothes(rig, limb, seed, torso);
-  });
+    clothes.push(fitClothes(rig, limb, seed, torso));
+  }
+  yield;
   jockey.updateWorldMatrix(true, true);
   const skeleton = new THREE.Skeleton(rig.bones);
   let sleeveShape: number[], breechesShape: number[];

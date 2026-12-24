@@ -11,7 +11,6 @@ export interface VolumeDelivery {
 
 /** パドックを映すまでに要るもの */
 export const PADDOCK_VOLUMES: readonly VolumeName[] = [
-  "foliage",
   "track",
   "lawn",
   "concrete",
@@ -22,8 +21,16 @@ export const PADDOCK_VOLUMES: readonly VolumeName[] = [
   "roof",
   "rope",
 ];
-/** 競馬場を開くときに頼む順番。最初の 1 枚から使うノイズ、出走馬と一緒に映るゲート、パドックの順に要る */
-export const SCENE_VOLUMES: readonly VolumeName[] = ["noise", "gate", ...PADDOCK_VOLUMES, "pavement", "rail", "pigeon"];
+/** 競馬場を開くときに頼む順番。どの材質も使うノイズ、最初に映すパドック、その裏で組むコースの順に要る */
+export const SCENE_VOLUMES: readonly VolumeName[] = [
+  "noise",
+  ...PADDOCK_VOLUMES,
+  "gate",
+  "foliage",
+  "pavement",
+  "rail",
+  "pigeon",
+];
 export const NEWS_VOLUMES: readonly VolumeName[] = ["studioFloor", "deskStone", "hinoki", "wool", "hair", "skin"];
 
 /** この秒数だけ続けて何も届かなければ Worker をあきらめる。残りは描画スレッドで作る */

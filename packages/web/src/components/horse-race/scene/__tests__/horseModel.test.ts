@@ -24,7 +24,13 @@ const context: unknown = new Proxy(
     set: () => true,
   }
 );
-const build = (seed: number) => new HorseModel({ number: 1, name: "Test", color: "#c33", seed });
+const lead = (seed: number) => new HorseModel({ number: 1, name: "Test", color: "#c33", seed });
+/** In the saddle, as at the gate. */
+const build = (seed: number) => {
+  const horse = lead(seed);
+  horse.setJockeyVisible(true);
+  return horse;
+};
 let runner: HorseModel, double: HorseModel, hooded: HorseModel;
 
 beforeAll(() => {
@@ -145,6 +151,74 @@ it("stays inside the sphere that decides whether a camera can see it", () => {
   expect(top).toBeLessThan(3.1);
 });
 
+/** Led around the paddock for a while, away from the origin and at an angle. */
+function parade(horse: HorseModel, visit?: (step: number) => void) {
+  for (let step = 0; step < 90; step++) {
+    visit?.(step);
+    horse.root.position.set(204 + 0.05 * step, 0.02, -141 + 0.02 * step);
+    horse.root.rotation.y = 0.7 + 0.01 * step;
+    horse.root.updateMatrixWorld(true);
+    horse.update(1 / 30, 1.52);
+    horse.syncCoatSpace();
+  }
+}
+
+it("shows no trace of a rider who waits out of sight", () => {
+  const [alone, waiting] = [57, 57].map(lead);
+  const visible = (horse: HorseModel) => {
+    const names: string[] = [];
+    horse.root.traverseVisible(object => {
+      if (object instanceof THREE.Mesh) names.push(`${object.name} ${object.geometry.getAttribute("position").count}`);
+    });
+    return names;
+  };
+  const before = visible(waiting);
+  parade(alone);
+  parade(waiting, step => {
+    if (step === 20 || step === 30) expect(waiting.tailor()).toBeNull();
+    if (step !== 40) return;
+    const parts = waiting.mount();
+    expect(parts.flatMap(part => part.children).length).toBeGreaterThan(4);
+    // A second call has nothing left to do.
+    expect(waiting.mount()).toEqual([]);
+  });
+  expect(visible(waiting)).toEqual(before);
+  const coat = (horse: HorseModel) => {
+    const { uMounted, uLegs, uForehand, uHem } = inside(horse).coatUniforms.shade;
+    return { mounted: uMounted.value, shade: [uLegs, uForehand, uHem].map(({ value }) => value.map(v => v.toArray())) };
+  };
+  expect(coat(waiting)).toEqual(coat(alone));
+  expect(coat(waiting).mounted).toBe(false);
+  for (const horse of [alone, waiting]) horse.dispose();
+});
+
+it("tailors the same rider in the middle of the parade as at the origin", () => {
+  const [early, late] = [58, 58].map(lead);
+  early.mount();
+  parade(early);
+  // One garment per frame, beside a running picture. The last ones in a hurry.
+  parade(late, step => step < 3 && late.tailor());
+  for (const horse of [early, late]) {
+    horse.setJockeyVisible(true);
+    horse.setDrawOrder(3);
+  }
+  const frames = [early, late].map(horse => ride(horse));
+  for (let i = 0; i < 40; i++) {
+    for (const frame of frames) frame.next();
+    for (const horse of [early, late]) horse.syncCoatSpace();
+  }
+  // The renderer measures the ears and hooves when it first meets them.
+  for (const horse of [early, late]) meshes(horse).forEach(mesh => mesh.intersectsFrustum(new THREE.Frustum()));
+  expect(picture(late)).toEqual(picture(early));
+  const orders = (horse: HorseModel) => meshes(horse).map(mesh => mesh.renderOrder);
+  expect(orders(late)).toEqual(orders(early));
+  for (const horse of [early, late]) horse.dispose();
+  // Nobody dresses a rider for a horse that has left.
+  const gone = lead(59);
+  gone.dispose();
+  expect(gone.mount()).toEqual([]);
+});
+
 // Everything of a runner that reaches the graphics card.
 function picture(horse: HorseModel) {
   horse.root.updateMatrixWorld(true);
@@ -167,7 +241,7 @@ function picture(horse: HorseModel) {
 }
 
 it("comes back into the picture as if it had never been skipped", () => {
-  const uploads = () => (runner.reins.mesh.geometry.getAttribute("position") as THREE.BufferAttribute).version;
+  const uploads = () => (runner.reins!.mesh.geometry.getAttribute("position") as THREE.BufferAttribute).version;
   const always = ride(double);
   const frustum = new THREE.Frustum();
   let frame = 0;
@@ -195,12 +269,14 @@ it("keeps the reins on the bit when a mounted horse leaves the field and walks o
   groom.name = "GroomA_Body";
   scene.add(groom);
   const model = { scene } as unknown as GLTF;
-  const paddock = new Paddock({ set: model, groom: model }, createCourseUniforms(new THREE.Vector3(0, 1, 0)), null);
+  const models = { set: model, groom: model };
+  const paddock = new Paddock(models, createCourseUniforms(new THREE.Vector3(0, 1, 0)));
+  for (const _ of paddock.build(models));
   const options = { animateEntry: false, replaced: new Map(), onLeft() {} };
   paddock.sync([runner], options);
   // The entrant is removed while the riders are up. RaceScene no longer calls syncCoatSpace() for it.
   paddock.sync([], options);
-  const { mesh } = runner.reins;
+  const { mesh } = runner.reins!;
   const strap = mesh.geometry.getAttribute("position");
   const bit = new THREE.Vector3(),
     point = new THREE.Vector3();

@@ -3,6 +3,7 @@ import * as THREE from "three";
 import { liveResolution } from "../../../../utils/raceResolution";
 import { applyTier, QualityController, type FrameSample } from "../../../../utils/raceQuality";
 import { RaceScene } from "../RaceScene";
+import { StepQueue } from "../stepQueue";
 
 const page = { hidden: false };
 
@@ -171,10 +172,11 @@ describe("段で変わる描き方", () => {
 });
 
 describe("調整役に渡すフレーム", () => {
-  const sampled = (state: object) => {
+  const sampled = (state: object, before: (race: RaceScene) => void = () => {}) => {
     const { race } = stage(606, 379);
     const frame = vi.fn<(sample: FrameSample) => boolean>(() => false);
     Object.assign(race, { ...state, quality: { frame } });
+    before(race);
     race["adaptQuality"](16);
     return frame.mock.calls[0][0];
   };
@@ -185,14 +187,31 @@ describe("調整役に渡すフレーム", () => {
 
   it.each([
     ["パドックを読み込んでいる間", { paddock: null }],
-    ["ニュースのスタジオを読み込んでいる間", { studio: null }],
-    ["スタジオの材質を作っている間", { studio: { isReady: false } }],
     ["ニュースの間", { news: { index: 0 } }],
     ["シェーダーを作ったフレーム", { programCount: 3 }],
     ["確定の掲示板", { running: true, shot: "board" }],
     ["全馬とスタンドが入る、確定の後の流し", { running: true, shot: "pullUp" }],
   ])("%sは重さとして数えない", (_, state) => {
     expect(sampled(state).eligible).toBe(false);
+  });
+
+  it.each([
+    ["すぐに済めば数える", 3, "", true],
+    ["手間取ったら数えない", 5, "", false],
+    ["作っているシェーダーが描画を待たせるブラウザでは数えない", 0, "race", false],
+    ["ニュースのシェーダーも同じ", 0, "news", false],
+  ])("裏の用意が残っていても、%s", (_, ms, linking, eligible) => {
+    let time = 0;
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => time);
+    const backstage = new StepQueue();
+    backstage.add("stand", () => void (time += ms));
+    backstage.add("pond", () => {});
+    const shadersOf = (scene: string) => ({ step: () => false, isInTheWay: linking === scene });
+    const studio = { shaders: shadersOf("news") };
+    const state = { field: new StepQueue(), backstage, shaders: shadersOf("race"), studio };
+    expect(sampled(state, race => race["prepareNext"]()).eligible).toBe(eligible);
+    expect(backstage.isEmpty).toBe(false);
+    clock.mockRestore();
   });
 
   it("裏のタブは重さとして数えない", () => {

@@ -16,7 +16,6 @@ import {
   type CourseUniforms,
 } from "./surfaceCommon";
 import { CUT_PIGMENT_GLSL, MOWING_GLSL, TURF_COVER_GLSL } from "./turfCover";
-import { submitTo } from "./viewCulling";
 
 // Ten to twenty centimetres of neighbouring stems share a growth centre.
 // The lower surface and the tips must agree on where dense and sparse
@@ -780,7 +779,7 @@ export class GrassField {
     // 位置は頂点シェーダーで決まるので、境界球ではなく、コースを輪切りにした帯ごとに画に入るかを調べる
     this.wrapped.frustumCulled = false;
     this.mesh.add(this.wrapped);
-    submitTo(this.mesh, view => this.select(view));
+    this.mesh.intersectsFrustum = (view: THREE.Frustum) => this.select(view);
     this.mesh.onBeforeRender = renderer => this.shadow.upload(renderer);
   }
 

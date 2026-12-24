@@ -30,7 +30,11 @@ vi.mock("../scene/RaceScene", () => ({
 }));
 
 // 結果のまとめ（getRaceSummary）がないので、確定したらニュースを挟まずに録画を終える
-const methods: Record<string, unknown> = { getRacingSilks: () => [], startRace: vi.fn() };
+const methods: Record<string, unknown> = {
+  getRacingSilks: () => [],
+  startRace: vi.fn(),
+  opened: Promise.resolve(),
+};
 const scene = new Proxy(methods, { get: (target, key: string) => (target[key] ??= vi.fn()) });
 const recording: RaceVideo = { blob: new Blob(["raw"]), extension: "mp4", indexing: "pending" };
 

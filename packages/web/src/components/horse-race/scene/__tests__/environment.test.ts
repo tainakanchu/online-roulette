@@ -7,6 +7,7 @@ import { SKY_ORDER } from "../drawOrder";
 import { furlongGeometry, FurlongPoles } from "../furlongPole";
 import { GroundContact } from "../groundContact";
 import { SUN_DIRECTION } from "../standCanopy";
+import { StepQueue } from "../stepQueue";
 
 vi.mock("../models", () => ({ loadModel: () => new Promise(() => {}) }));
 vi.mock("../noise3d", () => {
@@ -35,7 +36,19 @@ beforeAll(() => {
     set: () => true,
   });
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(context as never);
-  environment = createEnvironment(SUN_DIRECTION, { grassBlades: 640, contact, detailedTrees: false });
+  const backstage = new StepQueue();
+  const shaders = { add() {}, ask() {} };
+  environment = createEnvironment(SUN_DIRECTION, {
+    grassBlades: 640,
+    contact,
+    detailedTrees: false,
+    backstage,
+    shaders,
+  });
+  for (const _ of environment.buildSurroundings());
+  environment.loadCourse();
+  backstage.finish();
+  environment.setPaddockView(false);
   environment.group.traverse(mesh => {
     if (mesh instanceof THREE.Mesh) for (const material of [mesh.material].flat()) parts.push({ mesh, material });
   });
@@ -78,6 +91,43 @@ it("draws the ground after everything that stands on it, then the sky, then the 
     expect(material.depthWrite).toBe(true);
   }
 });
+
+it("releases everything it has made so far when it is closed in the middle of the course", () => {
+  const backstage = new StepQueue();
+  const shaders = { add() {}, ask() {} };
+  const half = createEnvironment(SUN_DIRECTION, {
+    grassBlades: 640,
+    contact,
+    detailedTrees: false,
+    backstage,
+    shaders,
+  });
+  for (const _ of half.buildSurroundings());
+  half.loadCourse();
+  // Into the grandstand, which is not part of the scene yet.
+  const made = new Set<THREE.BufferGeometry>();
+  const { setAttribute } = THREE.BufferGeometry.prototype;
+  const watch = vi.spyOn(THREE.BufferGeometry.prototype, "setAttribute").mockImplementation(function (
+    this: THREE.BufferGeometry,
+    ...attribute
+  ) {
+    if (this instanceof THREE.InstancedBufferGeometry || attribute[0] === "aVariant") made.add(this);
+    return setAttribute.apply(this, attribute);
+  });
+  for (let step = 0; step < 17; step++) backstage.step();
+  watch.mockRestore();
+  expect(backstage.isEmpty).toBe(false);
+  expect(half.ticketThrowers).toEqual([]);
+  half.group.traverse(mesh => {
+    if (mesh instanceof THREE.Mesh) made.add(mesh.geometry);
+  });
+  expect(made.size).toBeGreaterThan(20);
+  const released = new Set<THREE.BufferGeometry>();
+  for (const geometry of made) geometry.addEventListener("dispose", () => released.add(geometry));
+  backstage.clear();
+  half.dispose();
+  expect(released).toEqual(made);
+}, 30_000);
 
 it("lets props win at equal depth and keeps the sky out of the depth that the fog and the flare read", () => {
   for (const { mesh, material } of parts) {

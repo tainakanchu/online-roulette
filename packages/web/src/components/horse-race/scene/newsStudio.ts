@@ -12,6 +12,7 @@ import { NewsCrew } from "./newsCrew";
 import { addDetail, addFloorReflection, PlanarReflection } from "./newsMaterials";
 import { createFloorMonitorScreen, createProgramLogo, createSideScreenBackground } from "./newsGraphicsTextures";
 import { NewsScreens, type NewsWallInfo } from "./newsScreens";
+import { ShaderWarmup } from "./shaderWarmup";
 import { NEWS_VOLUMES, orderVolumes } from "./volumeStore";
 import { createVolumeTexture } from "./volumeTexture";
 
@@ -55,6 +56,52 @@ export const loadNewsModels = (): Promise<NewsModels> => {
     loadPlate("floor-director"),
   ]);
 };
+
+/** スタジオの画面。絵を描くのに時間がかかるので、セットとは別に、先に作れるようにする */
+export const createNewsScreens = ([, , , , wall, , director]: NewsModels) =>
+  new NewsScreens({
+    wall,
+    director,
+    logo: createProgramLogo().image as CanvasImageSource,
+    side: createSideScreenBackground().image as CanvasImageSource,
+    floor: createFloorMonitorScreen().image as CanvasImageSource,
+  });
+
+/** 磨いた天板・艶のある床・ガラスに映る、スタジオらしい明るい部屋。一度だけ描いて環境光にする */
+export class StudioRoom {
+  private readonly set = new RoomEnvironment();
+  private readonly shaders: ShaderWarmup;
+  private light: THREE.WebGLRenderTarget | null = null;
+
+  /** @param target 画面でない描画先ならどれでもよい。シェーダーは、画面に描くときと違うものになる */
+  constructor(
+    private readonly renderer: THREE.WebGLRenderer,
+    target: THREE.WebGLRenderTarget
+  ) {
+    this.shaders = new ShaderWarmup(renderer, this.set, new THREE.PerspectiveCamera(), target);
+    this.shaders.ask(this.set);
+  }
+
+  /** 描けるか。シェーダーができる前に描くと、できるまで中継が止まる */
+  get isReady() {
+    return this.shaders.isLinked;
+  }
+
+  draw() {
+    if (!this.light) {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.light = pmrem.fromScene(this.set, 0.04);
+      pmrem.dispose();
+    }
+    return this.light.texture;
+  }
+
+  dispose() {
+    this.shaders.dispose();
+    this.set.dispose();
+    this.light?.dispose();
+  }
+}
 
 /** ステージ（円形の床）の上面の高さ */
 const STAGE_TOP = 0.08;
@@ -149,7 +196,6 @@ export class NewsStudio {
   private readonly bloom: UnrealBloomPass;
   private readonly reflection = new PlanarReflection(STAGE_TOP);
   private readonly anchors: Record<AnchorRole, NewsAnchor>;
-  private readonly screens: NewsScreens;
   private readonly crew: NewsCrew | null;
   private info: NewsWallInfo | null = null;
   /** カットの始まりの時点の、番組の残り時間（秒） */
@@ -157,38 +203,27 @@ export class NewsStudio {
   private readonly floors: THREE.Object3D[] = [];
   private readonly materials = new Map<string, THREE.Material>();
   private readonly disposables: Array<{ dispose: () => void }> = [];
-  private readonly environment: THREE.Texture;
   private readonly pose = pose([0, 0, 0], [0, 0, 0], 30);
   private segment: NewsSegment | null = null;
   private segmentTime = 0;
   private readonly frameSize = new THREE.Vector2(1, 1);
   private onAir = false;
-  /** 材質のコンパイルまで済んだか */
-  isReady = false;
+  /** 映す前に、シェーダーとテクスチャを少しずつ用意する（進めるのはシーン側） */
+  readonly shaders: ShaderWarmup;
 
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
-    [studio, anchors, crew, portraits, wall, skyline, director]: NewsModels
+    [studio, anchors, crew, portraits, , skyline]: NewsModels,
+    private readonly screens: NewsScreens,
+    room: THREE.Texture
   ) {
     this.scene.background = new THREE.Color("#04060b");
-    // 磨いた天板・艶のある床・ガラスに映る、スタジオらしい明るい部屋の環境光
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    this.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
-    this.scene.environment = this.environment;
+    this.scene.environment = room;
     this.scene.environmentIntensity = 0.29;
 
     const city = this.track(plateTexture(skyline));
     const atlas = this.track(plateTexture(portraits));
-    const art = {
-      wall,
-      director,
-      logo: this.track(createProgramLogo()).image as CanvasImageSource,
-      side: this.track(createSideScreenBackground()).image as CanvasImageSource,
-      floor: this.track(createFloorMonitorScreen()).image as CanvasImageSource,
-    };
-    this.screens = new NewsScreens(art);
-    this.disposables.push(this.screens);
+    this.disposables.push(screens);
     this.graphics.background = new THREE.Color("#0d1921");
     this.resultPanel = new THREE.Mesh(
       this.track(new THREE.PlaneGeometry(2, 2)),
@@ -220,21 +255,13 @@ export class NewsStudio {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.09, 0.3, 1.18);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.shaders = new ShaderWarmup(renderer, this.scene, this.camera, target);
+    this.shaders.add(this.scene);
   }
 
-  /** Compile in the same linear render target as the studio pass. The
-   * renderer is shared with the race, so restore it before yielding. */
-  async prepareMaterials() {
-    const previous = this.renderer.getRenderTarget();
-    let compiled: Promise<unknown>;
-    try {
-      this.renderer.setRenderTarget(this.composer.readBuffer);
-      compiled = this.renderer.compileAsync(this.scene, this.camera);
-    } finally {
-      this.renderer.setRenderTarget(previous);
-    }
-    await compiled;
-    this.isReady = true;
+  /** 引っかからずに映せるか */
+  get isReady() {
+    return this.shaders.isIdle;
   }
 
   /** 大型ビジョンに出す写真・結果 */
@@ -325,6 +352,7 @@ export class NewsStudio {
   }
 
   dispose() {
+    this.shaders.dispose();
     this.anchors.main.dispose();
     this.anchors.sub.dispose();
     this.crew?.dispose();
@@ -336,7 +364,6 @@ export class NewsStudio {
     this.disposables.forEach(item => item.dispose());
     this.reflection.dispose();
     this.bloom.dispose();
-    this.environment.dispose();
     this.composer.dispose();
   }
 

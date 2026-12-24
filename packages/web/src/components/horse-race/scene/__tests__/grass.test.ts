@@ -280,7 +280,8 @@ it("binds every tuft that a lens can see anywhere on the courses, in the order o
         clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
         const shown = field.field.mesh.intersectsFrustum(view.setFromProjectionMatrix(clip));
         const drawn = shown ? drawnTufts(field) : [];
-        if (views++ && !shown) expect(drawnTufts(field)).toEqual([]);
+        views++;
+        if (!shown) expect(drawnTufts(field)).toEqual([]);
         for (let i = 1; i < drawn.length; i++) if (drawn[i] <= drawn[i - 1]) throw new Error("Tufts out of order");
         const bound = new Set(drawn);
         for (let i = 0; i < 1200; i++) {
@@ -298,7 +299,7 @@ it("binds every tuft that a lens can see anywhere on the courses, in the order o
   }
 });
 
-it("draws the blades after the sky, which would cover them, and prepares their shader even with none in view", () => {
+it("draws the blades after the sky, which would cover them, and nothing where none are in view", () => {
   const { field, dispose } = createField();
   try {
     expect(field.mesh.renderOrder).toBeGreaterThan(SKY_ORDER);
@@ -310,8 +311,6 @@ it("draws the blades after the sky, which would cover them, and prepares their s
     camera.updateMatrixWorld();
     const { projectionMatrix, matrixWorldInverse } = camera;
     const above = new THREE.Frustum().setFromProjectionMatrix(projectionMatrix.clone().multiply(matrixWorldInverse));
-    expect(field.mesh.intersectsFrustum(above)).toBe(true);
-    expect((field.mesh.geometry as THREE.InstancedBufferGeometry).instanceCount).toBe(0);
     expect(field.mesh.intersectsFrustum(above)).toBe(false);
   } finally {
     dispose();

@@ -3,9 +3,10 @@ import { watchWorker } from "./workerWatch";
 
 // Fetching, reading and decoding a photograph on the page takes three turns of
 // the main thread. Each of them waits for a gap between the long tasks that
-// build the scene, so the course came up without turf and trees, and the
-// paddock with empty stands. A worker does all of it by itself and needs a
-// single turn of the page to hand over the result, no more than an <img>.
+// build the scene. The first picture could wait for those of the paddock, but a
+// start pressed at once showed the gate for seconds before the rest had come. A
+// worker does all of it by itself and needs a single turn of the page to hand
+// over the result, no more than an <img>.
 // The first screen of the mode loads this file. Leave three.js to the scene.
 
 export interface PhotoOrder {

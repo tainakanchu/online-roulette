@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import * as THREE from "three";
-import { cullByFootprint, cullRow, cullStretches, rehearse, sortIntoTiles } from "../viewCulling";
+import { cullByFootprint, cullRow, cullStretches, sortIntoTiles } from "../viewCulling";
 
 let seed = 3;
 const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -87,10 +87,7 @@ it("submits scattered and merged scenery to every view that shows some of it, an
     }
     return false;
   };
-  for (const mesh of [houses, block]) {
-    cullByFootprint(mesh);
-    mesh.intersectsFrustum(randomView(1)); // The rehearsal.
-  }
+  for (const mesh of [houses, block]) cullByFootprint(mesh);
   let near = 0,
     empty = 0,
     skipped = 0;
@@ -122,7 +119,6 @@ it("adds the reach of the vertex shader to the footprint", () => {
     const clip = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse);
     return new THREE.Frustum().setFromProjectionMatrix(clip);
   };
-  mesh.intersectsFrustum(lens(0));
   expect(mesh.intersectsFrustum(lens(3))).toBe(true);
   expect(mesh.intersectsFrustum(lens(3.2))).toBe(false);
 });
@@ -141,7 +137,6 @@ it.each([
     return row.geometry.boundingBox!.clone().applyMatrix4(matrix);
   });
   cullRow(row, 0);
-  row.intersectsFrustum(randomView(1));
   let partial = 0;
   for (let i = 0; i < 1500; i++) {
     const view = randomView(i);
@@ -164,41 +159,6 @@ it.each([
   expect(partial).toBeGreaterThan(200);
 });
 
-it("submits everything once more after the light or the set has changed, for the picture and for the shadow", () => {
-  const houses = street(60);
-  houses.castShadow = true;
-  const fence = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, 1);
-  const row = street(60);
-  // Within the sphere of the street, but well off the road.
-  const camera = new THREE.PerspectiveCamera(3);
-  camera.position.set(-224, 60, 0);
-  camera.lookAt(-224, 100, 0);
-  camera.updateMatrixWorld();
-  const clip = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse);
-  const view = new THREE.Frustum().setFromProjectionMatrix(clip);
-  for (const mesh of [houses, fence, row]) {
-    mesh.setMatrixAt(0, new THREE.Matrix4().setPosition(-224, 0, 0));
-    mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(-224, 0, 0), 200);
-  }
-  cullByFootprint(houses);
-  cullByFootprint(fence);
-  cullRow(row, 0);
-  for (let light = 0; light < 2; light++) {
-    expect([1, 2, 3].map(() => houses.intersectsFrustum(view))).toEqual([true, true, false]);
-    expect([1, 2].map(() => fence.intersectsFrustum(view))).toEqual([true, false]);
-    // A draw without instances is enough to compile the shader.
-    expect([1, 2].map(() => row.intersectsFrustum(view))).toEqual([true, false]);
-    expect(row.count).toBe(0);
-    rehearse();
-  }
-  // Out of the reach of the sphere nothing changes.
-  camera.position.x = 400;
-  camera.lookAt(400, 100, 0);
-  camera.updateMatrixWorld();
-  view.setFromProjectionMatrix(camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse));
-  for (const mesh of [houses, fence, row]) expect(mesh.intersectsFrustum(view)).toBe(false);
-});
-
 it("surveys the set at the first look, wherever the camera points, and not when it first comes near", () => {
   const strip = new THREE.Mesh(new THREE.PlaneGeometry(10, 10), material);
   const survey = vi.fn(() => [{ start: 0, count: 6, box: new THREE.Box3().setFromObject(strip) }]);
@@ -218,8 +178,6 @@ it("draws every visible triangle of a merged mesh once and in its original order
   cullStretches(block);
   expect(block.material).toEqual([material]);
   const { groups, index } = block.geometry;
-  block.intersectsFrustum(randomView(1));
-  expect(groups.length).toBeGreaterThan(0);
   let corners = 0,
     views = 0;
   for (let i = 0; i < 1500; i++) {

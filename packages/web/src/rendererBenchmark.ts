@@ -63,6 +63,7 @@ async function measure(backend: "webgl" | "webgpu") {
   const horses = Array.from({ length: count }, (_, i) => {
     const color = colors[i % colors.length];
     const horse = new HorseModel({ number: i + 1, name: String(i + 1), seed: 31 * (i + 1), color });
+    horse.setJockeyVisible(true);
     horse.root.position.set(((i % 3) - 1) * 3, 0, (i - (count - 1) / 2) * 1.2);
     scene.add(horse.root);
     return horse;

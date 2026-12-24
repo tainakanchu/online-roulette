@@ -684,11 +684,6 @@ export class CourseExtras {
   /** 物理エンジンで布を動かす旗。物理エンジンを読み込むまでは null で、旗は頂点シェーダーでなびかせる */
   private clothFlags: ClothFlags | null = null;
 
-  /** 生垣の葉の 3D テクスチャ（パドックの植え込みでも同じものを使う） */
-  get foliage() {
-    return this.textures.foliage;
-  }
-
   private readonly crew = createGateCrew();
   private gateAttendants?: ReturnType<typeof this.crew.attendants>;
   private readonly flowers = [
@@ -712,9 +707,15 @@ export class CourseExtras {
       }
       this.radii.set(name, Math.hypot(Math.max(-bounds.min.x, bounds.max.x), Math.max(-bounds.min.z, bounds.max.z)));
     }
+  }
+
+  /** 発走地点によらないものを、1 歩ずつ組む */
+  *build() {
+    yield;
     const fixedGroup = new THREE.Group();
     this.disposables.push(...this.addInstances(this.fixedPlacements(), fixedGroup));
-    const infield = this.track(createInfield(sceneryGroundY, uniforms, this.flowers[0].material.map));
+    yield;
+    const infield = this.track(createInfield(sceneryGroundY, this.uniforms, this.flowers[0].material.map));
     this.group.add(infield.group, fixedGroup, this.layoutGroup);
   }
 

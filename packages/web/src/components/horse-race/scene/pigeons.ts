@@ -1,6 +1,5 @@
 import type { CoursePath } from "../../../utils/trackPath";
 import * as THREE from "three";
-import { submitTo } from "./viewCulling";
 import { FINISH_X, TRACK } from "./environment";
 import { loadModel, takeNode, type ModelNode, type ModelPart } from "./models";
 import { createVolumeTexture } from "./volumeTexture";
@@ -202,7 +201,7 @@ export class Pigeons {
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         // 群れは走路のあちこちに散らばり、飛ぶと高く上がる。まとめた境界球ではなく、1 羽ずつ画と影に入るかを調べる
-        submitTo(mesh, (view, rehearsing) => this.pose(name, view, rehearsing));
+        mesh.intersectsFrustum = (view: THREE.Frustum) => this.pose(name, view);
         this.group.add(mesh);
         return mesh;
       });
@@ -284,13 +283,13 @@ export class Pigeons {
   }
 
   /** この部品の見える鳩が 1 羽でも入っているか。行列は、だれかが映る画でだけ作る */
-  private pose(name: PartName, view: THREE.Frustum, rehearsing: boolean) {
+  private pose(name: PartName, view: THREE.Frustum) {
     const seen = this.pigeons.some(({ state, position }) => {
       if (state === "gone" || (state === "flying" ? FOLDED : DOUBLE_SIDED).has(name)) return false;
       this.bounds.center.copy(position);
       return view.intersectsSphere(this.bounds);
     });
-    if ((seen || rehearsing) && !this.posed) {
+    if (seen && !this.posed) {
       this.posed = true;
       this.writeMatrices();
     }

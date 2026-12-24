@@ -1093,22 +1093,22 @@ function makeViewerMaterial(
   return material;
 }
 
-export function createRaceViewers(
+/** Gives way after every gesture. `own` keeps what has to be disposed, even if the rest is never built. */
+export function* createRaceViewers(
   viewers: RaceViewer[],
   atlas: THREE.Texture,
   uniforms: RaceCrowd,
   apronY: number,
+  own: <T extends { dispose(): void }>(item: T) => T,
   infield: RaceViewer[] = []
 ) {
   const group = new THREE.Group();
-  const resources: { dispose(): void }[] = [];
-  const portraits = retainStaffPortraits();
-  const supporters = loadRacePhoto("stand-supporter-faces");
+  const portraits = own(retainStaffPortraits());
+  const supporters = own(loadRacePhoto("stand-supporter-faces"));
   supporters.colorSpace = THREE.SRGBColorSpace;
   supporters.anisotropy = 4;
-  resources.push(portraits, supporters);
-  const material = makeViewerMaterial(atlas, portraits.map, supporters, uniforms);
-  const shadow = createSceneryShade((viewers.length + infield.length) * 3, 0.78);
+  const material = own(makeViewerMaterial(atlas, portraits.map, supporters, uniforms));
+  const shadow = own(createSceneryShade((viewers.length + infield.length) * 3, 0.78));
   const shade = new THREE.Object3D();
   const shape = new THREE.Object3D(),
     tint = new THREE.Color();
@@ -1215,7 +1215,8 @@ export function createRaceViewers(
     });
     group.add(mesh);
     (people[0].infield ? infieldBatches : batches).push(mesh);
-    resources.push(geometry, mesh);
+    own(geometry);
+    own(mesh);
   }
   // Share geometry and textures across the course. Keep the two sides'
   // bounds, nearest neighbours, and lighting grids independent.
@@ -1231,10 +1232,10 @@ export function createRaceViewers(
         else sections.set(slot, [viewer]);
       }
       for (const people of sections.values()) sector(people, style, looks);
+      yield;
     }
   }
   group.add(shadow);
-  resources.push(material, shadow);
   return {
     group,
     batches,
@@ -1247,9 +1248,6 @@ export function createRaceViewers(
       moment.excitement = uAmp.value * 8.9;
       moment.finish = uFinishSeconds.value;
       for (const attribute of motion) attribute.needsUpdate = true;
-    },
-    dispose() {
-      for (const resource of resources) resource.dispose();
     },
   };
 }

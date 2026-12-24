@@ -65,10 +65,8 @@ export function pollProfile(geometry: THREE.BufferGeometry, texels?: Uint8Array<
   map.magFilter = map.minFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   profiles.set(geometry, map);
-  geometry.addEventListener("dispose", () => {
-    profiles.delete(geometry);
-    map.dispose();
-  });
+  // The skins return with the next scene. Keep the map for it, instead of stopping to sample the neck once more.
+  geometry.addEventListener("dispose", () => map.dispose());
   return map;
 }
 

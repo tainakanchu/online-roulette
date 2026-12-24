@@ -17,7 +17,11 @@ vi.mock("../scene/RaceScene", () => ({
   }),
 }));
 
-const methods: Record<string, unknown> = { getRacingSilks: () => [], setQualityMode: vi.fn() };
+const methods: Record<string, unknown> = {
+  getRacingSilks: () => [],
+  setQualityMode: vi.fn(),
+  opened: Promise.resolve(),
+};
 const scene = new Proxy(methods, { get: (target, key: string) => (target[key] ??= vi.fn()) });
 
 let host: HTMLDivElement;

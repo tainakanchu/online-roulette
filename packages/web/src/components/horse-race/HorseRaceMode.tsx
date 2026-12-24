@@ -82,7 +82,8 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
   // 番号が変わるので出走馬・コース・ターフビジョンの設定を新しいシーンにやり直せる（真偽値だと true のまま変わらず、
   // 馬のいないシーンが残っていた）
   const [sceneVersion, setSceneVersion] = useState(0);
-  const sceneReady = sceneVersion > 0;
+  // 最初の画（パドック）が出たか。それまでは読み込み中の表示を残し、出走もできない
+  const [isOnAir, setIsOnAir] = useState(false);
   const [showingBoard, setShowingBoard] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -112,7 +113,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
   const [mountCall, setMountCall] = useState(false);
 
   const locked = phase === "countdown" || phase === "racing";
-  const canStart = entries.length >= 2 && !locked && sceneReady;
+  const canStart = entries.length >= 2 && !locked && isOnAir;
 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach(id => window.clearTimeout(id));
@@ -167,9 +168,15 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
           releaseVolumes();
           releaseRacePhotos();
           setSceneError(true);
+          return;
         }
+        // 出走馬を渡すと（下の setField）、シーンは最初の画に要るものをそろえ始める
+        return scene.opened.then(() => {
+          if (!disposed) setIsOnAir(true);
+        });
       })
       .catch(error => {
+        if (disposed) return;
         console.error("Failed to load 3D scene", error);
         setSceneError(true);
       });
@@ -180,6 +187,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
       recorderRef.current = null;
       scene?.dispose();
       sceneRef.current = null;
+      setIsOnAir(false);
       releaseVolumes();
       releaseRacePhotos();
     };
@@ -206,7 +214,6 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
       distance
     );
     setShowingBoard(false);
-    setSilks(scene.getRacingSilks());
     setPhase("idle");
     setCountdown(null);
     setOutcome(null);
@@ -448,6 +455,8 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
 
       setShowingBoard(false);
       scene.resetToGate();
+      // 馬はパドックに出てから組むこともあるので、そろった後で受け取る
+      setSilks(scene.getRacingSilks());
       const upset = field[race.winner]?.mark === "";
       scene.prepareRace(race, upset);
       scene.showGate();
@@ -807,9 +816,9 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
         <div ref={stageRef} className="race-stage" />
 
         {sceneError && <div className="race-stage-error">{t("race.webglError")}</div>}
-        {!sceneReady && !sceneError && <div className="race-stage-loading">{t("race.loading")}</div>}
+        {!isOnAir && !sceneError && <div className="race-stage-loading">{t("race.loading")}</div>}
 
-        {entries.length < 2 && sceneReady && <div className="race-stage-message">{t("race.needTwo")}</div>}
+        {entries.length < 2 && isOnAir && <div className="race-stage-message">{t("race.needTwo")}</div>}
 
         {broadcast && <RaceBroadcastHud frame={broadcast} direction={fieldDirection} />}
 
@@ -863,7 +872,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
         {phase === "idle" && !news && paddockFocus && (
           <PaddockTelop
             key={`${paddockFocus.number}-${paddockFocus.entering}`}
-            entry={paddockEntries.find(e => e.number === paddockFocus.number)}
+            entry={paddockEntries.find(e => e.number === paddockFocus.number && e.name === paddockFocus.name)}
             entering={paddockFocus.entering}
           />
         )}

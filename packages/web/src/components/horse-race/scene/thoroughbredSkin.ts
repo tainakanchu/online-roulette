@@ -181,6 +181,13 @@ export function loadHorseSkin() {
   return pending;
 }
 
+/** Call at the end of a scene. The skins wait in memory for the next one. They would keep the old renderer there too,
+ * as it listens for the end of every geometry it has drawn, and after a shader warm-up it refers to the whole scene. */
+export function releaseHorseSkin() {
+  detailed?.dispose();
+  distant?.dispose();
+}
+
 export function fitSkin(
   body: THREE.Group,
   neck: THREE.Group,

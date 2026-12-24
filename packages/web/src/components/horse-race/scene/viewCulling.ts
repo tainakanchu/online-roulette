@@ -11,43 +11,15 @@ import { cullInstances } from "./instanceCulling";
 // points, and not in the middle of a race. From then on the scenery has to
 // stay in place.
 
-let rehearsal = 1;
-
 /**
- * Submit everything once more to the views that its sphere reaches into. Three
- * compiles a shader at the first draw. Call this when the light or the set has
- * changed, to have it happen at that cut and not in the middle of a race.
- */
-export function rehearse() {
-  rehearsal++;
-}
-
-/** Submit a mesh to the views in which `shows` finds some of it, and to a rehearsal of the picture and of its shadow. */
-export function submitTo(mesh: THREE.Mesh, shows: (view: THREE.Frustum, rehearsing: boolean) => boolean) {
-  let last = 0,
-    due = 0;
-  mesh.intersectsFrustum = (view: THREE.Frustum) => {
-    if (last !== rehearsal) {
-      last = rehearsal;
-      due = mesh.castShadow ? 2 : 1;
-    }
-    const rehearsing = due > 0;
-    if (rehearsing) due--;
-    return shows(view, rehearsing) || rehearsing;
-  };
-}
-
-/**
- * The same for scenery that has a sphere of its own to rule out most views.
+ * Submit a mesh to the views in which `shows` finds some of it. A sphere of its own rules out most views.
  * `survey` runs once, at the first look at the set, even if that misses the sphere.
  */
 function submitNear(mesh: THREE.Mesh, shows: (view: THREE.Frustum) => boolean, survey?: () => void) {
-  submitTo(mesh, shows);
-  const submit = mesh.intersectsFrustum;
   mesh.intersectsFrustum = (view: THREE.Frustum) => {
     survey?.();
     survey = undefined;
-    return view.intersectsObject(mesh) && submit(view);
+    return view.intersectsObject(mesh) && shows(view);
   };
 }
 
@@ -223,10 +195,7 @@ export function cullStretches(mesh: THREE.Mesh, survey = () => surveyStretches(m
       if (last && start - (last.start + last.count) <= GAP) last.count = start + count - last.start;
       else groups.push({ start, count, materialIndex: 0 });
     }
-    if (groups.length) return true;
-    // Leave something to draw in a rehearsal.
-    groups.push({ start: 0, count: 3, materialIndex: 0 });
-    return false;
+    return groups.length > 0;
   };
   submitNear(mesh, shows, () => (stretches = survey()));
 }

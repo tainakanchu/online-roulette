@@ -322,6 +322,38 @@ describe("GPU が詰まった機械", () => {
     expect(visit.fps).toBeGreaterThan(45);
   });
 
+  it("裏の用意が続いて 3 枚に 1 枚しか数えられなくても、開いた直後に待つ時間は延びない", () => {
+    let n = 0;
+    const preparing: Scene = { ...paddock(), eligible: () => n++ % 3 === 0 };
+    const [change] = new Visit().play({ ...slow, gpu: [5, 55] }, [preparing]);
+    // 3 秒待ってから、2 秒分のフレームが数えられるまで
+    expect(change.seconds).toBeGreaterThan(8);
+    expect(change.seconds).toBeLessThan(11);
+  });
+
+  it("見極めている間だけ裏の仕事を休ませ、結論が出た後は、まだ重くても休ませない", () => {
+    const visit = new Visit();
+    const watch = (machine: Machine, seconds: number) => {
+      const seen: boolean[] = [];
+      for (let i = 0; i < seconds; i++) {
+        visit.play(machine, [{ ...paddock(), seconds: 1 }]);
+        seen.push(visit.controller.isDeciding);
+      }
+      return seen;
+    };
+    const seen = watch({ hz: 60, js: 8, gpu: [40, 160] }, 30);
+    expect(seen.slice(0, 3)).toEqual([false, false, false]);
+    expect(seen).toContain(true);
+    // 下げられるだけ下げても足りない
+    expect(visit.tier).toBeGreaterThan(0);
+    expect(visit.fps).toBeLessThan(20);
+    expect(seen.slice(-8)).toEqual(Array(8).fill(false));
+    // 足りている機械では、1 度も休ませない
+    localStorage.clear();
+    visit.controller.setMode("auto");
+    expect(watch({ hz: 60, js: 7, gpu: [2, 6] }, 12)).toEqual(Array(12).fill(false));
+  });
+
   it("重い場面へのカットで下げて間隔が縮まなくても、GPU が詰まったままだと測れていれば戻さない", () => {
     const machine: Machine = { hz: 60, js: 8, gpu: [2, 28] };
     const tiersFor = (timer: boolean) => {

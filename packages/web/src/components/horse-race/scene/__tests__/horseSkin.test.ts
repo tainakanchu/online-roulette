@@ -143,6 +143,31 @@ it("sends its numbers to the page in typed arrays only", async () => {
   expect(plain([sculpt.packSkin(high), sculpt.packSkin(low)])).toEqual([]);
 });
 
+it("lets go of the renderer of a closed scene, but keeps what the next one would have to sample", async () => {
+  vi.stubGlobal("Worker", InlineWorker);
+  const { skins } = await openPage();
+  // The scene can be closed before the skins have arrived.
+  skins.releaseHorseSkin();
+  await skins.loadHorseSkin();
+  const { pollProfile } = await import("../pollProfile");
+  const horse = fit(skins);
+  const shared = [1000, 1].map(height => {
+    horse.setProjectedHeight(height);
+    const { geometry } = horse.skin;
+    // three.js adds a listener like this one to all that it draws.
+    const freed = vi.fn();
+    geometry.addEventListener("dispose", freed);
+    const poll = pollProfile(geometry);
+    poll.addEventListener("dispose", freed);
+    return { geometry, poll, freed };
+  });
+  skins.releaseHorseSkin();
+  for (const { geometry, poll, freed } of shared) {
+    expect(freed).toHaveBeenCalledTimes(2);
+    expect(pollProfile(geometry)).toBe(poll);
+  }
+});
+
 it.each<[string, unknown, string]>([
   ["there is no worker", undefined, "not a constructor"],
   ["the worker fails", InlineWorker, "Interleaved horse skin"],

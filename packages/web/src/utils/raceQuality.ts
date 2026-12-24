@@ -201,6 +201,8 @@ const JS_BUSY_MS = 14;
 /** 一度にならす長さ。遅い機械でも、1 コマの乱れに左右されないだけの数を待つ */
 const WINDOW_MS = 1000;
 const WINDOW_FRAMES = 8;
+/** 重い状態がこの回数だけ続いたら下げる。30fps をはっきり下回るときは、1 回早く決める */
+const SLOW_WINDOWS = 3;
 /** 開いた直後の、テクスチャの転送などで乱れる時間（ms） */
 const START_MS = 3000;
 /** 描画先を作り直した後に、溜まったフレームが抜けるまで（ms） */
@@ -309,6 +311,11 @@ export class QualityController {
     return this.mode !== "high" && (this.tier > 0 || this.isSlow);
   }
 
+  /** 下げるかどうかや、下げた効果を見極めている間か。裏の仕事を休めば、その乱れを重さと取り違えずに済む */
+  get isDeciding() {
+    return this.trial !== null || (this.slowWindows > 0 && this.slowWindows < SLOW_WINDOWS);
+  }
+
   /** 計測や不具合の調査のための、いまの状態の写し */
   snapshot() {
     return { mode: this.mode, tier: this.tier, settings: { ...this.settings }, load: this.lastLoad };
@@ -372,12 +379,13 @@ export class QualityController {
       this.rest();
       return null;
     }
-    if (!eligible) return null;
+    // 待つ間の乱れは時間がたてば収まるので、重さとして数えないフレームでも待ち時間は減らす
     if (this.skipMs > 0 || this.skipFrames > 0) {
       this.skipMs -= interval;
       this.skipFrames -= 1;
       return null;
     }
+    if (!eligible) return null;
     this.frames.push(sample);
     this.elapsed += interval;
     if (this.elapsed < WINDOW_MS || this.frames.length < WINDOW_FRAMES) return null;
@@ -398,7 +406,7 @@ export class QualityController {
     if (isShort) this.race.slow += load.seconds;
     if (this.trial && !this.judge(this.trial, load)) return;
     const urgent = load.interval > CRAWL_MS;
-    if (this.slowWindows < (urgent ? 2 : 3)) return;
+    if (this.slowWindows < (urgent ? SLOW_WINDOWS - 1 : SLOW_WINDOWS)) return;
     if (this.raisedFrom !== null) {
       this.best = this.raisedFrom;
       this.raisedFrom = null;

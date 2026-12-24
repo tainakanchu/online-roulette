@@ -3,7 +3,6 @@ import * as THREE from "three";
 import { DISTANCE_STEP, MAX_DISTANCE, MIN_DISTANCE } from "@tainakanchu/roulette-core";
 import { FINISH_S, racePathFor } from "../../../../utils/trackPath";
 import { Pigeons } from "../pigeons";
-import { rehearse } from "../viewCulling";
 
 vi.mock("../models", () => ({}));
 vi.mock("../environment", async () => ({
@@ -87,8 +86,7 @@ it("部品ごとに、それが見える鳩のいる画と影にだけ今の姿�
     });
   };
   const empty = new THREE.Vector3(0, 0, 2000);
-  // シェーダーを用意するため、画と影で 1 回ずつは必ず描く
-  expect([1, 2, 3].map(() => drawn(empty).length)).toEqual([5, 5, 0]);
+  expect(drawn(empty)).toEqual([]);
   const standing = ["PigeonBody", "PigeonHead", "PigeonLegs"];
   for (const { home } of birds) expect(drawn(home)).toEqual(expect.arrayContaining(standing.slice(0, 1)));
   expect(drawn(birds[0].position)).toEqual(standing);
@@ -101,11 +99,6 @@ it("部品ごとに、それが見える鳩のいる画と影にだけ今の姿�
   expect(birds.at(-1)!.state).toBe("ground");
   expect(drawn(birds[0].position)).toEqual(["PigeonBody", "PigeonHead", "PigeonWingL", "PigeonWingR"]);
   expect(drawn(birds.at(-1)!.position)).toEqual(standing);
-  // シェーダーの用意だけのために描くときも、飛び立つ前の姿を元の場所に残さない
-  flock.update(0.05, triggerX + 60);
-  rehearse();
-  expect(drawn(empty)).toHaveLength(5);
-  expect(drawn(empty)).toHaveLength(5);
   for (let i = 0; i < 200; i++) flock.update(0.1, FINISH_S);
   expect(birds.every(bird => bird.state === "gone")).toBe(true);
   for (const { position, home } of birds) expect([...drawn(position), ...drawn(home)]).toEqual([]);
