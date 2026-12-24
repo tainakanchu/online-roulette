@@ -236,7 +236,7 @@ body:has(.horse-race) .bg-blob {
   opacity: 0.6;
 }
 
-.race-wind-select {
+.race-course-select {
   flex: 1;
   min-width: 0;
   padding: 4px 8px;
@@ -246,6 +246,11 @@ body:has(.horse-race) .bg-blob {
   background: #30283e;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 6px;
+}
+
+.race-course-select:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
 }
 
 .race-actions {

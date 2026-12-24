@@ -19,6 +19,7 @@ import { PaddockTelop } from "./PaddockTelop";
 import { horseWeight, weightChange } from "../../utils/paddock";
 import { isValidLogin } from "../../utils/githubLogin";
 import { loadRecordingPreference, saveRecordingPreference } from "../../utils/recordingPreference";
+import { loadQualityMode, saveQualityMode, type QualityMode } from "../../utils/raceQuality";
 import { buildRaceNews, cueCardAt, type NewsSegment } from "../../utils/raceNews";
 import { sculptHorseSkin } from "./scene/horseSkinStore";
 import { orderRacePhotos, releaseRacePhotos } from "./scene/racePhotoStore";
@@ -69,6 +70,8 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
   const recorderRef = useRef<RaceRecorder | null>(null);
   const canRecord = useMemo(() => isRaceRecordingSupported(), []);
   const [wantsRecording, setWantsRecording] = useState(loadRecordingPreference);
+  // 保存した選び方はシーンが自分で読むので、ここからは変えたときだけ渡す（開いただけで渡すと ?quality= が打ち消される）
+  const [qualityMode, setQualityMode] = useState(loadQualityMode);
   const [video, setVideo] = useState<RaceVideo | null>(null);
   // 保存を押されて、書き直している最中の動画
   const [indexingVideo, setIndexingVideo] = useState<RaceVideo | null>(null);
@@ -738,6 +741,11 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
     setWantsRecording(!wantsRecording);
     saveRecordingPreference(!wantsRecording);
   };
+  const changeQuality = (mode: QualityMode) => {
+    setQualityMode(mode);
+    saveQualityMode(mode);
+    sceneRef.current?.setQualityMode(mode);
+  };
   const recordingToggle = canRecord && (
     <button
       type="button"
@@ -765,6 +773,10 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
           windPreset={card.windPreset}
           onWindChange={card.setWindPreset}
           disabled={locked}
+          qualityMode={qualityMode}
+          onQualityChange={changeQuality}
+          // ニュースの間は自動調整も段を変えないので、手でも変えない
+          qualityDisabled={news !== null}
         />
         <div className="race-actions">
           <button type="button" className="race-start-button" onClick={start} disabled={!canStart}>

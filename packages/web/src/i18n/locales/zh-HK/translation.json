@@ -91,6 +91,12 @@
         "outward": "橫風向看台 · 平均 6 m/s",
         "satsuki2016": "2016 年皋月賞 · 順風 · 平均 7.2 m/s"
       },
+      "qualityLabel": "畫質",
+      "qualityOptions": {
+        "auto": "自動（裝置追不上時才降低）",
+        "high": "最佳畫質",
+        "light": "輕量（降低畫質）"
+      },
       "surface": "跑道",
       "going": "場地",
       "surfaces": {

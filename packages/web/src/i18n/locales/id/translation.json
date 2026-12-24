@@ -91,6 +91,12 @@
         "outward": "Angin silang ke tribun · rata-rata 6 m/s",
         "satsuki2016": "Satsuki Sho 2016 · angin dari belakang · rata-rata 7,2 m/s"
       },
+      "qualityLabel": "Gambar",
+      "qualityOptions": {
+        "auto": "Otomatis (turun jika lambat)",
+        "high": "Gambar terbaik",
+        "light": "Ringan (kualitas lebih rendah)"
+      },
       "surface": "Lintasan",
       "going": "Kondisi",
       "surfaces": {

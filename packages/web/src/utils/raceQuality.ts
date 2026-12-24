@@ -9,7 +9,7 @@ import { readQueryParam } from "./urlQuery";
 // ----- 選び方 -----
 
 /** auto: 重いときだけ下げる / high: 常に既定の画質 / light: 軽い段から始める */
-const QUALITY_MODES = ["auto", "high", "light"] as const;
+export const QUALITY_MODES = ["auto", "high", "light"] as const;
 export type QualityMode = (typeof QUALITY_MODES)[number];
 
 const MODE_KEY = "roulette-horse-race-quality-mode";

@@ -91,6 +91,12 @@
         "outward": "横風 · スタンドへ · 平均 6 m/s",
         "satsuki2016": "2016年皐月賞 · 追い風 · 平均 7.2 m/s"
       },
+      "qualityLabel": "画質",
+      "qualityOptions": {
+        "auto": "自動（重い端末だけ下げる）",
+        "high": "最高画質",
+        "light": "軽量（画質を下げる）"
+      },
       "surface": "コース",
       "going": "馬場",
       "surfaces": {
