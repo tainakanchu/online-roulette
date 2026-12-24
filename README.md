@@ -45,6 +45,19 @@ pnpm format        # 書き換え
 pnpm format:check  # 確認のみ（CI で実行）
 ```
 
+### 競馬モードの画質
+
+コースの設定の「画質」は、初期値が「自動」です。レース画面のフレーム間隔を測り、60fps に届かない状態が続く端末でだけ、見た目の損が小さい順に4段まで下げます。「最高画質」では下げず、「軽量」では初めから下げておきます。選んだ値は端末に保存します。一時的に切り替えて確かめるときは、URL に `?quality=high`（または `light`・`auto`）を付けます。
+
+### 競馬モードの 3D モデル
+
+Blender などで書き出した glb は `packages/web/public/models` に、ゲームが読み込む圧縮版は `packages/web/src/assets/models` に置きます。モデルを書き出し直したら、次のコマンドで圧縮版を作り直し、元のモデルとのずれを確かめます。圧縮版が古いままだと `pnpm test` が失敗します。
+
+```bash
+pnpm --filter @tainakanchu/roulette-web exec tsx tools/compressModels.ts
+pnpm --filter @tainakanchu/roulette-web exec tsx tools/checkModels.ts
+```
+
 ### 競走馬モデルの WebGL / WebGPU 比較
 
 競馬モードでは出走前の「風」で、馬場に合わせた自動設定、無風、平均6 m/sの向かい風・追い風・左右の横風を選べます。向きはゴール前の直線が基準です。風はときどき強まったり弱まったりしながら向きを変え、風下へ伝わります。パドックと本走のたてがみや尻尾、コースの旗・芝・樹冠、ダートの砂煙に反映されます。手動設定は共有URLにも含まれます。
