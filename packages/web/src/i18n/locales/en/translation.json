@@ -202,8 +202,11 @@
     "video": {
       "save": "Save video",
       "downloaded": "Race video downloaded!",
-      "indexingFailed": "The original recording is available to save. Some players may have limited seeking.",
-      "recording": "Recording until the news ends…"
+      "indexingFailed": "Saved the original recording. Some players may have limited seeking.",
+      "recording": "Recording until the news ends…",
+      "preparing": "Preparing video…",
+      "record": "Record the race",
+      "recordHint": "Turn this off for a smoother race. You won't be able to save a video."
     },
     "vision": {
       "title": "Roulette Stakes",

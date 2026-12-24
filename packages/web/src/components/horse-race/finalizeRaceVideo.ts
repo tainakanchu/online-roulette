@@ -44,16 +44,19 @@ export async function finalizeRaceVideo(blob: Blob, extension: string, fps: numb
     const stats = await track.computePacketStats();
     output.addVideoTrack(source, { maximumPacketCount: stats.packetCount });
     await output.start();
-    let first = true;
+    let copied = 0;
     for await (const packet of new EncodedPacketSink(track).packets()) {
       // Some MediaRecorder implementations give the last sample zero duration.
       await source.add(
         packet.duration > 0 ? packet : packet.clone({ duration: 1 / fps }),
-        first ? { decoderConfig } : undefined
+        copied === 0 ? { decoderConfig } : undefined
       );
-      first = false;
+      copied += 1;
+      // The race goes on behind the save button, so let a frame through now and then.
+      // Not in a background tab, where every timer would add up to a second.
+      if (copied % 100 === 0 && !document.hidden) await new Promise(resolve => setTimeout(resolve));
     }
-    if (first) throw new Error("Recording has no video samples");
+    if (copied === 0) throw new Error("Recording has no video samples");
     await output.finalize();
     return movie;
   } finally {

@@ -202,8 +202,11 @@
     "video": {
       "save": "儲存影片",
       "downloaded": "已下載比賽影片！",
-      "indexingFailed": "可以儲存原始錄影。部分播放器可能無法跳轉。",
-      "recording": "錄影中（到新聞結束為止）…"
+      "indexingFailed": "已儲存原始錄影。部分播放器可能無法跳轉。",
+      "recording": "錄影中（到新聞結束為止）…",
+      "preparing": "影片準備中…",
+      "record": "錄製比賽",
+      "recordHint": "關閉後畫面會更流暢，但無法儲存影片"
     },
     "vision": {
       "title": "輪盤盃",

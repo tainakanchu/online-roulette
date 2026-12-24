@@ -12,12 +12,13 @@ import { formatRaceTime, winningTimeSeconds } from "../../utils/raceResult";
 import type { FieldDirection } from "./broadcastLayout";
 import { RaceBroadcastHud } from "./RaceBroadcastHud";
 import { courseGraphic, numberInk, type BroadcastFrame } from "./broadcastGraphics";
-import { isRaceRecordingSupported, RaceRecorder, type RaceVideo } from "./raceRecorder";
+import { indexRaceVideo, isRaceRecordingSupported, RaceRecorder, type RaceVideo } from "./raceRecorder";
 import { BLACKOUT_MS, type RecorderNews } from "./recorderNews";
 import { NewsOverlay } from "./NewsOverlay";
 import { PaddockTelop } from "./PaddockTelop";
 import { horseWeight, weightChange } from "../../utils/paddock";
 import { isValidLogin } from "../../utils/githubLogin";
+import { loadRecordingPreference, saveRecordingPreference } from "../../utils/recordingPreference";
 import { buildRaceNews, cueCardAt, type NewsSegment } from "../../utils/raceNews";
 import { sculptHorseSkin } from "./scene/horseSkinStore";
 import { orderRacePhotos, releaseRacePhotos } from "./scene/racePhotoStore";
@@ -67,7 +68,10 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
   const timersRef = useRef<number[]>([]);
   const recorderRef = useRef<RaceRecorder | null>(null);
   const canRecord = useMemo(() => isRaceRecordingSupported(), []);
+  const [wantsRecording, setWantsRecording] = useState(loadRecordingPreference);
   const [video, setVideo] = useState<RaceVideo | null>(null);
+  // 保存を押されて、書き直している最中の動画
+  const [indexingVideo, setIndexingVideo] = useState<RaceVideo | null>(null);
   // レースからニュースの終わりまで録画している間（動画の保存ボタンの代わりに「録画中」を出す）
   const [isRecording, setIsRecording] = useState(false);
   const [sceneError, setSceneError] = useState(false);
@@ -134,9 +138,8 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
       recorderRef.current = null;
       setIsRecording(false);
       setVideo(result);
-      if (result?.indexingFailed) onNotify?.(t("race.video.indexingFailed"));
     });
-  }, [onNotify, t]);
+  }, []);
 
   // ----- three.js シーンの生成（遅延ロード） -----
   useEffect(() => {
@@ -432,13 +435,12 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
     function runRace() {
       if (!scene) return;
       // 録画はレース（実際の走破タイム）に、ゴール後の確定とニュースの分を足した長さを見込む
-      const recorder = canRecord
-        ? new RaceRecorder(winningTimeSeconds(distance, surface, going) + RECORDING_EXTRA_SECONDS)
-        : null;
-      if (recorder) {
-        recorderRef.current = recorder;
+      if (canRecord && wantsRecording) {
+        recorderRef.current = new RaceRecorder(winningTimeSeconds(distance, surface, going) + RECORDING_EXTRA_SECONDS);
         setIsRecording(true);
-        scene.setFrameListener(canvas => recorder.captureFrame(canvas));
+        // ref から引く。変数に取ると、シーンが次の出走まで持つレースの関数からもたどれてしまい、
+        // 保存で書き直した後も元の録画がメモリに残る
+        scene.setFrameListener(canvas => recorderRef.current?.captureFrame(canvas));
       }
 
       setShowingBoard(false);
@@ -513,6 +515,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
     nextRaceNumber,
     onFinish,
     surface,
+    wantsRecording,
   ]);
 
   const reset = useCallback(() => {
@@ -714,11 +717,41 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
     t,
   ]);
 
-  const downloadVideo = useCallback(() => {
+  // 録画の書き直しは重いので、レースのたびではなく、保存するときに 1 度だけ行う。
+  // 待った後のダウンロードはクリックの操作と見なさないブラウザもあるので、書き直した動画を取っておき、
+  // もう一度押されたときは待たずにクリックの中でダウンロードを始める
+  const isIndexing = video !== null && indexingVideo === video;
+  const saveVideo = useCallback(async () => {
     if (!video) return;
-    downloadImage(video.blob, buildFilename("horse-race", video.extension));
-    onNotify?.(t("race.video.downloaded"));
+    let file = video;
+    if (video.indexing === "pending") {
+      setIndexingVideo(video);
+      file = await indexRaceVideo(video);
+      setIndexingVideo(current => (current === video ? null : current));
+      setVideo(current => (current === video ? file : current));
+    }
+    downloadImage(file.blob, buildFilename("horse-race", file.extension));
+    onNotify?.(t(file.indexing === "failed" ? "race.video.indexingFailed" : "race.video.downloaded"));
   }, [onNotify, t, video]);
+
+  const toggleRecording = () => {
+    setWantsRecording(!wantsRecording);
+    saveRecordingPreference(!wantsRecording);
+  };
+  const recordingToggle = canRecord && (
+    <button
+      type="button"
+      className="race-record-toggle"
+      aria-pressed={wantsRecording}
+      aria-describedby="race-record-hint"
+      // 全画面では、ボタンの下に添えた説明が見えない
+      title={isFullscreen ? t("race.video.recordHint") : undefined}
+      onClick={toggleRecording}
+      disabled={locked}
+    >
+      {t("race.video.record")}
+    </button>
+  );
 
   return (
     <div className="horse-race">
@@ -740,6 +773,12 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
           <button type="button" className="race-reset-button" onClick={reset} disabled={locked || phase === "idle"}>
             {t("race.reset")}
           </button>
+          {recordingToggle}
+          {canRecord && (
+            <p id="race-record-hint" className="race-record-hint">
+              {t("race.video.recordHint")}
+            </p>
+          )}
         </div>
       </div>
 
@@ -788,6 +827,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
         {/* 全画面ではステージの外の操作パネルが見えないので、出走とゲートに戻すをステージの上に出す（走っている間は映像の邪魔なので隠す） */}
         {isFullscreen && !news && (
           <div className="race-stage-actions" style={{ visibility: locked ? "hidden" : "visible" }}>
+            {recordingToggle}
             {phase !== "idle" && (
               <button type="button" className="race-reset-button" onClick={reset} disabled={locked}>
                 {t("race.reset")}
@@ -868,8 +908,8 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
           <div className="battle-winner-label">{t("race.result.winner")}</div>
           <div className="battle-winner-value">{winnerEntry.name}</div>
           {video && (
-            <button type="button" className="race-video-button" onClick={downloadVideo}>
-              🎬 {t("race.video.save")}
+            <button type="button" className="race-video-button" onClick={saveVideo} disabled={isIndexing}>
+              🎬 {isIndexing ? t("race.video.preparing") : t("race.video.save")}
             </button>
           )}
           {!video && isRecording && (

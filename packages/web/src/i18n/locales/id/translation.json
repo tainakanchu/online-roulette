@@ -202,8 +202,11 @@
     "video": {
       "save": "Simpan video",
       "downloaded": "Video balapan berhasil diunduh!",
-      "indexingFailed": "Rekaman asli dapat disimpan. Beberapa pemutar mungkin tidak mendukung pencarian waktu.",
-      "recording": "Merekam sampai berita selesai…"
+      "indexingFailed": "Rekaman asli telah disimpan. Beberapa pemutar mungkin tidak mendukung pencarian waktu.",
+      "recording": "Merekam sampai berita selesai…",
+      "preparing": "Menyiapkan video…",
+      "record": "Rekam balapan",
+      "recordHint": "Matikan agar balapan lebih lancar. Video tidak akan dapat disimpan."
     },
     "vision": {
       "title": "Roulette Stakes",
