@@ -1,7 +1,9 @@
+import { sculptHorseSkin } from "../components/horse-race/scene/horseSkinStore";
+
 // 競馬モードは別チャンクなので、開きそうになった時点で先に取りに行く。
 
-/** 開いた直後に要るモデル（パドックは course-extras の読み込みを待つ） */
-const FIRST_MODELS = ["thoroughbred.glb", "paddock.glb", "paddock-groom.glb", "course-extras.glb"];
+/** 開いた直後に要るモデル（パドックは course-extras の読み込みを待つ）。馬は Worker が自分で読む */
+const FIRST_MODELS = ["paddock.glb", "paddock-groom.glb", "course-extras.glb"];
 const RELOADED_KEY = "roulette-chunk-reload";
 
 let started = false;
@@ -15,6 +17,7 @@ export const preloadHorseRace = () => {
   import("../components/horse-race/scene/RaceScene").catch(ignore);
   // 使うのはレース後でも、開いている間に再デプロイがあるとサーバーから消えるので、ここで取っておく
   import("../components/horse-race/scene/newsStudio").catch(ignore);
+  sculptHorseSkin().catch(ignore);
   import("../components/horse-race/scene/models")
     .then(({ loadModel }) => Promise.all(FIRST_MODELS.map(loadModel)))
     .catch(ignore);

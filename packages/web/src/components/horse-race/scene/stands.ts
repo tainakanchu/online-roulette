@@ -3,6 +3,7 @@ import { CROWD_LIGHT_VERTEX } from "./crowdLight";
 import { spectatorCount, standingCount, wardrobe } from "./standWardrobe";
 import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
 import { COURSE_UNIFORMS_GLSL, NOISE_GLSL, SKY_GLSL, type CourseUniforms } from "./surfaceCommon";
+import { loadRacePhoto } from "./racePhotos";
 
 // スタンドまわりのシェーダー（座席の段・観客・背後のガラス張りの建物・屋根）。
 // 汚れやムラは共有の 3D テクスチャ（noise3）をワールド座標で引き、
@@ -214,7 +215,7 @@ export interface CrowdUniforms {
 // Paddock and course can coexist during the transition. Keep one copy of
 // each atlas until both materials have been released.
 function loadCrowdSheet(name: string) {
-  const sheet = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/race/${name}.webp`);
+  const sheet = loadRacePhoto(name);
   sheet.colorSpace = THREE.SRGBColorSpace;
   sheet.anisotropy = 4;
   return sheet;

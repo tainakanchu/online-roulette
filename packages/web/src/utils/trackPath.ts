@@ -147,16 +147,10 @@ class SurveyLine {
 }
 const innerSurvey = new SurveyLine(finish, [...firstTurn, ...innerBranch, ...finalTurn]);
 const imageScale = 1667.1 / innerSurvey.length;
-// The published plan is schematic. Adjust the depth of the outer excursion until both
-// loops have their measured length *and* the common sections occupy identical positions.
-const makeOuter = (height: number) => new SurveyLine(finish, [...firstTurn, ...outerBranch(height), ...finalTurn]);
-let low = -35,
-  high = 35;
-for (let i = 0; i < 24; i++) {
-  const mid = (low + high) / 2;
-  if (makeOuter(mid).length * imageScale < 1839.7) low = mid;
-  else high = mid;
-}
+// The published plan is schematic. At this depth of the outer excursion both loops have
+// their measured length *and* the common sections occupy identical positions. Solved for
+// length * imageScale = 1839.7 by bisection, which is too slow to repeat whenever the race is opened.
+const outerSurvey = new SurveyLine(finish, [...firstTurn, ...outerBranch(-8.91556829214096), ...finalTurn]);
 const wrap = (x: number, span: number) => ((x % span) + span) % span;
 
 export class TrackPath implements CoursePath {
@@ -200,7 +194,7 @@ export class TrackPath implements CoursePath {
   }
 }
 export const NAKAYAMA_INNER = new TrackPath(1667.1, innerSurvey);
-export const NAKAYAMA_OUTER = new TrackPath(1839.7, makeOuter((low + high) / 2));
+export const NAKAYAMA_OUTER = new TrackPath(1839.7, outerSurvey);
 export const NAKAYAMA_DIRT = new TrackPath(1493, new SurveyLine([235, 297], dirtShape), true);
 export const TURF_HALF_WIDTH = 13.5;
 export const DIRT_HALF_WIDTH = 11.5;
@@ -406,32 +400,103 @@ export const COURSE_SECTIONS: CourseSection[] = [
   { ...chuteSection(DIRT_CHUTE, "turf", DIRT_HALF_WIDTH), end: DIRT_1200_TURF_END },
 ];
 
-const sampledSections = COURSE_SECTIONS.map(section => {
-  const count = Math.ceil((section.end - section.start) / 3);
-  return Array.from({ length: count + 1 }, (_, i) => {
-    const s = section.start + ((section.end - section.start) * i) / count;
-    return { ...section.path.pointAt(s), s };
+interface CourseSample extends TrackPoint {
+  s: number;
+}
+/** Consecutive samples of a section. They follow the curve, so halving a run also halves its bounds. */
+interface SampleRun {
+  from: number;
+  to: number;
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+  halves?: [SampleRun, SampleRun];
+}
+
+function boundRun(samples: CourseSample[], from: number, to: number): SampleRun {
+  const run: SampleRun = { from, to, minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity };
+  for (let i = from; i < to; i++) {
+    const { x, z } = samples[i];
+    run.minX = Math.min(run.minX, x);
+    run.maxX = Math.max(run.maxX, x);
+    run.minZ = Math.min(run.minZ, z);
+    run.maxZ = Math.max(run.maxZ, z);
+  }
+  if (to - from > 16) {
+    const mid = (from + to) >>> 1;
+    run.halves = [boundRun(samples, from, mid), boundRun(samples, mid, to)];
+  }
+  return run;
+}
+
+// Sampled on the first lookup, by the scene. The first screen of the mode already evaluates this module.
+let sampledSections: { samples: CourseSample[]; run: SampleRun }[] | undefined;
+const sampleSections = () =>
+  COURSE_SECTIONS.map(section => {
+    const count = Math.ceil((section.end - section.start) / 3);
+    const samples = Array.from({ length: count + 1 }, (_, i) => {
+      const s = section.start + ((section.end - section.start) * i) / count;
+      return { ...section.path.pointAt(s), s };
+    });
+    return { samples, run: boundRun(samples, 0, samples.length) };
   });
-});
+
+/** Squared distance to the bounds. Rounding keeps the order of the exact values,
+ * so this never exceeds the squared distance computed for a sample inside. */
+function distanceToRun(run: SampleRun, x: number, z: number) {
+  const dx = Math.max(run.minX - x, x - run.maxX, 0),
+    dz = Math.max(run.minZ - z, z - run.maxZ, 0);
+  return dx * dx + dz * dz;
+}
+
+const nearest = { index: 0, d2: Infinity };
+/** Leaves the closest sample in `nearest`. Of several at the same distance the
+ * earliest counts: a lap starts and ends at the same point. */
+function visitRun(samples: CourseSample[], run: SampleRun, x: number, z: number) {
+  if (!run.halves) {
+    for (let i = run.from; i < run.to; i++) {
+      const dx = x - samples[i].x,
+        dz = z - samples[i].z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > nearest.d2 || (d2 === nearest.d2 && i > nearest.index)) continue;
+      nearest.d2 = d2;
+      nearest.index = i;
+    }
+    return;
+  }
+  let [near, far] = run.halves;
+  let reach = distanceToRun(near, x, z),
+    farReach = distanceToRun(far, x, z);
+  if (farReach < reach) {
+    [near, far] = [far, near];
+    [reach, farReach] = [farReach, reach];
+  }
+  if (reach <= nearest.d2) visitRun(samples, near, x, z);
+  if (farReach <= nearest.d2) visitRun(samples, far, x, z);
+}
+
 /** Used at construction time to keep rails open at junctions and place scenery outside the racing strips. */
 export function nearestCoursePoint(x: number, z: number, skip?: CourseSection | TrackSurface) {
+  sampledSections ??= sampleSections();
   let best = Infinity;
   let clearance = Infinity;
   let index = 0;
-  let closest = sampledSections[0][0];
+  let closest = sampledSections[0].samples[0];
   for (let i = 0; i < sampledSections.length; i++) {
     const section = COURSE_SECTIONS[i];
     if (skip === section || (typeof skip === "string" && isDirtSection(section) === (skip === "dirt"))) continue;
-    let sectionBest = Infinity;
-    for (const p of sampledSections[i]) {
-      const d2 = (x - p.x) ** 2 + (z - p.z) ** 2;
-      sectionBest = Math.min(sectionBest, d2);
-      if (d2 >= best) continue;
-      best = d2;
-      index = i;
-      closest = p;
-    }
-    clearance = Math.min(clearance, Math.sqrt(sectionBest) - COURSE_SECTIONS[i].halfWidth);
+    const { samples, run } = sampledSections[i];
+    // A section farther away than both results so far cannot change either.
+    const reach = distanceToRun(run, x, z);
+    if (reach > best && Math.sqrt(reach) - section.halfWidth >= clearance) continue;
+    nearest.d2 = Infinity;
+    visitRun(samples, run, x, z);
+    clearance = Math.min(clearance, Math.sqrt(nearest.d2) - section.halfWidth);
+    if (nearest.d2 >= best) continue;
+    best = nearest.d2;
+    index = i;
+    closest = samples[nearest.index];
   }
   const lateral = (closest.x - x) * closest.dirZ + (z - closest.z) * closest.dirX;
   return {

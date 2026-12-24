@@ -19,7 +19,10 @@ import { PaddockTelop } from "./PaddockTelop";
 import { horseWeight, weightChange } from "../../utils/paddock";
 import { isValidLogin } from "../../utils/githubLogin";
 import { buildRaceNews, cueCardAt, type NewsSegment } from "../../utils/raceNews";
+import { sculptHorseSkin } from "./scene/horseSkinStore";
+import { orderRacePhotos, releaseRacePhotos } from "./scene/racePhotoStore";
 import { saddleclothFor } from "./scene/saddlecloth";
+import { orderVolumes, releaseVolumes, SCENE_VOLUMES, volumesReady } from "./scene/volumeStore";
 import type { NewsWallInfo, PaddockFocus, RaceScene, RaceTick } from "./scene/RaceScene";
 
 const COUNTDOWN_INTERVAL_MS = 720;
@@ -139,8 +142,14 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
   useEffect(() => {
     let disposed = false;
     let scene: RaceScene | null = null;
-    import("./scene/RaceScene")
-      .then(({ RaceScene }) => {
+    // シーンのコードを読み込んでいる間に、3D テクスチャの中身・写真・馬の体を用意する Worker を起動する。
+    // シーンの組み立てが始まると描画スレッドが塞がり、Worker を起動できないため、その前に頼む。
+    const sceneCode = import("./scene/RaceScene");
+    orderVolumes(SCENE_VOLUMES);
+    orderRacePhotos(sceneCode);
+    void sculptHorseSkin();
+    Promise.all([sceneCode, volumesReady(["noise"])])
+      .then(([{ RaceScene }]) => {
         if (disposed || !stageRef.current) return;
         try {
           scene = new RaceScene(stageRef.current);
@@ -148,6 +157,9 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
           setSceneVersion(version => version + 1);
         } catch (error) {
           console.error("Failed to initialize 3D scene", error);
+          // 映すシーンがないので、先に頼んだものはもう要らない（WebGL を使えない端末など）
+          releaseVolumes();
+          releaseRacePhotos();
           setSceneError(true);
         }
       })
@@ -162,6 +174,8 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
       recorderRef.current = null;
       scene?.dispose();
       sceneRef.current = null;
+      releaseVolumes();
+      releaseRacePhotos();
     };
   }, [clearTimers]);
 

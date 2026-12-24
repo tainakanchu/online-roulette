@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { HorseModel } from "./components/horse-race/scene/horseModel";
 import { loadModel } from "./components/horse-race/scene/models";
+import { loadHorseSkin } from "./components/horse-race/scene/thoroughbredSkin";
 import { CourseWind } from "./components/horse-race/scene/wind";
 import { createCourseUniforms } from "./components/horse-race/scene/surfaceCommon";
 
@@ -32,7 +33,9 @@ async function createRenderer(backend: "webgl" | "webgpu") {
 async function measure(backend: "webgl" | "webgpu") {
   const label = backend === "webgl" ? "WebGL" : "WebGPU";
   status.textContent = `${label} とモデルを読み込んでいます…`;
+  // Stop here if the authored horse is missing. The horses would silently keep the procedural skin.
   await loadModel("thoroughbred.glb");
+  await loadHorseSkin();
   const renderer = await createRenderer(backend);
   renderer.setPixelRatio(1);
   renderer.setSize(WIDTH, HEIGHT, false);

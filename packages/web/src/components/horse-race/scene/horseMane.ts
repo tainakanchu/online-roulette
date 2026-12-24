@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { centroidColors } from "./centroidColors";
 import { NECK_ANGLE, NECK_SECTIONS } from "./horseAnatomy";
+import { computeVertexNormals } from "./vertexNormals";
 
 /** Glove centres in the same frame as the moving locks. The reins and
  * rider live in the body frame, even on a banked turn. */
@@ -663,7 +664,7 @@ function locks(seed: number, brow?: number) {
     stops.push(order.length);
   }
   g.setIndex(order);
-  g.computeVertexNormals();
+  computeVertexNormals(g);
   g.morphTargetsRelative = true;
   const shapes = [draft, waveA, waveB, wind];
   if (!forelock) shapes.push(shoulderSin, shoulderCos, stream);

@@ -2,7 +2,7 @@ import type { CoursePath } from "../../../utils/trackPath";
 import * as THREE from "three";
 import { FINISH_X, TRACK } from "./environment";
 import { loadModel, takeNode, type ModelNode, type ModelPart } from "./models";
-import { createPigeonFeatherDetail } from "./pigeonTextures";
+import { createVolumeTexture } from "./volumeTexture";
 
 // 走路に降りているドバトの群れ。餌をついばんだり歩いたりしていて、馬群が近づくと一斉に飛び立つ。
 // 鳩は Blender で作った pigeon.glb。頭・翼・尾は関節ごとに別の部品なので、
@@ -154,7 +154,7 @@ export class Pigeons {
   readonly group = new THREE.Group();
   private readonly meshes = new Map<PartName, THREE.InstancedMesh[]>();
   private readonly materials: THREE.Material[] = [];
-  private readonly detail = createPigeonFeatherDetail();
+  private readonly detail = createVolumeTexture("pigeon");
   private pigeons: Pigeon[] = [];
   private raceSeed = 1;
   private random = seededRandom(1);

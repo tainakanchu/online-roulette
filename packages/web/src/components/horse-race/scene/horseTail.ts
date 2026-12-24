@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { centroidColors } from "./centroidColors";
 import { gallopCadence, gallopElevation, gallopPitch } from "./horseGait";
+import { computeVertexNormals } from "./vertexNormals";
 
 // The dock, switch and feathered ends form one continuous, camera-independent
 // surface. Each ring is weighted to the same centreline, including its fringe.
@@ -201,7 +202,7 @@ function makeSwitch(seed: number) {
     shape => new THREE.Float32BufferAttribute(shape, 3)
   );
   geometry.setIndex(indices);
-  geometry.computeVertexNormals();
+  computeVertexNormals(geometry);
   // Average the normal on the UV seam without joining the different UVs.
   const normals = geometry.getAttribute("normal"),
     n = new THREE.Vector3(),

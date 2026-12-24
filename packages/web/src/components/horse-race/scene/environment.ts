@@ -27,7 +27,7 @@ import { createNakayamaTextures } from "./nakayamaTextures";
 import { createNakayamaFacilities } from "./nakayamaFacilities";
 import { PADDOCK_AREA, VISION_BASES } from "./nakayamaLayout";
 import { createConcreteMaterial } from "./props";
-import { createModelRails, RAIL_POST_COLOR, RAIL_POST_DEPTH } from "./rails";
+import { createModelRails, RAIL_POST_COLOR, RAIL_POST_DEPTH, releaseRailDetail } from "./rails";
 import { createRaceRails, railChuteFor, type RailSegment } from "../../../utils/courseRails";
 import { createRustyMetalMaterial } from "./rust";
 import { createGrandstand } from "./grandstand";
@@ -50,6 +50,8 @@ import {
   overcastAmount,
   SKY_GLSL,
 } from "./surfaceCommon";
+import { computeVertexNormals } from "./vertexNormals";
+import { volumesReady } from "./volumeStore";
 
 // 競馬場の静的な背景（空・芝/ダートのコース・ラチ・スタンド・観客・木々・ターフビジョン）
 
@@ -114,39 +116,47 @@ const GROUND_SIZE = 1560;
 const GROUND_DIVISIONS = 240;
 const GROUND_MIN = 150 - GROUND_SIZE / 2;
 const GROUND_STEP = GROUND_SIZE / GROUND_DIVISIONS;
-const groundElevations = new Float32Array((GROUND_DIVISIONS + 1) ** 2);
-for (let row = 0; row <= GROUND_DIVISIONS; row++) {
-  for (let col = 0; col <= GROUND_DIVISIONS; col++) {
-    const x = GROUND_MIN + col * GROUND_STEP,
-      z = GROUND_MIN + row * GROUND_STEP;
-    if (x < -260 || x > 580 || z < -70 || z > 560) continue;
-    const closest = nearestCoursePoint(x, z);
-    const falloff = 1 - THREE.MathUtils.smoothstep(closest.distance, 18, 44);
-    groundElevations[row * (GROUND_DIVISIONS + 1) + col] = (closest.y - 0.19) * falloff - 0.03;
-  }
-}
+let groundElevations: Float32Array | undefined;
 
-// At every road vertex the terrain below it must stay below the lowest
-// overlapping ribbon, including both banks of the junctions. Bound all six
-// triangles around each grid vertex before interpolating the terrain.
-for (const section of COURSE_SECTIONS) {
-  const radius = section.halfWidth + GROUND_STEP * 1.42;
-  for (let distance = section.start; distance <= section.end + 2; distance += 2) {
-    const p = section.path.pointAt(Math.min(distance, section.end), 0, trackScratch);
-    const minCol = Math.max(0, Math.floor((p.x - radius - GROUND_MIN) / GROUND_STEP));
-    const maxCol = Math.min(GROUND_DIVISIONS, Math.ceil((p.x + radius - GROUND_MIN) / GROUND_STEP));
-    const minRow = Math.max(0, Math.floor((p.z - radius - GROUND_MIN) / GROUND_STEP));
-    const maxRow = Math.min(GROUND_DIVISIONS, Math.ceil((p.z + radius - GROUND_MIN) / GROUND_STEP));
-    for (let row = minRow; row <= maxRow; row++) {
-      for (let col = minCol; col <= maxCol; col++) {
-        const x = GROUND_MIN + col * GROUND_STEP,
-          z = GROUND_MIN + row * GROUND_STEP;
-        if ((p.x - x) ** 2 + (p.z - z) ** 2 > radius ** 2) continue;
-        const i = row * (GROUND_DIVISIONS + 1) + col;
-        groundElevations[i] = Math.min(groundElevations[i], p.y - 0.1);
+/** Heights of the terrain's vertices. Surveyed for the first scene, not while its chunk is being evaluated. */
+const getGroundElevations = () => (groundElevations ??= surveyGround());
+
+function surveyGround() {
+  const elevations = new Float32Array((GROUND_DIVISIONS + 1) ** 2);
+  for (let row = 0; row <= GROUND_DIVISIONS; row++) {
+    for (let col = 0; col <= GROUND_DIVISIONS; col++) {
+      const x = GROUND_MIN + col * GROUND_STEP,
+        z = GROUND_MIN + row * GROUND_STEP;
+      if (x < -260 || x > 580 || z < -70 || z > 560) continue;
+      const closest = nearestCoursePoint(x, z);
+      const falloff = 1 - THREE.MathUtils.smoothstep(closest.distance, 18, 44);
+      elevations[row * (GROUND_DIVISIONS + 1) + col] = (closest.y - 0.19) * falloff - 0.03;
+    }
+  }
+
+  // At every road vertex the terrain below it must stay below the lowest
+  // overlapping ribbon, including both banks of the junctions. Bound all six
+  // triangles around each grid vertex before interpolating the terrain.
+  for (const section of COURSE_SECTIONS) {
+    const radius = section.halfWidth + GROUND_STEP * 1.42;
+    for (let distance = section.start; distance <= section.end + 2; distance += 2) {
+      const p = section.path.pointAt(Math.min(distance, section.end), 0, trackScratch);
+      const minCol = Math.max(0, Math.floor((p.x - radius - GROUND_MIN) / GROUND_STEP));
+      const maxCol = Math.min(GROUND_DIVISIONS, Math.ceil((p.x + radius - GROUND_MIN) / GROUND_STEP));
+      const minRow = Math.max(0, Math.floor((p.z - radius - GROUND_MIN) / GROUND_STEP));
+      const maxRow = Math.min(GROUND_DIVISIONS, Math.ceil((p.z + radius - GROUND_MIN) / GROUND_STEP));
+      for (let row = minRow; row <= maxRow; row++) {
+        for (let col = minCol; col <= maxCol; col++) {
+          const x = GROUND_MIN + col * GROUND_STEP,
+            z = GROUND_MIN + row * GROUND_STEP;
+          if ((p.x - x) ** 2 + (p.z - z) ** 2 > radius ** 2) continue;
+          const i = row * (GROUND_DIVISIONS + 1) + col;
+          elevations[i] = Math.min(elevations[i], p.y - 0.1);
+        }
       }
     }
   }
+  return elevations;
 }
 
 function terrainHeightAt(x: number, z: number) {
@@ -156,10 +166,11 @@ function terrainHeightAt(x: number, z: number) {
     row = Math.floor(gz);
   if (col < 0 || row < 0 || col >= GROUND_DIVISIONS || row >= GROUND_DIVISIONS) return 0;
   const i = row * (GROUND_DIVISIONS + 1) + col;
-  const a = groundElevations[i],
-    b = groundElevations[i + GROUND_DIVISIONS + 1];
-  const c = groundElevations[i + GROUND_DIVISIONS + 2],
-    d = groundElevations[i + 1];
+  const elevations = getGroundElevations();
+  const a = elevations[i],
+    b = elevations[i + GROUND_DIVISIONS + 1];
+  const c = elevations[i + GROUND_DIVISIONS + 2],
+    d = elevations[i + 1];
   const u = gx - col,
     v = gz - row;
   return u + v <= 1 ? a + (d - a) * u + (b - a) * v : c + (b - c) * (1 - u) + (d - c) * (1 - v);
@@ -214,6 +225,7 @@ export interface Environment {
    * @param wetness 馬場の水分 0（良）..1（不良）
    */
   setCourse: (surface: TrackSurface, wetness: number) => void;
+  /** 距離に合わせて開ける柵を選ぶ。組み直すのは、次にコースを映すとき */
   setRailCourse: (surface: TrackSurface, meters: number) => void;
   vision: TurfVision;
   /** 空・地面・植栽で共有する時刻・風・馬場の水分（コースの備品のマテリアルも使う） */
@@ -342,8 +354,8 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
   terrain.translate(150, 0, 150);
   const groundVertices = terrain.attributes.position;
   markSandVerge(terrain, false);
-  groundElevations.forEach((y, i) => groundVertices.setY(i, y));
-  terrain.computeVertexNormals();
+  getGroundElevations().forEach((y, i) => groundVertices.setY(i, y));
+  computeVertexNormals(terrain);
   // The 150 × 90 m concrete slab in paddock.py replaces the grass at the same elevation.
   const paddockFloor = { value: new THREE.Vector4(PADDOCK_AREA.x, PADDOCK_AREA.z, 0, 45) };
   // Match the verge to the terrain it meets, including under wet conditions.
@@ -469,30 +481,42 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
   };
 
   let activeRails: ReturnType<typeof createModelRails> | undefined;
-  let currentChute: CoursePath | undefined;
   let railModel: Awaited<ReturnType<typeof loadModel>> | undefined;
-  function replaceRails(chute?: CoursePath) {
-    const layout = layoutFor(chute);
-    const next = railModel
-      ? createModelRails(railModel, courseUniforms, layout, sceneryGroundY, grass.atlas)
-      : temporaryRails(layout);
+  /** 選んだ距離で開ける引込線 */
+  let railChute = railChuteFor("turf", 1600);
+  let builtRails: { chute: typeof railChute; model: typeof railModel } | undefined;
+  // 組み直しには 0.2 秒ほどかかる。パドックを映している間は柵が見えないので、
+  // 距離を選び直しても中継を止めず、次にコースを映すときに 1 回だけ組む。
+  function updateRails() {
+    if (!courseOnly.visible) return;
+    if (builtRails && builtRails.chute === railChute && builtRails.model === railModel) return;
+    const layout = layoutFor(railChute);
+    let next: NonNullable<typeof activeRails>;
+    try {
+      next = railModel
+        ? createModelRails(railModel, courseUniforms, layout, sceneryGroundY, grass.atlas)
+        : temporaryRails(layout);
+    } catch (error) {
+      console.warn("Failed to build rail models", error);
+      railModel = undefined;
+      next = temporaryRails(layout);
+    }
     next.setTurf(raceSurface === "turf");
     receiveStandShadow(next.group, courseUniforms);
     if (activeRails) {
       courseOnly.remove(activeRails.group);
       activeRails.dispose();
     }
-    currentChute = chute;
+    builtRails = { chute: railChute, model: railModel };
     activeRails = next;
     courseOnly.add(next.group);
   }
   const setRailCourse = (surface: TrackSurface, meters: number) => {
-    const chute = railChuteFor(surface, meters);
-    if (!activeRails || chute !== currentChute) replaceRails(chute);
+    railChute = railChuteFor(surface, meters);
   };
-  setRailCourse("turf", 1600);
+  updateRails();
   setCourse("turf", 0);
-  disposables.push({ dispose: () => activeRails?.dispose() });
+  disposables.push({ dispose: () => activeRails?.dispose() }, { dispose: releaseRailDetail });
 
   // ----- スタンド -----
   receiveStandShadow(group, courseUniforms);
@@ -505,16 +529,13 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
   courseOnly.add(trees.race);
   let disposed = false;
   // 内ラチは内馬場側（+Z。1 番の馬が走る側）、外ラチはスタンド側（-Z）
-  loadModel("rails.glb")
-    .then(gltf => {
+  Promise.all([loadModel("rails.glb"), volumesReady(["rail"])])
+    .then(([gltf]) => {
       if (disposed) return;
       railModel = gltf;
-      replaceRails(currentChute);
+      updateRails();
     })
-    .catch(error => {
-      railModel = undefined;
-      console.warn("Failed to load rail models", error);
-    });
+    .catch(error => console.warn("Failed to load rail models", error));
   loadModel("turf-vision.glb")
     .then(gltf => {
       if (disposed) return;
@@ -594,6 +615,7 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
       sky.position.set(PADDOCK_AREA.x, 0, PADDOCK_AREA.z);
       return;
     }
+    updateRails();
     const dirtStart = raceSurface === "dirt" && path === DIRT_CHUTE;
     if (usingDirtStart !== dirtStart || usingSandOval !== (raceSurface === "dirt")) {
       usingDirtStart = dirtStart;
@@ -622,6 +644,7 @@ export const createEnvironment = (sunDirection: THREE.Vector3, options: Environm
       paddockFloor.value.z = active ? 75 : 0;
       courseOnly.visible = !active;
       if (active) sky.position.set(PADDOCK_AREA.x, 0, PADDOCK_AREA.z);
+      else updateRails();
     },
     ticketThrowers: grandstand.throwers,
     crowdFinishSeconds: crowdUniforms.uFinishSeconds,

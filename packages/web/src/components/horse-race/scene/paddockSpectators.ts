@@ -4,6 +4,7 @@ import { bakeCrowdLight, CROWD_LIGHT_VERTEX } from "./crowdLight";
 import type { PaddockViewer } from "./paddockGallery";
 import { createSceneryShade } from "./sceneryShade";
 import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
+import { computeVertexNormals } from "./vertexNormals";
 
 type Ring = [x: number, y: number, z: number, width: number, depth: number, shade?: number];
 const outfits = ["camera", "parka", "cap", "coat", "paper", "hood"] as const;
@@ -1033,7 +1034,7 @@ export function spectatorGeometry(
   geometry.setAttribute("surface", new THREE.Float32BufferAttribute(surface, 4));
   geometry.setAttribute("lift", new THREE.Float32BufferAttribute(lift, 3));
   geometry.setIndex(indices);
-  geometry.computeVertexNormals();
+  computeVertexNormals(geometry);
   return geometry;
 }
 

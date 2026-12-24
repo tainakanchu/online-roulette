@@ -8,6 +8,7 @@ import { boundPanel, saddleContact, shadeSaddle } from "./saddleFabric";
 import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
 import { BIT_RING } from "./horseReins";
 import { racingStirrup } from "./racingStirrup";
+import { computeVertexNormals } from "./vertexNormals";
 
 type MeshFactory = (geometry: THREE.BufferGeometry, material: THREE.Material) => THREE.Mesh;
 type Point = [x: number, y: number, z: number];
@@ -249,7 +250,7 @@ function headband(face: Face, brow: boolean, inset: boolean) {
     p.setXYZ(i, x, y + edge * Math.cos(a), z + edge * Math.sin(a));
     if (!inset) uv.setXY(i, 4 + (brow ? 0.45 : 0.68) * uv.getX(i), Math.sin(b));
   }
-  band.computeVertexNormals();
+  computeVertexNormals(band);
   return band;
 }
 
@@ -589,7 +590,7 @@ function cutSaddle() {
       }
     }
   }
-  seat.computeVertexNormals();
+  computeVertexNormals(seat);
   // Raised welt around the cantle. Sample the seat itself so both sides
   // continue to agree with its rolled rear edge.
   const seatEdge: Point[] = [];
@@ -638,7 +639,7 @@ function cutSaddle() {
     flap.attributes.uv.setXY(i, 8 + 0.31 * u, t * 0.23);
     p.setXYZ(i, x, y, z);
   }
-  flap.computeVertexNormals();
+  computeVertexNormals(flap);
   // The bound edge follows the cut of the skirt. Reuse the same sampled
   // edge for both sides so the thin leather reads edge-on in a pan.
   const rim: Point[] = [];

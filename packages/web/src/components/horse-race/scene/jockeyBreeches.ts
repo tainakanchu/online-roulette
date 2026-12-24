@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { JockeyArticulation } from "./jockeyPose";
+import { computeVertexNormals } from "./vertexNormals";
 
 /** Circumferential samples in the jacket hem and both trouser legs. Keeping
  * these counts equal lets the pelvic panel use the real garment boundaries. */
@@ -341,7 +342,7 @@ export function makeBreeches(
   g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(bones, 4));
   g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(weights, 4));
   g.setIndex(faces);
-  g.computeVertexNormals();
+  computeVertexNormals(g);
   tailorBreeches(g, seatRows, insideJacket, legs);
   return g;
 }
@@ -520,9 +521,9 @@ function tailorBreeches(
   g.morphAttributes.position = pressed;
   g.morphAttributes.normal = pressed.map(shape => {
     g.setAttribute("position", shape);
-    g.computeVertexNormals();
+    computeVertexNormals(g);
     return normal.clone();
   });
   g.setAttribute("position", position);
-  g.computeVertexNormals();
+  computeVertexNormals(g);
 }

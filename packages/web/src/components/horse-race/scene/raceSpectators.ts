@@ -19,6 +19,7 @@ import {
 } from "./spectatorMotion";
 import type { CrowdUniforms } from "./stands";
 import type { CourseUniforms } from "./surfaceCommon";
+import { loadRacePhoto } from "./racePhotos";
 
 const outerwear = [
   ...coats,
@@ -1102,9 +1103,7 @@ export function createRaceViewers(
   const group = new THREE.Group();
   const resources: { dispose(): void }[] = [];
   const portraits = retainStaffPortraits();
-  const supporters = new THREE.TextureLoader().load(
-    `${import.meta.env.BASE_URL}textures/race/stand-supporter-faces.webp`
-  );
+  const supporters = loadRacePhoto("stand-supporter-faces");
   supporters.colorSpace = THREE.SRGBColorSpace;
   supporters.anisotropy = 4;
   resources.push(portraits, supporters);

@@ -19,6 +19,7 @@ import { createConcreteMaterial } from "./props";
 import { createRustyMetalMaterial } from "./rust";
 import type { CourseUniforms } from "./surfaceCommon";
 import type { TicketThrow } from "./ticketShower";
+import { computeVertexNormals } from "./vertexNormals";
 
 const galleryHeight = 26.9;
 
@@ -136,7 +137,7 @@ export function createGrandstand(
         positions.setY(i, positions.getY(i) + ROOF.height + ROOF.rise * arc);
         positions.setZ(i, positions.getZ(i) + ROOF.sweep * arc);
       }
-      geometry.computeVertexNormals();
+      computeVertexNormals(geometry);
     }
     const batch = batches.get(mat);
     if (batch) batch.push(geometry);
@@ -372,7 +373,7 @@ export function createGrandstand(
   infill.setAttribute("position", new THREE.Float32BufferAttribute(pickets, 3));
   infill.setAttribute("uv", new THREE.BufferAttribute(new Float32Array((pickets.length / 3) * 2), 2));
   infill.setIndex(faces);
-  infill.computeVertexNormals();
+  computeVertexNormals(infill);
   batches.get(shade)!.push(infill);
   for (const [mat, parts] of batches) {
     const geometry = own(mergeGeometries(parts));

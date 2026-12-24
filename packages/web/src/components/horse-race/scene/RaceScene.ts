@@ -59,7 +59,9 @@ import { furlongLayout, FurlongPoles } from "./furlongPole";
 import { BOARD_CAMERA, VISION_CENTER_Y, boardFrame } from "./visionDimensions";
 import { GpuTimer, gpuName } from "./gpuTimer";
 import type { Saddlecloth } from "./saddlecloth";
+import { loadHorseSkin } from "./thoroughbredSkin";
 import type { VisionInfo } from "./turfVision";
+import { PADDOCK_VOLUMES, volumesReady } from "./volumeStore";
 import type { NewsSegment } from "../../../utils/raceNews";
 import { CameraOperator, type OperatorFrame } from "../../../utils/cameraOperator";
 import { panBroadcast, primeBroadcast, zoomBroadcast } from "./broadcastTracking";
@@ -461,6 +463,8 @@ export class RaceScene {
 
     // 地面・スタンド・木・馬などのシェーダーが共有する 3D ノイズテクスチャ。マテリアルを作る前に用意する
     acquireNoise3D();
+    // Worker で作り終えていれば、最初の馬を組み立てるまでに受け取れる
+    void loadHorseSkin();
     // 芝の葉は本数が多いので、小さい画面（≒スマホ）では減らす
     this.environment = createEnvironment(sunDir, {
       // 葉を生やす範囲を広げた分だけ増やし、近くの密度は保つ
@@ -581,7 +585,7 @@ export class RaceScene {
         return null;
       });
     // パドックの植え込みはコースの生垣と同じ葉の質感を使うので、備品を読み込んでから組み立てる
-    Promise.all([loadPaddockModels(), extrasReady])
+    Promise.all([loadPaddockModels(), extrasReady, volumesReady(PADDOCK_VOLUMES)])
       .then(([models, extras]) => {
         if (this.disposed) return;
         this.paddock = new Paddock(models, this.environment.uniforms, extras?.foliage ?? null);
@@ -1178,6 +1182,8 @@ export class RaceScene {
     if (!this.studioLoading) {
       this.studioLoading = import("./newsStudio")
         .then(async ({ NewsStudio, loadNewsModels }) => {
+          // 画面を閉じた後に読み込むと、スタジオの 3D テクスチャの中身を片付ける機会がもうない
+          if (this.disposed) return null;
           const models = await loadNewsModels();
           if (this.disposed) return null;
           const studio = new NewsStudio(this.renderer, models);

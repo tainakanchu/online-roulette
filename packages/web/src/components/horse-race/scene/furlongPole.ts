@@ -4,6 +4,7 @@ import type { TrackSurface } from "../../../utils/raceCourse";
 import { createFurlongNumberAtlas, type FurlongFace } from "./courseSignTextures";
 import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
 import { centroidColors } from "./centroidColors";
+import { computeVertexNormals } from "./vertexNormals";
 
 /** The outer course first has its own measurements at the eight pole.
  * The last 600 metres are shared. The dirt chute is blue even over turf. */
@@ -151,7 +152,7 @@ export function furlongGeometry(face: FurlongFace, cell: Cell) {
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
-  geometry.computeVertexNormals();
+  computeVertexNormals(geometry);
   return geometry;
 }
 

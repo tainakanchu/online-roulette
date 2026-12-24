@@ -17,27 +17,15 @@ import type { HorseModel } from "./horseModel";
 import { loadModel, takeNode, type ModelPart } from "./models";
 import { createRustyMetalMaterial } from "./rust";
 import { addDetail } from "./newsMaterials";
-import { createLeadRopeDetail } from "./paddockGroomTextures";
 import { createGroomGeometry, createGroomMaterial } from "./paddockGroom";
 import { Groom } from "./paddockGait";
 import { GroundContact } from "./groundContact";
-import {
-  createBuildingWallDetail,
-  createCurbStoneDetail,
-  createPaddockLawnDetail,
-  createRoofPanelDetail,
-  createSoilDetail,
-  createSteelFrameDetail,
-  createTerraceConcreteDetail,
-} from "./paddockSetTextures";
-import {
-  createPaddockBoardBackground,
-  createPaddockLawnTexture,
-  createPaddockSignTexture,
-  createPaddockTrackDetail,
-} from "./paddockTextures";
+import { createPaddockBoardBackground, createPaddockLawnTexture, createPaddockSignTexture } from "./paddockTextures";
 import { createPaddockGallery, createPaddockViewers } from "./paddockGallery";
 import type { CourseUniforms } from "./surfaceCommon";
+import type { VolumeName } from "./volumes";
+import { createVolumeTexture } from "./volumeTexture";
+import { loadRacePhoto } from "./racePhotos";
 
 // パドック（下見所）。内馬場のターフビジョンの裏に置き、レース前は出走馬が厩務員に引かれて左回りで周回する。
 // JRA のパドックと同じく、引き手は馬の左（周回の内側）を歩き、馬番の順に 1 列で回る。
@@ -323,7 +311,7 @@ export class Paddock {
     let material = this.materials.get("rope");
     if (!material) {
       material = addDetail(new THREE.MeshStandardMaterial({ color: "#26324a", roughness: 0.6 }), {
-        texture: this.texture("rope", createLeadRopeDetail),
+        texture: this.texture("rope"),
         period: 0.12,
         space: "world",
         color: `diffuseColor.rgb *= (0.75 + 0.45 * detail.r) * (0.95 + 0.1 * detail.g);`,
@@ -541,7 +529,7 @@ export class Paddock {
         // 赤茶のゴムチップ舗装。いつも馬が歩く所は擦れて少し明るい
         const ring = new THREE.Vector4(PADDOCK_CENTER.x, PADDOCK_CENTER.z, this.shape.straightHalf, this.shape.radius);
         material = addDetail(standard({ color: "#915e48", roughness: 0.85 }), {
-          texture: this.texture("track", createPaddockTrackDetail),
+          texture: this.texture("track"),
           period: 3,
           space: "world",
           uniforms: { ...wet.uniforms, uRing: { value: ring } },
@@ -561,7 +549,7 @@ export class Paddock {
       }
       case "PaddockLawn":
         material = addDetail(standard({ color: "#607c3c", roughness: 0.9 }), {
-          texture: this.texture("lawn", createPaddockLawnDetail),
+          texture: this.texture("lawn"),
           uniforms: { ...wet.uniforms, uTurfPhoto: { value: this.track(loadGroundDetail("turf")) } },
           declarations: wet.declarations + "\nuniform sampler2D uTurfPhoto;",
           period: 1.2,
@@ -580,7 +568,7 @@ export class Paddock {
         break;
       case "Soil":
         material = addDetail(standard({ roughness: 0.95 }), {
-          texture: this.texture("soil", createSoilDetail),
+          texture: this.texture("soil"),
           period: 0.8,
           space: "world",
           color: `diffuseColor.rgb *= 0.75 + 0.5 * detail.r;
@@ -605,7 +593,7 @@ export class Paddock {
       case "ConcreteDark":
         // 観客の段々・通路・広場。雨だれの黒ずみと踏み跡、雨の日は濡れて暗く艶が出る
         material = addDetail(standard({ roughness: 0.9 }), {
-          texture: this.texture("concrete", createTerraceConcreteDetail),
+          texture: this.texture("concrete"),
           period: 2.5,
           space: "world",
           // B は手すりの支柱や金具から流れて広がった錆のしみ。コンクリートに染みた錆は薄い茶色なので、控えめに混ぜる
@@ -627,7 +615,7 @@ export class Paddock {
         break;
       case "Curb":
         material = addDetail(standard({ roughness: 0.7 }), {
-          texture: this.texture("curb", createCurbStoneDetail),
+          texture: this.texture("curb"),
           period: 0.6,
           space: "world",
           // B は上面の角に溜まる土の汚れと点錆
@@ -641,7 +629,7 @@ export class Paddock {
       case "BuildingWall":
         // 騎手控え室の外壁パネル。目地と、上から垂れた雨だれの筋
         material = addDetail(standard({ roughness: 0.75 }), {
-          texture: this.texture("wall", createBuildingWallDetail),
+          texture: this.texture("wall"),
           period: 2,
           space: "world",
           // G は 0〜0.6 が灰色の雨だれ、0.6〜1 が窓枠や金具から垂れた錆の筋
@@ -657,7 +645,7 @@ export class Paddock {
       case "RoofSteel":
         // 掲示板の枠・柱・鉄骨。ボルトのまわりや下端に錆がにじむ
         material = addDetail(standard({ roughness: 0.5, metalness: 0.4 }), {
-          texture: this.texture("steel", createSteelFrameDetail),
+          texture: this.texture("steel"),
           period: 1.1,
           space: "world",
           // G は錆の量（0.5 で塗装の上ににじむ薄い錆、1 で塗装が剥げて浮いた錆）。
@@ -681,7 +669,7 @@ export class Paddock {
       case "Roof":
         // 折板屋根。谷に汚れと苔が溜まる
         material = addDetail(standard({ roughness: 0.55, metalness: 0.3 }), {
-          texture: this.texture("roof", createRoofPanelDetail),
+          texture: this.texture("roof"),
           period: 3,
           space: "world",
           // G は谷に溜まる錆の帯と、山の釘まわりの点錆・苔
@@ -714,14 +702,14 @@ export class Paddock {
     return material;
   }
 
-  private readonly detailTextures = new Map<string, THREE.Data3DTexture>();
+  private readonly detailTextures = new Map<VolumeName, THREE.Data3DTexture>();
 
   /** 3D テクスチャは最初に要ったときに 1 回だけ作り、同じ種類の材質で使い回す */
-  private texture(key: string, create: () => THREE.Data3DTexture) {
-    let texture = this.detailTextures.get(key);
+  private texture(name: VolumeName) {
+    let texture = this.detailTextures.get(name);
     if (!texture) {
-      texture = this.track(create());
-      this.detailTextures.set(key, texture);
+      texture = this.track(createVolumeTexture(name));
+      this.detailTextures.set(name, texture);
     }
     return texture;
   }
@@ -765,9 +753,7 @@ export class Paddock {
 
   /** 厩務員の 2 種類（GroomA・GroomB）の部品を読む。ジオメトリと材質は全員で使い回す */
   private readGrooms(gltf: GLTF) {
-    const faces = this.track(
-      new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/race/paddock-grooms.webp`)
-    );
+    const faces = this.track(loadRacePhoto("paddock-grooms"));
     faces.colorSpace = THREE.SRGBColorSpace;
     faces.anisotropy = 4;
     const materials = [0xffffff, 0x63819c, 0x975654].map(color => this.track(createGroomMaterial(faces, color)));

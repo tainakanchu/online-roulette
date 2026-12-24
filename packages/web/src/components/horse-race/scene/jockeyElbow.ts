@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { layWarp, SLEEVE_SIDES } from "./jockeySilks";
+import { computeVertexNormals } from "./vertexNormals";
 
 type Attribute = THREE.BufferAttribute | THREE.InterleavedBufferAttribute;
 
@@ -136,11 +137,11 @@ export function shapeElbow(sleeve: THREE.BufferGeometry, side: -1 | 1) {
   }
   easeSleeve(position, uv);
   easeSleeve(bent, uv);
-  sleeve.computeVertexNormals();
+  computeVertexNormals(sleeve);
   const shape = new THREE.BufferGeometry();
   shape.setIndex(sleeve.index);
   shape.setAttribute("position", bent);
-  shape.computeVertexNormals();
+  computeVertexNormals(shape);
   const flexed = shape.getAttribute("normal");
   // A single draw combines both sleeves. Each target leaves the opposite
   // sleeve in its rest pose, so the two elbows can take up slack separately.

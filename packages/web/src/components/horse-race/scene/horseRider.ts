@@ -26,6 +26,7 @@ import { cutJacket, fillJacket, gatherSleeve, sewSleeve, SLEEVE_SIDES } from "./
 import { centroidColors } from "./centroidColors";
 import { markBootLeather } from "./horseTack";
 import { JockeyArticulation, type JockeyPoseInput, type JockeySide } from "./jockeyPose";
+import { computeVertexNormals } from "./vertexNormals";
 
 type Point = [x: number, y: number, z: number];
 type Materials = Record<"trim" | "cap" | "breeches" | "boot" | "shaft" | "skin" | "lens", THREE.Material> & {
@@ -156,7 +157,7 @@ function articulatedCloth(
     }
   }
   // Sleeve normals are computed after fitting the cap to the jacket.
-  if (cut !== "sleeve") g.computeVertexNormals();
+  if (cut !== "sleeve") computeVertexNormals(g);
   g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(indices, 4));
   g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(weights, 4));
   return g;
@@ -419,7 +420,7 @@ function makeJacket(rig: JockeyArticulation, mat: Materials, mesh: MeshFactory, 
     }
     piece.geometry.setAttribute("color", pigment);
   }
-  collar.geometry.computeVertexNormals();
+  computeVertexNormals(collar.geometry);
   return torso;
 }
 
@@ -450,7 +451,7 @@ function earShape(side: number, features: THREE.Vector3) {
       0.011 * z + side * out * (relief - 0.0025 * x + 0.0015 * y) - side * (0.002 + 0.002 * features.y) * lobe
     );
   }
-  ear.computeVertexNormals();
+  computeVertexNormals(ear);
   return ear;
 }
 
@@ -594,7 +595,7 @@ function fitHead(rig: JockeyArticulation, mat: Materials, mesh: MeshFactory, see
     const root = THREE.MathUtils.smoothstep(brim.getX(i), 0.09, 0.17);
     brim.setY(i, brim.getY(i) + 0.005 - 0.023 * edge * edge + root * (0.0017 - 0.0042 * edge * edge));
   }
-  visor.geometry.computeVertexNormals();
+  computeVertexNormals(visor.geometry);
   visor.rotation.z = -0.018 - 0.014 * ((seed >>> 7) % 4);
   cap.rotation.z = -0.015;
   cap.scale.y = 0.935 + 0.054 * profile;

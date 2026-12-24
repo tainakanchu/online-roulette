@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { centroidColors } from "./centroidColors";
 import { lapLength, stadiumPoint, type StadiumShape } from "../../../utils/paddock";
+import { loadRacePhoto } from "./racePhotos";
 
 interface Plant {
   x: number;
@@ -19,7 +20,7 @@ let flowerMaterial: THREE.MeshStandardMaterial | undefined;
 let owners = 0;
 function acquireFlowerMaterial() {
   if (!flowerMaterial) {
-    const texture = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/race/paddock-flora.webp`);
+    const texture = loadRacePhoto("paddock-flora");
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
     flowerMaterial = new THREE.MeshStandardMaterial({

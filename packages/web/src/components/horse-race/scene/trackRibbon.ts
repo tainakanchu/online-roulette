@@ -9,6 +9,7 @@ import {
   NAKAYAMA_INNER,
   type CourseSection,
 } from "../../../utils/trackPath";
+import { computeVertexNormals } from "./vertexNormals";
 
 /** One pair of light and dark mowing passes, in metres. */
 export const TURF_STRIPE_PERIOD = 16;
@@ -156,7 +157,7 @@ export function createTrackRibbon(
   }
   geometry.setAttribute("raceCoord", racing);
   if (verge) markSandVerge(geometry, section.surface === "dirt");
-  geometry.computeVertexNormals();
+  computeVertexNormals(geometry);
   geometry.computeBoundingSphere();
 
   function setDirtStart(active: boolean, dirtRace = active) {
@@ -167,7 +168,7 @@ export function createTrackRibbon(
     }
     if (crossCut) crossCut.needsUpdate = true;
     positions.needsUpdate = true;
-    geometry.computeVertexNormals();
+    computeVertexNormals(geometry);
     geometry.computeBoundingSphere();
   }
   return { geometry, setDirtStart };

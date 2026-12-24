@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { computeVertexNormals } from "./vertexNormals";
 
 // The axle and painted steel hub belong to the gate GLB. The tread's crown,
 // folded wheel rim and the recessed shoulders share a single lathed mesh.
@@ -71,6 +72,6 @@ export function gateWheel() {
     colors.setXYZ(i, r * shade, g * shade, b * shade);
   }
   wheel.setAttribute("color", colors);
-  wheel.computeVertexNormals();
+  computeVertexNormals(wheel);
   return wheel;
 }

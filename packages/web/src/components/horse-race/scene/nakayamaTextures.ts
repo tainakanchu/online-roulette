@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { loadRaceImage } from "./racePhotos";
 
 // ミップマップで別の区画の色が混じらないよう、読込時に4分割してから個別に繰り返す。
 function sheet(name: string, colors: [string, string, string, string]) {
@@ -15,9 +16,9 @@ function sheet(name: string, colors: [string, string, string, string]) {
     map.anisotropy = 4;
     return map;
   });
-  const image = new Image();
-  image.onload = () => {
-    const size = image.naturalWidth / 2;
+  let disposed = false;
+  const print = (image: ImageBitmap | HTMLImageElement) => {
+    const size = image.width / 2;
     maps.forEach((map, i) => {
       const canvas = map.image as HTMLCanvasElement;
       const context = canvas.getContext("2d")!;
@@ -37,11 +38,16 @@ function sheet(name: string, colors: [string, string, string, string]) {
       map.needsUpdate = true;
     });
   };
-  image.src = `${import.meta.env.BASE_URL}textures/race/nakayama-${name}.webp`;
+  loadRaceImage(`nakayama-${name}`)
+    .then(image => {
+      if (!disposed) print(image);
+      if ("close" in image) image.close();
+    })
+    .catch(error => console.warn(`Failed to load the ${name} of Nakayama`, error));
   return {
     maps,
     dispose() {
-      image.onload = null;
+      disposed = true;
       maps.forEach(map => map.dispose());
     },
   };

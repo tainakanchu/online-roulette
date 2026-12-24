@@ -11,15 +11,9 @@ import { NewsAnchor, type AnchorRole } from "./newsAnchors";
 import { NewsCrew } from "./newsCrew";
 import { addDetail, addFloorReflection, PlanarReflection } from "./newsMaterials";
 import { createFloorMonitorScreen, createProgramLogo, createSideScreenBackground } from "./newsGraphicsTextures";
-import {
-  createDeskStoneDetail,
-  createHairStrandDetail,
-  createHinokiGrain,
-  createSkinDetail,
-  createStudioFloorDetail,
-  createWoolTwillDetail,
-} from "./newsMaterialTextures";
 import { NewsScreens, type NewsWallInfo } from "./newsScreens";
+import { NEWS_VOLUMES, orderVolumes } from "./volumeStore";
+import { createVolumeTexture } from "./volumeTexture";
 
 // レースの後に流すニュース番組のスタジオ。競馬場とは別のシーン（単位はメートル）で、同じレンダラーで描く。
 // セット（news-studio.glb）とキャスター（news-anchors.glb）は Blender で作り、材質・照明・カメラワーク・画面の中身はここで付ける。
@@ -46,8 +40,9 @@ const plateTexture = (image: HTMLImageElement) => {
 };
 
 /** スタジオのモデルを読み込む（レースが始まったら先に読み始めておく）。AD は読めなくてもニュースは流す */
-export const loadNewsModels = (): Promise<NewsModels> =>
-  Promise.all([
+export const loadNewsModels = (): Promise<NewsModels> => {
+  orderVolumes(NEWS_VOLUMES);
+  return Promise.all([
     loadModel("news-studio.glb"),
     loadModel("news-anchors.glb"),
     loadModel("news-ad.glb").catch(error => {
@@ -59,6 +54,7 @@ export const loadNewsModels = (): Promise<NewsModels> =>
     loadPlate("skyline"),
     loadPlate("floor-director"),
   ]);
+};
 
 /** ステージ（円形の床）の上面の高さ */
 const STAGE_TOP = 0.08;
@@ -687,12 +683,12 @@ export class NewsStudio {
   private detailTextures() {
     if (!this.detailCache) {
       this.detailCache = {
-        floor: this.track(createStudioFloorDetail()),
-        stone: this.track(createDeskStoneDetail()),
-        wood: this.track(createHinokiGrain()),
-        wool: this.track(createWoolTwillDetail()),
-        hair: this.track(createHairStrandDetail()),
-        skin: this.track(createSkinDetail()),
+        floor: this.track(createVolumeTexture("studioFloor")),
+        stone: this.track(createVolumeTexture("deskStone")),
+        wood: this.track(createVolumeTexture("hinoki")),
+        wool: this.track(createVolumeTexture("wool")),
+        hair: this.track(createVolumeTexture("hair")),
+        skin: this.track(createVolumeTexture("skin")),
       };
     }
     return this.detailCache as Record<"floor" | "stone" | "wood" | "wool" | "hair" | "skin", THREE.Data3DTexture>;

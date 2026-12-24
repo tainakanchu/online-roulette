@@ -2,9 +2,8 @@ import * as THREE from "three";
 import { centroidColors } from "./centroidColors";
 import { horseWeight } from "../../../utils/paddock";
 import { adjustWithers, horseBuild, ribExpansion } from "./horseBuild";
-import { earMaterial } from "./horseEar";
+import { earMaterial, earShell } from "./horseEar";
 import {
-  earShell,
   EYE,
   faceFringe,
   HEAD_SIDES,

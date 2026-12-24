@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { centroidColors } from "./centroidColors";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { loadModel, takeNode, type ModelNode } from "./models";
-import { createGateDetail, type GateDetail } from "./gateTextures";
+import { createVolumeTexture } from "./volumeTexture";
 import { BUMP_GLSL } from "./surfaceCommon";
 import { gateLeaf, gateLeafFinish, GATE_PIN } from "./startingGateDoor";
 import { createWornPaintMaterial, gateCushion } from "./wornPaint";
@@ -22,11 +22,8 @@ const STALL_BACK = -2.3;
  * ゲート用の 3D テクスチャ（剥がれ・錆・汚れ）。生成に 100ms ほどかかり、ゲートは頭数が変わるたびに組み直すので、
  * 1 回だけ作って使い回し、シーンを破棄するときに releaseGateDetail で捨てる
  */
-let gateDetail: GateDetail | null = null;
-const getGateDetail = () => {
-  gateDetail ??= createGateDetail();
-  return gateDetail.texture;
-};
+let gateDetail: THREE.Data3DTexture | null = null;
+const getGateDetail = () => (gateDetail ??= createVolumeTexture("gate"));
 export const releaseGateDetail = () => {
   gateDetail?.dispose();
   gateDetail = null;
