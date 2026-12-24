@@ -37,6 +37,7 @@ import {
 } from "./environment";
 import { HORSE_NOSE_REACH, HorseModel, type HorseSpec } from "./horseModel";
 import { CourseExtras, loadCourseExtraModels, type CourseExtraModels } from "./courseExtras";
+import { pauseLevels, resumeLevels } from "./meshLevelStore";
 import { loadPigeonModel, Pigeons } from "./pigeons";
 import { ClothFlags } from "./clothFlag";
 import { SoftBodyWorld } from "./softBodyPhysics";
@@ -46,7 +47,7 @@ import { GroundContact } from "./groundContact";
 import { gradeAt } from "./hoofSupport";
 import { TicketShower } from "./ticketShower";
 import { CourseWind } from "./wind";
-import { FINISH_RUNNER_LAYER, PHOTO_WIDTH, PhotoFinish } from "./photoFinish";
+import { FINISH_RUNNER_LAYER, PHOTO_VIEW_HEIGHT, PHOTO_WIDTH, PhotoFinish } from "./photoFinish";
 import type { RaceWind } from "../../../utils/raceWind";
 import { CourseProps, loadCoursePropModels } from "./courseProps";
 import { PATROL_TOWER_X } from "./infieldLayout";
@@ -75,7 +76,7 @@ import { liveRaceStep, MAX_POST_FINISH_SECONDS, replayStartTime } from "../../..
 import type { NewsStudio, StudioRoom } from "./newsStudio";
 import type { NewsScreens, NewsWallInfo } from "./newsScreens";
 import { loadPaddockModels, Paddock, PADDOCK_CENTER, type PaddockBoardLabels, type PaddockEntry } from "./paddock";
-import { RunnerSight } from "./runnerSight";
+import { isSheltered, RunnerSight } from "./runnerSight";
 import { formatRaceClock, formatRaceTime, marginLabel, winningTimeSeconds } from "../../../utils/raceResult";
 
 export type { VisionInfo } from "./turfVision";
@@ -1548,6 +1549,7 @@ export class RaceScene {
     this.backstage.clear();
     this.newsroom.clear();
     this.shaders.dispose();
+    pauseLevels();
     for (const horse of [...this.horses, ...this.stable]) horse.dispose();
     this.gate?.dispose();
     releaseGateDetail();
@@ -1872,9 +1874,12 @@ export class RaceScene {
     }
     this.aimSight();
     for (const horse of this.horses) {
-      const seen = this.sight.sees(horse.root.position);
+      const { position } = horse.root;
+      const seen = this.sight.sees(position),
+        casting = this.sight.seesShadow(position) && !isSheltered(position);
       horse.syncCoatSpace(this.camera, this.renderer.domElement.height, seen);
-      horse.setDrawn(seen || this.sight.seesShadow(horse.root.position));
+      horse.setDrawn(seen || casting, casting);
+      this.aimDetail(horse);
     }
     for (const horse of this.horses) {
       if (!horse.seen || !horse.root.visible) continue;
@@ -1896,6 +1901,38 @@ export class RaceScene {
     this.frameCount += 1;
     this.visionVideoDue = this.isVisionVideoDue();
     if (this.visionVideoDue) sight.watch(this.environment.vision.camera);
+  }
+
+  /** 馬のメッシュを、このフレームで写すカメラと影の、それぞれの解像度に見合う細かさにする */
+  private aimDetail(horse: HorseModel) {
+    const { vision } = this.environment;
+    if (this.visionVideoDue) horse.aimDetail(vision.camera, vision.videoHeight);
+    for (const sensor of this.photoFinish.cameras) horse.aimDetail(sensor, PHOTO_VIEW_HEIGHT);
+    // 1 頭を見せるカットでは、その馬も影も、作り込んだとおりに描く
+    if (this.isOperatedShot(this.shot)) return;
+    const isPortrait = this.shot === "winner";
+    horse.aimDetail(this.camera, this.renderer.domElement.height, isPortrait);
+    const { camera, mapSize } = this.sun.shadow;
+    if (!isPortrait) horse.detail.cast(this.camera, (camera.right - camera.left) / mapSize.x);
+  }
+
+  /** 競馬場を、このフレームで写すすべてのカメラから描く */
+  private drawCourse() {
+    this.syncCoats();
+    // syncCoats が全部の行列をそろえた。写すカメラごとに、また計算させない
+    this.scene.matrixWorldAutoUpdate = false;
+    if (this.quality.isStruggling) this.gpuTimer.begin();
+    if (this.running && !this.replay) this.photoFinish.capture(this.renderer, this.scene, this.raceT);
+    this.composer.render();
+    if (this.visionVideoDue) this.environment.vision.renderVideo(this.renderer, this.scene);
+    this.gpuTimer.end();
+    this.scene.matrixWorldAutoUpdate = true;
+    // 影を落とすかどうかを見て頼むシェーダー（prepareNext）や、ループの外の描画、出走馬から外れて歩き去る馬には、
+    // この判定を残さない
+    for (const horse of this.horses) {
+      horse.setDrawn(true);
+      horse.detail.rest();
+    }
   }
 
   private loop = () => {
@@ -1922,17 +1959,7 @@ export class RaceScene {
       this.markNewsFrame();
       return;
     }
-    this.syncCoats();
-    // syncCoats が全部の行列をそろえた。写すカメラごとに、また計算させない
-    this.scene.matrixWorldAutoUpdate = false;
-    if (this.quality.isStruggling) this.gpuTimer.begin();
-    if (this.running && !this.replay) this.photoFinish.capture(this.renderer, this.scene, this.raceT);
-    this.composer.render();
-    if (this.visionVideoDue) this.environment.vision.renderVideo(this.renderer, this.scene);
-    this.gpuTimer.end();
-    this.scene.matrixWorldAutoUpdate = true;
-    // 発走前のシェーダーの準備など、ループの外の描画や、出走馬から外れて歩き去る馬には、この判定を残さない
-    for (const horse of this.horses) horse.setDrawn(true);
+    this.drawCourse();
     this.frameListener?.(this.renderer.domElement);
     this.markNewsFrame();
     if (this.finishPhotoPending) {
@@ -1946,6 +1973,8 @@ export class RaceScene {
     }
     this.loopTime = performance.now() - now;
     this.announce.opened();
+    // 簡略メッシュを作る Worker は CPU を 1 つ使う。用意が済むまでは譲り、出走が決まったら、レースに間に合うよう急ぐ
+    if (this.mounting || (this.backstage.isEmpty && this.shaders.isIdle)) resumeLevels();
     this.prepareNext();
   };
 

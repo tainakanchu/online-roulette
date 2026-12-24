@@ -1,9 +1,9 @@
 import { expect, it } from "vitest";
 import * as THREE from "three";
-import { COURSE_SECTIONS } from "../../../../utils/trackPath";
+import { COURSE_SECTIONS, FINISH_S, TURF_HALF_WIDTH } from "../../../../utils/trackPath";
 import { sceneryGroundY } from "../environment";
-import { RUNNER_HEIGHT, RUNNER_RADIUS, RunnerSight, SHADOW_REACH } from "../runnerSight";
-import { SUN_DIRECTION } from "../standCanopy";
+import { isSheltered, RUNNER_HEIGHT, RUNNER_RADIUS, RunnerSight, SHADOW_REACH } from "../runnerSight";
+import { LIP_PENUMBRA, standShadeMargin, SUN_DIRECTION } from "../standCanopy";
 
 // The cap of a rider standing in the irons with a raised fist.
 const RUNNER_TOP = 3.1;
@@ -107,4 +107,38 @@ it("follows the shadow of a cap down to the lowest bank around the course", () =
   expect(longest).toBeGreaterThan(RUNNER_TOP / SUN_DIRECTION.y);
   expect(longest).toBeLessThan(SHADOW_REACH - 0.5);
   expect(RUNNER_HEIGHT + RUNNER_RADIUS).toBeGreaterThan(RUNNER_TOP + 0.5);
+});
+
+it("calls a runner sheltered only if neither it nor anything behind it gets a ray of sun", () => {
+  const root = new THREE.Vector3(),
+    point = new THREE.Vector3();
+  let sheltered = 0,
+    sunny = 0;
+  for (let x = 20; x < 350; x += 5.5)
+    for (let z = -30; z < 60; z += 2.3) {
+      root.set(x, sceneryGroundY(x, z), z);
+      if (!isSheltered(root)) {
+        sunny++;
+        continue;
+      }
+      sheltered++;
+      let least = Infinity;
+      for (let i = 0; i < 60; i++) {
+        // Evenly over the sphere around the runner, and from there along the rays of the sun.
+        const y = 1 - (2 * i + 1) / 60,
+          turn = i * 2.399;
+        for (const t of [0, SHADOW_REACH / 2, SHADOW_REACH]) {
+          point.set(Math.sqrt(1 - y * y) * Math.cos(turn), y, Math.sqrt(1 - y * y) * Math.sin(turn));
+          point.multiplyScalar(RUNNER_RADIUS).add(root).addScaledVector(SUN_DIRECTION, -t);
+          point.y += RUNNER_HEIGHT;
+          least = Math.min(least, standShadeMargin(point));
+        }
+      }
+      expect(least).toBeGreaterThan(LIP_PENUMBRA);
+    }
+  expect(sheltered).toBeGreaterThan(200);
+  expect(sunny).toBeGreaterThan(1000);
+  // The race on turf ends in the shade, the one on dirt in the sun.
+  expect(isSheltered(root.set(FINISH_S, 0, TURF_HALF_WIDTH - 6))).toBe(true);
+  expect(isSheltered(root.set(FINISH_S, 0, 42))).toBe(false);
 });

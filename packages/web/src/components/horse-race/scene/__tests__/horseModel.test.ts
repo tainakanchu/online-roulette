@@ -272,7 +272,7 @@ it("keeps the reins on the bit when a mounted horse leaves the field and walks o
   const models = { set: model, groom: model };
   const paddock = new Paddock(models, createCourseUniforms(new THREE.Vector3(0, 1, 0)));
   for (const _ of paddock.build(models));
-  const options = { animateEntry: false, replaced: new Map(), onLeft() {} };
+  const options = { animateEntry: false, replaced: new Map(), onLeft: vi.fn() };
   paddock.sync([runner], options);
   // The entrant is removed while the riders are up. RaceScene no longer calls syncCoatSpace() for it.
   paddock.sync([], options);
@@ -291,7 +291,10 @@ it("keeps the reins on the bit when a mounted horse leaves the field and walks o
     gap = Math.max(gap, nearest);
   }
   expect(gap).toBeLessThan(0.015);
+  // The scene is closed before the horse is out. Nobody else would dispose of it.
+  expect(options.onLeft).not.toHaveBeenCalled();
   paddock.dispose();
+  expect(options.onLeft).toHaveBeenCalledExactlyOnceWith(runner);
 });
 
 it("leaves every pass but keeps its name when it is not drawn", () => {
@@ -307,6 +310,17 @@ it("leaves every pass but keeps its name when it is not drawn", () => {
   expect(drawn()).toEqual([hooded.label]);
   hooded.setDrawn(true);
   expect(drawn()).toEqual(before);
+});
+
+it("stays in the picture without a single caster in the shade of the stand", () => {
+  const casters = () => meshes(hooded).filter(mesh => mesh.castShadow);
+  const before = casters();
+  expect(before.length).toBeGreaterThan(20);
+  hooded.setDrawn(true, false);
+  expect(casters()).toEqual([]);
+  expect(hooded.root.getObjectByName("Hooves")!.parent!.visible).toBe(true);
+  hooded.setDrawn(true);
+  expect(casters()).toEqual(before);
 });
 
 it("draws the nearest runner first and its coat last, without changing what shows at an equal depth", () => {

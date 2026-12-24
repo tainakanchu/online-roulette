@@ -50,6 +50,8 @@ import { acquireHorseFur } from "./horseFur";
 import { blinkerCups, raceGear } from "./raceGear";
 import { HorseTail } from "./horseTail";
 import { separateVertexLayouts } from "./vertexLayouts";
+import { RunnerDetail, type RunnerPart } from "./runnerDetail";
+import { RUNNER_HEIGHT } from "./runnerSight";
 import { footCycle, HomeStraight } from "./gallopLead";
 import type { LegPose, UpperBodyPose } from "./limbMotion";
 import { SOLE_CENTER, SOLE_DEPTH, supportHoof } from "./hoofSupport";
@@ -93,6 +95,14 @@ const MARKINGS: CoatMarking[] = ["none", "star", "blaze"];
 
 /** Places reserved for one runner in the list of opaque meshes, more than it has materials. */
 const DRAW_TURNS = 32;
+
+/** For the metal, which flashes in the sun as soon as its surface turns, and for the bridle. Its straps, their
+ * coloured inlays and the buckles lie so close together that a small error would bury an inlay in the leather. */
+const TACK_CARE = 8;
+/** For the face of the horse and the cap of its rider, by which a viewer tells the runners apart. */
+const HEAD_CARE = 2;
+/** Between two bones of a sleeve, a boot or the tail, which bend but do not fold like the skin of a leg. */
+const CLOTH_SWING = 0.1;
 
 export interface HorseSpec {
   number: number;
@@ -229,6 +239,10 @@ export class HorseModel {
   /** Everything opaque that covers the skin: head, tack and rider, by material. */
   private covers: THREE.Mesh[][] = [];
   private readonly coverage = new Map<THREE.Material, THREE.Mesh[]>();
+  private readonly casters: THREE.Mesh[] = [];
+  /** How many of its triangles each camera gets to see. */
+  readonly detail: RunnerDetail;
+  private readonly middle = new THREE.Vector3();
   private disposed = false;
 
   constructor(readonly spec: HorseSpec) {
@@ -425,7 +439,8 @@ export class HorseModel {
     this.jockey.visible = false;
     this.body.add(this.jockey);
     batchRigidMeshes(this.root, new Set());
-    this.cover(this.root);
+    this.detail = new RunnerDetail(skin);
+    this.cover(this.root, faceMat);
     this.track(separateVertexLayouts(this.root));
 
     this.tailoring = function* (this: HorseModel) {
@@ -472,7 +487,7 @@ export class HorseModel {
       batchRigidMeshes(this.jockey, new Set([rider.torso]));
       const parts = [this.jockey, this.reins.mesh];
       for (const part of parts) {
-        this.cover(part);
+        this.cover(part, capMat);
         this.track(separateVertexLayouts(part));
       }
       return parts;
@@ -513,16 +528,31 @@ export class HorseModel {
     }
   }
 
-  /** Own what is below `root`, and give the opaque part of it a turn in setDrawOrder(). */
-  private cover(root: THREE.Object3D) {
+  /**
+   * Own what is below `root`, give the opaque part of it a turn in setDrawOrder(), and let each camera choose its level.
+   * @param mark the material by which a viewer tells the runners apart: the face of the horse, or the cap of its rider
+   */
+  private cover(root: THREE.Object3D, mark: THREE.Material) {
     const { skin } = this.skinDetail;
+    const parts: RunnerPart[] = [];
     root.traverse(object => {
-      if (!(object instanceof THREE.Mesh) || object === skin) return;
+      if (!(object instanceof THREE.Mesh)) return;
+      if (object.castShadow) this.casters.push(object);
+      if (object === skin) return;
       this.track(object.geometry);
+      // An avatar is printed on the triangles of the jacket, and the reins are laid anew in every pose.
+      if (object !== this.rider?.torso && object !== this.reins?.mesh) {
+        const { transparent, metalness } = object.material;
+        const isBridle = object.parent === this.head && object !== this.muzzle && !transparent;
+        let care = object.material === mark ? HEAD_CARE : 1;
+        if (isBridle || metalness > 0) care = TACK_CARE;
+        parts.push({ mesh: object, care, swing: CLOTH_SWING });
+      }
       if (object === this.hooves || Array.isArray(object.material) || object.material.transparent) return;
       this.coverage.set(object.material, [...(this.coverage.get(object.material) ?? []), object]);
     });
     this.covers = [...this.coverage].sort(([a], [b]) => a.id - b.id).map(([, meshes]) => meshes);
+    this.detail.add(parts);
   }
 
   setWeight(weight: number) {
@@ -1084,16 +1114,24 @@ export class HorseModel {
     this.coatUniforms.uRootInverse.value.copy(this.root.matrixWorld).invert();
   }
 
+  /** Draw what this camera can resolve, instead of every triangle, until the end of the frame. */
+  aimDetail(camera: THREE.Camera, viewportHeight: number, portrait = false) {
+    this.middle.copy(this.root.position).y += RUNNER_HEIGHT;
+    this.detail.aim(camera, viewportHeight, this.middle, portrait);
+  }
+
   shadeBeside(other: HorseModel) {
     this.coatUniforms.pack.block(other.coatUniforms.pack);
   }
 
-  /** Leave the runner out of every pass, the shadow map included. The name above it stays. */
-  setDrawn(drawn: boolean) {
+  /** Leave the runner out of every pass, the shadow map included. The name above it stays.
+   * @param casting false to leave it out of the shadow map alone */
+  setDrawn(drawn: boolean, casting = drawn) {
     // The renderer bounds the ears in the pose in which it first meets them, and
     // blends them in the order of those bounds. Being skipped must not delay that.
     if (!this.ears.boundingSphere) this.ears.computeBoundingSphere();
     this.body.visible = drawn;
+    for (const mesh of this.casters) mesh.castShadow = casting;
   }
 
   /**
@@ -1125,6 +1163,7 @@ export class HorseModel {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.detail.dispose();
     for (const item of this.disposables) item.dispose();
   }
 }

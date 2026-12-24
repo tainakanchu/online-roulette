@@ -262,7 +262,11 @@ export class Paddock {
   }
 
   dispose() {
-    this.walkers.forEach(walker => walker.groom.dispose());
+    for (const walker of this.walkers) {
+      walker.groom.dispose();
+      // 出ていく途中の馬はもう出走馬に数えられていないので、ここで片付けてもらう
+      walker.onLeft?.();
+    }
     this.walkersGroup.remove(this.shoeContacts.mesh);
     this.shoeContacts.dispose();
     this.group.traverse(object => {

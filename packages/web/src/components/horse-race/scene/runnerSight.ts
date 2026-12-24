@@ -1,5 +1,5 @@
 import { Frustum, Matrix4, Vector3, type Camera } from "three";
-import { SUN_DIRECTION } from "./standCanopy";
+import { LIP_PENUMBRA, standShadeMargin, SUN_DIRECTION } from "./standCanopy";
 
 // From the flying tail to a raised fist, a mounted runner stays within 2.5 m
 // of a point 1.4 m above its root in every gait. The half metre on top covers
@@ -9,6 +9,18 @@ export const RUNNER_RADIUS = 3;
 // The low sun carries the shadow of the cap 7 m along its rays on level
 // ground, and up to 8.8 m where the bank falls away outside the second turn.
 export const SHADOW_REACH = 10;
+
+const middle = new Vector3();
+
+/**
+ * In the shade of the stand a runner cannot throw a shadow. The roof has already stopped every ray that it could
+ * block, down to the ground behind it. That covers the field at the finish of a race on turf.
+ */
+export function isSheltered(root: Vector3) {
+  middle.copy(root).y += RUNNER_HEIGHT;
+  // Along the rays, the disc that the runner covers stretches by the sine of the height of the sun.
+  return standShadeMargin(middle) > RUNNER_RADIUS / SUN_DIRECTION.y + LIP_PENUMBRA;
+}
 
 /** Which runners matter to the cameras of one frame. Errs on the side of drawing. */
 export class RunnerSight {

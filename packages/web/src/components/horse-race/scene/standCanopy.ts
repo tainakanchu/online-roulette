@@ -31,6 +31,9 @@ const footprint = {
   bowZ: ((ROOF.sweep + sz * ROOF.rise) * depth) / ROOF.depth,
 };
 
+/** Half the width of the penumbra of the lip. */
+export const LIP_PENUMBRA = 0.46;
+
 // Signed distance at the metering point. The iris averages several lanes
 // while fragments use the much narrower penumbra of the actual lip.
 export function standShadeMargin(p: THREE.Vector3) {
@@ -49,14 +52,14 @@ const visibility = `
   }
 
   float standVisibility(vec3 p) {
-    if (p.z < ${gl(STANDS.front - 0.46)} || p.z > ${gl(footprint.front + footprint.bowZ + 5)}) return 1.0;
+    if (p.z < ${gl(STANDS.front - LIP_PENUMBRA)} || p.z > ${gl(footprint.front + footprint.bowZ + 5)}) return 1.0;
     vec2 point = p.xz + p.y * vec2(${gl(sx)}, ${gl(sz)});
     float u = (point.x - ${gl(footprint.center)}) / ${gl(ROOF.span)};
     // Invert the small sideways displacement caused by the rising lip.
     float t = u - (1.0 - u*u) * ${gl(footprint.bowX / ROOF.span)};
     float edge = ${gl(footprint.front)} + ${gl(footprint.bowZ)} * (1.0 - t*t);
     float inside = min(p.z - (${gl(STANDS.front)}), min((1.0 - abs(u)) * ${gl(ROOF.span)}, edge - point.y));
-    return 1.0 - smoothstep(-0.46, 0.46, inside);
+    return 1.0 - smoothstep(${gl(-LIP_PENUMBRA)}, ${gl(LIP_PENUMBRA)}, inside);
   }
 `;
 

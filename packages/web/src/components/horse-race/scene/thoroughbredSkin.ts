@@ -1,8 +1,11 @@
 import * as THREE from "three";
 import { neckReach } from "./horseBuild";
 import { gatherHamstring, glideShoulder, glideThigh, muscleTension, rollLimbJoint, rollUpperLeg } from "./horseMuscles";
-import { prepareSkin, sculptAuthoredSkins, unpackSkin } from "./horseSkinSculpt";
+import { prepareSkin, sculptAuthoredSkins, skinMesh, unpackSkin } from "./horseSkinSculpt";
 import { sculptHorseSkin } from "./horseSkinStore";
+import type { PackedLevels } from "./meshLevels";
+import { orderLevels } from "./meshLevelStore";
+import { setLevels } from "./runnerDetail";
 import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { barrel, neckShape, cannon, pastern, upperLeg, NECK_ANGLE, NECK_ROOT } from "./horseAnatomy";
@@ -173,6 +176,11 @@ export function loadHorseSkin() {
     .then(([high, low]) => {
       detailed = high;
       distant = low;
+      // The whole field shares them. The distant one takes the worker a quarter of the time, so it comes first.
+      for (const skin of [low, high]) {
+        const deliver = (built: PackedLevels[]) => built.forEach(levels => setLevels(skin, levels));
+        orderLevels(() => [skinMesh(skin)], deliver);
+      }
     })
     .catch(() => {
       // The small procedural skin also works if the authored asset is unavailable.

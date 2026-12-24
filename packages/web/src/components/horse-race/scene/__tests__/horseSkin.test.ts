@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import * as THREE from "three";
+import { MeshoptSimplifier } from "three/examples/jsm/libs/meshopt_simplifier.module.js";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { PackedSkin } from "../horseSkinSculpt";
+import type { PackedLevels, PackedMesh } from "../meshLevels";
 import { bakeHorseSkin, LIMBS } from "../thoroughbredSkin";
 
 vi.mock("../models", () => ({ loadModel: vi.fn() }));
@@ -40,18 +42,24 @@ async function openPage() {
   return { load, sculpt: await import("../horseSkinSculpt"), skins: await import("../thoroughbredSkin") };
 }
 
-/** Runs the real worker file on this thread and hands its buffers over like a browser. */
+/** Runs the real worker files on this thread and hands their buffers over like a browser. */
 class InlineWorker {
-  onmessage?: (event: { data: PackedSkin[] }) => void;
+  onmessage?: (event: { data: PackedSkin[] | PackedLevels[] }) => void;
   onerror?: () => void;
   static readonly terminate = vi.fn();
   readonly terminate = InlineWorker.terminate;
-  constructor() {
-    vi.stubGlobal("self", {
-      postMessage: (skins: PackedSkin[], options: { transfer: Transferable[] }) =>
-        this.onmessage?.({ data: structuredClone(skins, options) }),
-    });
-    void import("../horseSkin.worker");
+  private readonly scope: {
+    onmessage?: (event: { data: PackedMesh[] }) => void;
+    postMessage: (answer: PackedSkin[] | PackedLevels[], options: { transfer: Transferable[] }) => void;
+  } = { postMessage: (answer, options) => this.onmessage?.({ data: structuredClone(answer, options) }) };
+  private readonly booted: Promise<unknown>;
+  constructor({ href }: URL) {
+    vi.stubGlobal("self", this.scope);
+    this.booted = href.includes("meshLevels") ? import("../meshLevels.worker") : import("../horseSkin.worker");
+  }
+  postMessage(meshes: PackedMesh[]) {
+    const data = structuredClone(meshes);
+    void this.booted.then(() => this.scope.onmessage?.({ data }));
   }
 }
 
@@ -142,6 +150,76 @@ it("sends its numbers to the page in typed arrays only", async () => {
   const [high, low] = await sculpt.sculptAuthoredSkins();
   expect(plain([sculpt.packSkin(high), sculpt.packSkin(low)])).toEqual([]);
 });
+
+it("has both skins simplified once a picture is on the air, and leaves their own index alone", async () => {
+  vi.stubGlobal("Worker", InlineWorker);
+  const { sculpt, skins } = await openPage();
+  await skins.loadHorseSkin();
+  // The first horse does not wait for the levels.
+  expect(InlineWorker.terminate).toHaveBeenCalledTimes(1);
+  (await import("../meshLevelStore")).resumeLevels();
+  await vi.waitFor(() => expect(InlineWorker.terminate).toHaveBeenCalledTimes(2), 20_000);
+
+  const { RunnerDetail } = await import("../runnerDetail");
+  const horse = fit(skins);
+  const detail = new RunnerDetail(horse.skin);
+  const camera = new THREE.PerspectiveCamera(20, 1.7, 0.1, 5000);
+  const none = null as never;
+  for (const [i, expected] of (await sculpt.sculptAuthoredSkins()).entries()) {
+    horse.setProjectedHeight(i ? 1 : 1000);
+    const { geometry } = horse.skin;
+    const { count } = geometry.getAttribute("position");
+    let last = geometry.index!.count;
+    for (const distance of [15, 30, 60, 120, 240]) {
+      camera.position.z = distance;
+      camera.updateMatrixWorld();
+      detail.aim(camera, 1000, new THREE.Vector3());
+      horse.skin.onBeforeRender(none, none, camera, geometry, none, none);
+      const { index, drawRange } = geometry;
+      const drawn = Array.from(index!.array.slice(drawRange.start, drawRange.start + drawRange.count));
+      horse.skin.onAfterRender(none, none, camera, geometry, none, none);
+      expect(drawn.length).toBeGreaterThan(300);
+      expect(drawn.length).toBeLessThan(last);
+      expect(Math.max(...drawn)).toBeLessThan(count);
+      last = drawn.length;
+    }
+    expectSameGeometry(geometry, expected);
+    expect(geometry.drawRange).toEqual({ start: 0, count: Infinity });
+  }
+}, 30_000);
+
+it("keeps the skin behind a stretched fore leg in place while thinning it out", async () => {
+  const { sculpt } = await openPage();
+  const { buildLevels, LEVEL_ERRORS } = await import("../meshLevels");
+  await MeshoptSimplifier.ready;
+  const triangle = new THREE.Triangle(),
+    nearest = new THREE.Vector3();
+  for (const skin of await sculpt.sculptAuthoredSkins()) {
+    const { index, runs } = buildLevels(MeshoptSimplifier, sculpt.skinMesh(skin));
+    const mesh = new THREE.Mesh(skin);
+    const shape = (elbows: number) => {
+      mesh.morphTargetInfluences!.fill(elbows, 4, 6);
+      return Array.from({ length: skin.attributes.position.count }, (_, i) =>
+        mesh.getVertexPosition(i, new THREE.Vector3())
+      );
+    };
+    const folded = shape(0),
+      open = shape(1);
+    const patch = [...new Set(skin.index!.array)].filter(i => open[i].distanceTo(folded[i]) > 0.003);
+    expect(patch.length).toBeGreaterThan(150);
+    runs.slice(0, 3).forEach(([[{ start, count }]], level) => {
+      const gaps = patch.map(i => {
+        let gap = Infinity;
+        for (let t = start; t < start + count; t += 3) {
+          triangle.setFromPointsAndIndices(open, index[t], index[t + 1], index[t + 2]);
+          gap = Math.min(gap, triangle.closestPointToPoint(open[i], nearest).distanceTo(open[i]));
+        }
+        return gap;
+      });
+      expect(Math.max(...gaps)).toBeLessThan(2 * LEVEL_ERRORS[level]);
+    });
+  }
+}, 30_000);
 
 it("lets go of the renderer of a closed scene, but keeps what the next one would have to sample", async () => {
   vi.stubGlobal("Worker", InlineWorker);

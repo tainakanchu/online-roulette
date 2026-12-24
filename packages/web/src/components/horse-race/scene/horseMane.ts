@@ -693,6 +693,9 @@ function hairMesh(seed: number, material: THREE.MeshPhysicalMaterial, brow?: num
   const view = new THREE.Vector3(),
     side = new THREE.Vector3();
   let direction = 1;
+  // The simplified meshes (runnerDetail.ts) keep the same order, layer by layer.
+  part.userData.layers = stops;
+  part.userData.farSide = 0;
   part.onBeforeRender = (_, __, camera) => {
     view.setFromMatrixPosition(camera.matrixWorld).sub(side.setFromMatrixPosition(part.matrixWorld)).normalize();
     side.setFromMatrixColumn(part.matrixWorld, 2).normalize();
@@ -700,6 +703,7 @@ function hairMesh(seed: number, material: THREE.MeshPhysicalMaterial, brow?: num
     // side sway so a head-on lens doesn't change the order every stride.
     if (direction * view.dot(side) >= -0.1) return;
     direction *= -1;
+    part.userData.farSide = direction < 0 ? 1 : 0;
     const index = geometry.getIndex()!;
     const a = index.array;
     for (let layer = 1; layer < stops.length; layer++) {
