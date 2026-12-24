@@ -120,6 +120,7 @@
     "licenses": "Licenses",
     "licenseCourse": "Racecourse 3D background",
     "licenseTextures": "Spectator and horse textures",
+    "loadError": "Derby mode couldn't be loaded. Check your connection and reload the page.",
     "webglError": "Your browser does not support 3D graphics, so Derby mode can't be shown.",
     "needTwo": "Add at least 2 horses to race",
     "overflow": "Up to {{max}} horses can run ({{count}} scratched)",

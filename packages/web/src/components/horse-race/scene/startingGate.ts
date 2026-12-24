@@ -10,7 +10,7 @@ import { axleHeight, axleOffset, gateWheel } from "./gateWheel";
 import { GateContact } from "./gateContact";
 import { gateEnamel, gateFixtures, GATE_HEADER, NUMBER_PLATE } from "./gateFixtures";
 
-// スタートゲート（発馬機）。Blender で作ったモジュール（public/models/starting-gate.glb）を馬の頭数ぶん並べて組む。
+// スタートゲート（発馬機）。Blender で作ったモジュール（starting-gate.glb）を馬の頭数ぶん並べて組む。
 // glb を読み込む前や読み込めなかったときは、箱を組み合わせた簡易なゲートを使う。
 
 /** glb のモジュールは馬房の幅 1.7 で作ってあり、頭数に合わせて幅方向（z）だけ伸び縮みさせる */

@@ -2,6 +2,12 @@
   margin-top: 4px;
 }
 
+/* パネルの幅は中身で決まる。チャンクを待つ間は中身が少なくて縮むので、届いた後と同じ幅まで広げておく */
+#root:has(.horse-race) {
+  flex-grow: 1;
+  max-width: 640px;
+}
+
 /* ===== Controls ===== */
 .race-controls {
   display: flex;

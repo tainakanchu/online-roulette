@@ -5,7 +5,7 @@ import { loadModel, takeNode, type ModelNode, type ModelPart } from "./models";
 import { createPigeonFeatherDetail } from "./pigeonTextures";
 
 // 走路に降りているドバトの群れ。餌をついばんだり歩いたりしていて、馬群が近づくと一斉に飛び立つ。
-// 鳩は Blender で作った public/models/pigeon.glb。頭・翼・尾は関節ごとに別の部品なので、
+// 鳩は Blender で作った pigeon.glb。頭・翼・尾は関節ごとに別の部品なので、
 // 部品ごとに InstancedMesh にまとめ、毎フレーム鳩ごとの姿勢（ついばむ・歩く・羽ばたく）から部品の行列を作る。
 // glb の部品は +X が前（くちばしの向き）、+Y が上、+Z が左。
 

@@ -51,7 +51,7 @@ import { createRustyMetalMaterial } from "./rust";
 import { BUMP_GLSL, COURSE_UNIFORMS_GLSL, SKY_GLSL, type CourseUniforms } from "./surfaceCommon";
 
 // コース全般の備品・車両・植栽・係員（JRA の競馬場で見かけるもの）。
-// Blender で作った public/models/course-extras.glb のノードを、シーン側のマテリアルに差し替えて置く。
+// Blender で作った course-extras.glb のノードを、シーン側のマテリアルに差し替えて置く。
 // 同じノードを何か所にも置くので、マテリアルごとに InstancedMesh にまとめる（置く数が増えても描画の呼び出しは増えない）。
 // glb のノードは +X が前（車両の進行方向・人の向き）、原点は接地面の中心。
 //
