@@ -24,6 +24,8 @@ i18n
     fallbackLng: "ja",
     supportedLngs: ["ja", "en", "zh-TW", "zh-HK", "id"],
     load: "currentOnly",
+    // 空文字の訳（en / id の race.vision.raceSuffix）を「訳なし」扱いにせず、そのまま空で表示する
+    returnEmptyString: true,
     interpolation: {
       escapeValue: false,
     },
