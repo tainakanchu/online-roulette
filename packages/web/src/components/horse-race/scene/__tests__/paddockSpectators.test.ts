@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import * as THREE from "three";
 import { addTerraceSpectators, jacketPanels, spectatorGeometry } from "../paddockSpectators";
+import { createInstanceRecorder } from "./instanceRecorder";
 
 const daylight = {
   uCloudCover: { value: 0.4 },
@@ -51,12 +52,13 @@ function buildCrowd() {
   });
   let seed = 937;
   const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
-  addTerraceSpectators(
+  const uTime = { value: 0 };
+  const update = addTerraceSpectators(
     crowd,
     viewers,
     {
       ...daylight,
-      uTime: { value: 0 },
+      uTime,
       uAmp: { value: 0.035 },
       uFinishSeconds: { value: -100 },
     },
@@ -66,7 +68,7 @@ function buildCrowd() {
     (child): child is THREE.InstancedMesh =>
       child instanceof THREE.InstancedMesh && child.geometry.hasAttribute("motion")
   );
-  return { crowd, batches, viewers };
+  return { crowd, batches, viewers, uTime, update };
 }
 
 it("keeps the near crowd facing the ring from the straight through the bend", () => {
@@ -212,4 +214,60 @@ it("tracks a passing horse with a delayed camera lift and relaxes after it leave
   move(0, -34, 60); // A horse behind the terrace must not attract the lens.
   expect(pose.getZ(0)).toBeLessThan(0.1);
   crowd.dispose();
+});
+
+it("submits the figures in the frame only, each with their own face, clothes and gaze", () => {
+  const { crowd, batches, uTime, update } = buildCrowd();
+  const names = ["motion", "portrait", "trousers", "crowdLight", "focusPose"];
+  const matrix = new THREE.Matrix4(),
+    frustum = new THREE.Frustum();
+  const figures = batches.flatMap(({ geometry, instanceMatrix, instanceColor }) => {
+    geometry.computeBoundingBox();
+    const attributes = names.map(name => geometry.getAttribute(name));
+    return Array.from({ length: instanceMatrix.count }, (_, i) => ({
+      x: instanceMatrix.array[i * 16 + 12],
+      box: geometry.boundingBox!.clone().applyMatrix4(matrix.fromArray(instanceMatrix.array, i * 16)),
+      read: () => [
+        ...instanceMatrix.array.slice(i * 16, i * 16 + 16),
+        ...instanceColor!.array.slice(i * 3, i * 3 + 3),
+        ...attributes.flatMap(({ array }) => Array.from(array.slice(i * 4, i * 4 + 4))),
+      ],
+    }));
+  });
+  expect(new Set(figures.map(({ x }) => x)).size).toBe(figures.length);
+  const scene = new THREE.Scene();
+  scene.add(crowd);
+  const recorder = createInstanceRecorder(["instanceColor", ...names]);
+  const camera = new THREE.PerspectiveCamera(12, 16 / 9, 0.1, 200);
+  camera.position.set(-10, 5.25, 0);
+  const position = new THREE.Vector3(0, 0, -18);
+  let seen = 0;
+  for (let frame = 0; frame < 60; frame++) {
+    uTime.value = frame / 20;
+    position.x = 4 - frame * 0.6;
+    update(1 / 20, [{ horse: { root: { position } } }], new THREE.Vector3());
+    camera.lookAt(position.x, 1.2, -20);
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    const drawn = new Set<number>();
+    for (const { count, read } of recorder.render(scene, camera).draws) {
+      // Skip the sprite crowd and the shadows on the ground.
+      if (!read("portrait", 0)[0]) continue;
+      for (let slot = 0; slot < count; slot++) {
+        const place = read("instanceMatrix", slot);
+        drawn.add(place[12]);
+        expect([
+          ...place,
+          ...read("instanceColor", slot).slice(0, 3),
+          ...names.flatMap(name => read(name, slot)),
+        ]).toEqual(figures.find(({ x }) => x === place[12])!.read());
+      }
+    }
+    for (const { x, box } of figures) if (frustum.intersectsBox(box)) expect(drawn).toContain(x);
+    expect(drawn.size).toBeLessThan(figures.length / 2);
+    seen += drawn.size;
+  }
+  expect(seen).toBeGreaterThan(400);
+  crowd.dispose();
+  recorder.renderer.dispose();
 });

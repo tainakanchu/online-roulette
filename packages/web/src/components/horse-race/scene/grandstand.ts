@@ -11,6 +11,7 @@ import {
 } from "./stands";
 import { pavilionSpectators } from "./pavilionSpectators";
 import { cullStaticBatch } from "./staticBatch";
+import { cullPatches } from "./instanceCulling";
 import { createRaceViewers } from "./raceSpectators";
 import { addCrowdShadows, bakeCrowdLight } from "./crowdLight";
 import { receiveStandShadow, ROOF, STANDS, standShadeMargin } from "./standCanopy";
@@ -525,13 +526,15 @@ export function createGrandstand(
     people.setColorAt(i, colors[i]);
   });
   addCrowdShadows(people, apronStart);
-  cullStaticBatch(people, 1.1);
   const { models, portraits } = pavilionSpectators(groundAt);
   const frontRow = own(
     createRaceViewers([...foreground, ...nearby], crowdMaterial.map!, crowdUniforms, apronY, models)
   );
   bakeCrowdLight(uniforms.uSunDir.value, people, frontRow.batches);
   shelterSpectators(uniforms.uSunDir.value, people, frontRow.batches);
+  // Row after row, nearly everyone is stored ahead of the last person in the
+  // frame. Trimming the end, as for the infield below, would save little.
+  cullPatches(people, 36, 1.1);
   group.add(people, frontRow.group);
 
   // Keep the infield spectators in their own, independently culled batch.

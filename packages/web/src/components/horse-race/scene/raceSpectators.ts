@@ -7,7 +7,7 @@ import { raceViewerShape, stance, viewerFoot } from "./raceViewerShape";
 import { createSceneryShade } from "./sceneryShade";
 import { STANDS, standShadeMargin } from "./standCanopy";
 import { CROWD_LIGHT_VERTEX } from "./crowdLight";
-import { cullStaticBatch } from "./staticBatch";
+import { cullInstances } from "./instanceCulling";
 import {
   assignRaceLooks,
   gestures,
@@ -1112,7 +1112,11 @@ export function createRaceViewers(
   const shade = new THREE.Object3D();
   const shape = new THREE.Object3D(),
     tint = new THREE.Color();
-  const updates: (() => void)[] = [];
+  const motion: THREE.InstancedBufferAttribute[] = [];
+  // Only the viewers in the frame are posed, as a camera comes to draw them.
+  // Hold the moment of the update until then: the clock of the finish moves
+  // on in between, and a second camera must find everyone in the same pose.
+  const moment = { time: 0, leadX: 0, leadZ: 0, excitement: 0, finish: 0 };
   const batches: THREE.InstancedMesh[] = [];
   const infieldBatches: THREE.InstancedMesh[] = [];
   let seed = 1806,
@@ -1192,26 +1196,23 @@ export function createRaceViewers(
         shadow.setMatrixAt(count++, shade.matrix);
       }
     });
-    const field = uniforms.uField.value;
-    updates.push(() => {
-      for (let i = 0; i < people.length; i++) {
-        sampleRaceViewer(
-          people[i],
-          uniforms.uTime.value,
-          field.x,
-          field.y,
-          uniforms.uAmp.value * 8.9,
-          uniforms.uFinishSeconds.value,
-          pose.array as Float32Array,
-          mood.array as Float32Array,
-          i * 4
-        );
-      }
-      pose.needsUpdate = mood.needsUpdate = true;
-    });
+    motion.push(pose, mood);
     mesh.computeBoundingSphere();
     mesh.boundingSphere!.radius += 0.65;
-    cullStaticBatch(mesh, 0.8);
+    // A photographer's lens swings up to 0.59 m clear of the resting pose.
+    cullInstances(mesh, 0.8, i => {
+      sampleRaceViewer(
+        people[i],
+        moment.time,
+        moment.leadX,
+        moment.leadZ,
+        moment.excitement,
+        moment.finish,
+        pose.array as Float32Array,
+        mood.array as Float32Array,
+        i * 4
+      );
+    });
     group.add(mesh);
     (people[0].infield ? infieldBatches : batches).push(mesh);
     resources.push(geometry, mesh);
@@ -1239,7 +1240,13 @@ export function createRaceViewers(
     batches,
     infieldBatches,
     update() {
-      for (const update of updates) update();
+      const { uTime, uField, uAmp, uFinishSeconds } = uniforms;
+      moment.time = uTime.value;
+      moment.leadX = uField.value.x;
+      moment.leadZ = uField.value.y;
+      moment.excitement = uAmp.value * 8.9;
+      moment.finish = uFinishSeconds.value;
+      for (const attribute of motion) attribute.needsUpdate = true;
     },
     dispose() {
       for (const resource of resources) resource.dispose();

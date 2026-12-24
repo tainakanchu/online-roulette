@@ -4,6 +4,7 @@ import * as THREE from "three";
 import { createSceneryShade } from "./sceneryShade";
 import type { StadiumShape } from "../../../utils/paddock";
 import { addTerraceSpectators, coats } from "./paddockSpectators";
+import { cullPatches } from "./instanceCulling";
 import { NOISE_GLSL } from "./surfaceCommon";
 
 // Four existing 2 m deep concrete steps, with radial access aisles and a
@@ -369,5 +370,6 @@ export function createPaddockViewers(spots: PaddockViewer[], random: () => numbe
   mesh.add(shade);
   mesh.addEventListener("dispose", () => shade.dispose());
   const update = addTerraceSpectators(mesh, near, uniforms, random);
+  cullPatches(mesh, 36, 1.1);
   return { mesh, material, update };
 }

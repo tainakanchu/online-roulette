@@ -11,7 +11,7 @@ const frustum = new THREE.Frustum();
 export function cullStaticBatch(mesh: THREE.InstancedMesh, padding: number) {
   const count = mesh.count;
   // Test individual rail sections when possible, and cap the number of
-  // tests for the several thousand sprites in the upper stands.
+  // tests for a larger batch like the sprites in the infield.
   const step = Math.max(1, Math.ceil(count / 320));
   const sections: THREE.Box3[] = [];
   const matrix = new THREE.Matrix4();
