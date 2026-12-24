@@ -1,0 +1,447 @@
+.real-roulette {
+  margin-bottom: 14px;
+  text-align: center;
+}
+
+.real-roulette-notice {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: #ffd23f;
+}
+
+/* ===== 3D の盤 ===== */
+.real-roulette-stage {
+  position: relative;
+  /* コンテナより少し横に張り出して迫力を出す */
+  margin: 0 -12px;
+  overflow: hidden;
+  background: #0b0714;
+  border-radius: 18px;
+  box-shadow:
+    0 0 0 2px rgba(232, 176, 74, 0.55),
+    0 14px 40px rgba(0, 0, 0, 0.5);
+  isolation: isolate;
+}
+
+.real-roulette-screen {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+}
+
+.real-roulette-view {
+  position: absolute;
+  inset: 0;
+}
+
+.real-roulette-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 48%, transparent 52%, rgba(6, 2, 14, 0.6) 100%);
+}
+
+/* スローの間は周りを落として、球に目を集める */
+.real-roulette-vignette::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+  background: radial-gradient(circle at 50% 48%, transparent 34%, rgba(30, 0, 12, 0.82) 100%);
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.real-roulette-stage.is-slow .real-roulette-vignette::after {
+  opacity: 1;
+}
+
+.real-roulette-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  text-shadow: 0 1px 6px #000;
+  background: rgba(11, 7, 20, 0.6);
+}
+
+.real-roulette-mute {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  font-size: 17px;
+  cursor: pointer;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 50%;
+}
+
+.real-roulette-mute:focus-visible,
+.real-roulette-launch:focus-visible,
+.real-roulette-replay:focus-visible {
+  outline: 3px solid #fff;
+  outline-offset: 3px;
+}
+
+/* ===== テロップ ===== */
+.real-roulette-telop {
+  position: absolute;
+  top: 13%;
+  left: 50%;
+  z-index: 5;
+  width: max-content;
+  max-width: 88%;
+  padding: 0 8px;
+  overflow: hidden;
+  font-size: clamp(24px, 8vw, 46px);
+  font-weight: 700;
+  line-height: 1.2;
+  color: #fff;
+  text-overflow: ellipsis;
+  letter-spacing: 1px;
+  white-space: nowrap;
+  pointer-events: none;
+  -webkit-text-stroke: 7px #2a0611;
+  paint-order: stroke fill;
+  transform: translateX(-50%);
+  animation: rrTelop 0.28s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+.real-roulette-telop.is-stall,
+.real-roulette-telop.is-drop,
+.real-roulette-telop.is-hop {
+  font-size: clamp(20px, 6.4vw, 36px);
+}
+
+/* 周回中の球は縁を回るので、何も通らない中央に出す */
+.real-roulette-telop.is-stall {
+  top: 42%;
+}
+
+.real-roulette-telop.is-reach {
+  color: #ffd23f;
+}
+
+.real-roulette-telop.is-spill {
+  font-size: clamp(18px, 5.6vw, 32px);
+  color: #9fe3ff;
+  /* 長い名前では折り返す。末尾を省くと、肝心の「こぼれた」が消える */
+  white-space: normal;
+  text-wrap: balance;
+}
+
+.real-roulette-telop.is-hot {
+  font-size: clamp(36px, 12vw, 68px);
+  color: #ff4530;
+  -webkit-text-stroke: 9px #fff1b8;
+}
+
+@keyframes rrTelop {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) scale(1.7);
+  }
+}
+
+/* ===== 当選の名前（盤の上に大きく出してから、下の札に収まる） ===== */
+.real-roulette-reveal {
+  position: absolute;
+  top: 4%;
+  right: 0;
+  left: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 10px 14px 16px;
+  overflow: hidden;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, rgba(18, 2, 12, 0.92) 14% 86%, transparent);
+  animation: rrReveal 2.4s both;
+}
+
+.real-roulette-rays {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: -1;
+  width: 170%;
+  aspect-ratio: 1;
+  background: repeating-conic-gradient(rgba(255, 200, 60, 0.42) 0 7deg, transparent 7deg 15deg);
+  mask-image: radial-gradient(circle, #000 8%, transparent 60%);
+  transform: translate(-50%, -50%);
+  animation: rrRays 26s linear infinite;
+}
+
+.real-roulette-reveal-title {
+  font-size: clamp(22px, 6.6vw, 40px);
+  font-weight: 700;
+  line-height: 1.2;
+  color: #ffd23f;
+  letter-spacing: 3px;
+  -webkit-text-stroke: 6px #6d0a1c;
+  paint-order: stroke fill;
+}
+
+.real-roulette-reveal-name {
+  display: -webkit-box;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: clamp(42px, 14vw, 84px);
+  font-weight: 700;
+  line-height: 1.16;
+  color: #fff;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  -webkit-text-stroke: 8px #b3122a;
+  paint-order: stroke fill;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.real-roulette-reveal-name.is-long {
+  font-size: clamp(24px, 7vw, 44px);
+}
+
+@keyframes rrReveal {
+  0% {
+    opacity: 0;
+    transform: scale(1.8);
+  }
+
+  12% {
+    opacity: 1;
+    transform: scale(0.96);
+  }
+
+  17%,
+  80% {
+    opacity: 1;
+    transform: none;
+  }
+
+  100% {
+    opacity: 0;
+    transform: translateY(70%) scale(0.5);
+  }
+}
+
+@keyframes rrRays {
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+/* ===== 画面の下の帯: 操作の説明 / 球の下のポケット / 当選 ===== */
+.real-roulette-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 84px;
+  background: linear-gradient(180deg, #2a1520, #140a14);
+  border-top: 2px solid rgba(232, 176, 74, 0.55);
+}
+
+.real-roulette-plate,
+.real-roulette-winner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 16px 6px;
+  color: #fff;
+}
+
+.real-roulette-plate {
+  background: linear-gradient(180deg, #2c2736, #0e0c14);
+}
+
+.real-roulette-plate[hidden] {
+  display: none;
+}
+
+.real-roulette-plate[data-color="red"] {
+  background: linear-gradient(180deg, #cf1f32, #860b18);
+}
+
+.real-roulette-plate[data-color="green"] {
+  background: linear-gradient(180deg, #12924f, #06522b);
+}
+
+.real-roulette-plate-label {
+  font-size: 12px;
+  letter-spacing: 1px;
+  color: rgba(255, 255, 255, 0.82);
+}
+
+.real-roulette-plate-name {
+  width: 100%;
+  min-height: 1.3em;
+  overflow: hidden;
+  font-size: clamp(22px, 6.4vw, 34px);
+  font-weight: 700;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.real-roulette-winner {
+  color: #3a1605;
+  background: linear-gradient(180deg, #ffefb8, #ffcb42 55%, #e79f17);
+}
+
+/* 盤の上の大きな名前が下りてくるのに合わせて現れる */
+.real-roulette-winner.is-docking > * {
+  animation: rrWinner 0.4s 1.95s both cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+.real-roulette-winner-label {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 3px;
+}
+
+.real-roulette-winner-name {
+  display: -webkit-box;
+  width: 100%;
+  overflow: hidden;
+  font-size: clamp(26px, 8vw, 42px);
+  font-weight: 700;
+  line-height: 1.18;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+}
+
+.real-roulette-winner-name.is-long {
+  font-size: clamp(17px, 5vw, 23px);
+  -webkit-line-clamp: 2;
+}
+
+@keyframes rrWinner {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+.real-roulette-replay-mark {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  padding: 3px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: #fff;
+  background: rgba(200, 20, 40, 0.85);
+  border-radius: 6px;
+}
+
+/* ===== 操作 ===== */
+.real-roulette-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.real-roulette-launch {
+  position: relative;
+  min-width: min(240px, 100%);
+  padding: 15px 36px;
+  overflow: hidden;
+  font-family: inherit;
+  font-size: 21px;
+  font-weight: 700;
+  color: #fff;
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  background: linear-gradient(180deg, #d8233a, #8f0b1c);
+  border: 2px solid #f0c364;
+  border-radius: 999px;
+  box-shadow:
+    0 5px 0 #5a0712,
+    0 12px 26px rgba(0, 0, 0, 0.4);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.real-roulette-launch.is-charging {
+  box-shadow:
+    0 2px 0 #5a0712,
+    0 6px 16px rgba(0, 0, 0, 0.4);
+  transform: translateY(3px);
+}
+
+.real-roulette-launch:disabled {
+  color: rgba(255, 255, 255, 0.6);
+  cursor: not-allowed;
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.2);
+  box-shadow: none;
+}
+
+.real-roulette-gauge {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #ff9d1f, #ffd84a);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.real-roulette-launch-label {
+  position: relative;
+  text-shadow: 0 1px 4px rgba(60, 0, 8, 0.9);
+}
+
+.real-roulette-replay {
+  padding: 13px 22px;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 999px;
+}
+
+.real-roulette-hint {
+  margin: 0;
+  padding: 0 14px;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .real-roulette-telop,
+  .real-roulette-reveal,
+  .real-roulette-rays,
+  .real-roulette-winner.is-docking > * {
+    animation: none;
+  }
+
+  .real-roulette-vignette::after {
+    transition: none;
+  }
+}

@@ -27,7 +27,8 @@
     "roulette": "ルーレット",
     "grouping": "グループ",
     "battle": "バトル",
-    "horseRace": "競馬"
+    "horseRace": "競馬",
+    "pachinko": "パチンコ"
   },
   "grouping": {
     "groupCount": "グループ数:",
@@ -69,6 +70,53 @@
     "clear": "クリア",
     "leading": "首位",
     "go": "GO!"
+  },
+  "wheelStyle": {
+    "label": "ルーレットの種類",
+    "simple": "シンプル",
+    "real": "ガチ"
+  },
+  "ballGame": {
+    "mute": "音を消す",
+    "unmute": "音を出す",
+    "replay": "もう一度見る",
+    "holdToLaunch": "長押しでパワーをためて、離すと発射",
+    "needOptions": "選択肢を追加すると遊べます",
+    "overflow": "使えるのは{{max}}個までです（{{count}}個は除外）",
+    "loading": "台を準備中…",
+    "webglError": "3D 表示に対応していないブラウザのため、このゲームを表示できません。",
+    "simulationError": "うまく動かせませんでした。もう一度お試しください",
+    "rebuilt": "表示が途切れたため、台を組み直しました"
+  },
+  "realRoulette": {
+    "title": "ガチルーレット",
+    "launch": "回す",
+    "release": "離して投げる！",
+    "rolling": "回転中…",
+    "under": "球の下",
+    "stall": "失速…",
+    "drop": "落ちるぞ…！",
+    "reach": "入るか!?",
+    "hop": "まだ決まらない！",
+    "spill": "{{name}} からこぼれた！",
+    "hot": "激アツ!!",
+    "win": "当たり！",
+    "winner": "当選"
+  },
+  "pachinko": {
+    "launch": "打ち出し",
+    "stage": "クルーン突入",
+    "finalStage": "最終クルーン突入",
+    "reach": "リーチ",
+    "hot": "激アツ",
+    "nearMiss": "惜しい！",
+    "again": "もう一球！",
+    "jackpot": "大当たり",
+    "streak": "{{count}}連チャン！",
+    "near": "球の近く",
+    "survivors": "残った顔ぶれ",
+    "group": "{{number}}組",
+    "power": "打ち出しの強さ"
   },
   "race": {
     "distance": "距離",

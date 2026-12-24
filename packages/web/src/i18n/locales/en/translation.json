@@ -27,7 +27,8 @@
     "roulette": "Roulette",
     "grouping": "Groups",
     "battle": "Battle",
-    "horseRace": "Derby"
+    "horseRace": "Derby",
+    "pachinko": "Pachinko"
   },
   "grouping": {
     "groupCount": "Groups:",
@@ -69,6 +70,53 @@
     "clear": "Clear",
     "leading": "Leading",
     "go": "GO!"
+  },
+  "wheelStyle": {
+    "label": "Roulette type",
+    "simple": "Simple",
+    "real": "Real"
+  },
+  "ballGame": {
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "replay": "Watch replay",
+    "holdToLaunch": "Hold to charge, release to launch",
+    "needOptions": "Add some options to play",
+    "overflow": "Up to {{max}} options can play ({{count}} left out)",
+    "loading": "Setting up the table…",
+    "webglError": "Your browser does not support 3D graphics, so this game can't be shown.",
+    "simulationError": "That didn't work. Please try again",
+    "rebuilt": "The display was interrupted, so the table was set up again"
+  },
+  "realRoulette": {
+    "title": "Real Roulette",
+    "launch": "Spin",
+    "release": "Let go!",
+    "rolling": "Rolling…",
+    "under": "Under the ball",
+    "stall": "Slowing down…",
+    "drop": "It's dropping…",
+    "reach": "Is this it?",
+    "hop": "Not settled yet!",
+    "spill": "Bounced out of {{name}}!",
+    "hot": "Too close to call!",
+    "win": "Winner!",
+    "winner": "Winner"
+  },
+  "pachinko": {
+    "launch": "Launch",
+    "stage": "Into the dish!",
+    "finalStage": "Final dish!",
+    "reach": "Closing in",
+    "hot": "So hot!",
+    "nearMiss": "So close!",
+    "again": "One more ball!",
+    "jackpot": "JACKPOT",
+    "streak": "{{count}} in a row!",
+    "near": "Near the ball",
+    "survivors": "Still in it",
+    "group": "Group {{number}}",
+    "power": "Launch power"
   },
   "race": {
     "distance": "Distance",

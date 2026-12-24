@@ -19,7 +19,7 @@
 
   .mode-switcher-tab {
     font-size: 13px;
-    padding: 10px 8px;
+    padding: 10px 6px;
   }
 
   .result-value {
@@ -59,15 +59,24 @@
   }
 }
 
-/* モードタブが 4 つになったので極小画面では詰める */
-@media screen and (max-width: 420px) {
+/* モードタブが 5 つあるので、狭い画面ではアイコンを文字の上に積む */
+@media screen and (max-width: 520px) {
   .mode-switcher {
     gap: 2px;
     padding: 4px;
+    border-radius: 20px;
   }
 
   .mode-switcher-tab {
-    font-size: 12px;
-    padding: 9px 4px;
+    flex-direction: column;
+    gap: 3px;
+    padding: 8px 2px;
+    font-size: 11px;
+    line-height: 1.3;
+    border-radius: 16px;
+  }
+
+  .mode-switcher-icon {
+    font-size: 18px;
   }
 }

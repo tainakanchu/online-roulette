@@ -27,7 +27,8 @@
     "roulette": "Roulette",
     "grouping": "Grup",
     "battle": "Pertarungan",
-    "horseRace": "Pacuan"
+    "horseRace": "Pacuan",
+    "pachinko": "Pachinko"
   },
   "grouping": {
     "groupCount": "Jumlah grup:",
@@ -69,6 +70,53 @@
     "clear": "Hapus",
     "leading": "Memimpin",
     "go": "GO!"
+  },
+  "wheelStyle": {
+    "label": "Jenis roulette",
+    "simple": "Sederhana",
+    "real": "Realistis"
+  },
+  "ballGame": {
+    "mute": "Matikan suara",
+    "unmute": "Nyalakan suara",
+    "replay": "Tonton ulang",
+    "holdToLaunch": "Tahan untuk mengisi tenaga, lepas untuk meluncurkan",
+    "needOptions": "Tambahkan pilihan untuk mulai bermain",
+    "overflow": "Maksimal {{max}} pilihan ({{count}} tidak diikutkan)",
+    "loading": "Menyiapkan permainan…",
+    "webglError": "Browser Anda tidak mendukung grafis 3D, jadi permainan ini tidak dapat ditampilkan.",
+    "simulationError": "Terjadi kesalahan. Silakan coba lagi",
+    "rebuilt": "Tampilan terputus, jadi permainan disiapkan ulang"
+  },
+  "realRoulette": {
+    "title": "Roulette Realistis",
+    "launch": "Putar",
+    "release": "Lepaskan!",
+    "rolling": "Berputar…",
+    "under": "Di bawah bola",
+    "stall": "Melambat…",
+    "drop": "Bolanya mulai jatuh…",
+    "reach": "Masuk tidak, ya?",
+    "hop": "Belum pasti!",
+    "spill": "Terpental dari {{name}}!",
+    "hot": "Menegangkan!!",
+    "win": "Kena!",
+    "winner": "Pemenang"
+  },
+  "pachinko": {
+    "launch": "Luncurkan",
+    "stage": "Masuk ke piringan!",
+    "finalStage": "Piringan terakhir!",
+    "reach": "Hampir jatuh",
+    "hot": "Panas!",
+    "nearMiss": "Nyaris!",
+    "again": "Satu bola lagi!",
+    "jackpot": "JACKPOT",
+    "streak": "{{count}} kali berturut-turut!",
+    "near": "Dekat bola",
+    "survivors": "Masih bertahan",
+    "group": "Grup {{number}}",
+    "power": "Tenaga peluncuran"
   },
   "race": {
     "distance": "Jarak",

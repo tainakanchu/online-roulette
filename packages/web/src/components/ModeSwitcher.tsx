@@ -1,7 +1,15 @@
 import { type FC } from "react";
 import { useTranslation } from "react-i18next";
 
-export type AppMode = "roulette" | "grouping" | "battle" | "horseRace";
+export type AppMode = "roulette" | "grouping" | "battle" | "horseRace" | "pachinko";
+
+const TABS: readonly { mode: AppMode; icon: string }[] = [
+  { mode: "roulette", icon: "🎯" },
+  { mode: "grouping", icon: "👥" },
+  { mode: "battle", icon: "⚔️" },
+  { mode: "horseRace", icon: "🏇" },
+  { mode: "pachinko", icon: "🎰" },
+];
 
 interface ModeSwitcherProps {
   mode: AppMode;
@@ -14,38 +22,21 @@ export const ModeSwitcher: FC<ModeSwitcherProps> = ({ mode, onChange, disabled =
 
   return (
     <div className="mode-switcher">
-      <button
-        type="button"
-        className={`mode-switcher-tab ${mode === "roulette" ? "active" : ""}`}
-        onClick={() => onChange("roulette")}
-        disabled={disabled}
-      >
-        🎯 {t("mode.roulette")}
-      </button>
-      <button
-        type="button"
-        className={`mode-switcher-tab ${mode === "grouping" ? "active" : ""}`}
-        onClick={() => onChange("grouping")}
-        disabled={disabled}
-      >
-        👥 {t("mode.grouping")}
-      </button>
-      <button
-        type="button"
-        className={`mode-switcher-tab ${mode === "battle" ? "active" : ""}`}
-        onClick={() => onChange("battle")}
-        disabled={disabled}
-      >
-        ⚔️ {t("mode.battle")}
-      </button>
-      <button
-        type="button"
-        className={`mode-switcher-tab ${mode === "horseRace" ? "active" : ""}`}
-        onClick={() => onChange("horseRace")}
-        disabled={disabled}
-      >
-        🏇 {t("mode.horseRace")}
-      </button>
+      {TABS.map(tab => (
+        <button
+          key={tab.mode}
+          type="button"
+          className={`mode-switcher-tab ${mode === tab.mode ? "active" : ""}`}
+          onClick={() => onChange(tab.mode)}
+          disabled={disabled}
+          aria-pressed={mode === tab.mode}
+        >
+          <span className="mode-switcher-icon" aria-hidden="true">
+            {tab.icon}
+          </span>
+          <span>{t(`mode.${tab.mode}`)}</span>
+        </button>
+      ))}
     </div>
   );
 };

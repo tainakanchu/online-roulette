@@ -21,12 +21,13 @@ interface Particle {
 /**
  * パネルを覆う <canvas> に紙吹雪を噴き上げるフック。
  * 勝利演出（ルーレット当選・グループ分け完了・バトル勝者）で fire() を呼ぶ。
+ * 中央の文字に重ねたくないときは fire("sides") で両脇から上げる。
  */
 export const useConfetti = () => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rafRef = useRef<number | undefined>(undefined);
 
-  const fire = useCallback(() => {
+  const fire = useCallback((from: "center" | "sides" = "center") => {
     const canvas = canvasRef.current;
     if (!canvas || !canvas.parentElement) return;
 
@@ -41,10 +42,14 @@ export const useConfetti = () => {
 
     const particles: Particle[] = [];
     for (let i = 0; i < PARTICLE_COUNT; i += 1) {
+      const side = i % 2 ? 1 : -1;
+      const origin =
+        from === "center"
+          ? { x: width / 2 + (Math.random() - 0.5) * 140, vx: (Math.random() - 0.5) * 10 }
+          : { x: width / 2 + side * (width / 2 - Math.random() * 20), vx: -side * Math.random() * 5 };
       particles.push({
-        x: width / 2 + (Math.random() - 0.5) * 140,
+        ...origin,
         y: height * 0.42 + (Math.random() - 0.5) * 50,
-        vx: (Math.random() - 0.5) * 10,
         vy: Math.random() * -12 - 4,
         g: 0.3 + Math.random() * 0.14,
         rot: Math.random() * Math.PI * 2,

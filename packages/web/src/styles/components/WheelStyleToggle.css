@@ -1,0 +1,66 @@
+.wheel-style-toggle {
+  display: flex;
+  width: fit-content;
+  min-width: 0;
+  margin: 0 auto 18px;
+  padding: 4px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+
+/* 読み上げにだけ使う */
+.wheel-style-legend,
+.wheel-style-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.wheel-style-option {
+  position: relative;
+  cursor: pointer;
+}
+
+.wheel-style-text {
+  display: block;
+  min-width: 96px;
+  padding: 8px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.6);
+  border-radius: 999px;
+  transition:
+    color 0.25s,
+    background 0.25s;
+}
+
+.wheel-style-option:hover .wheel-style-input:not(:checked):enabled + .wheel-style-text {
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.wheel-style-input:checked + .wheel-style-text {
+  color: #1d0f3d;
+  background: #ffd23f;
+}
+
+.wheel-style-input:focus-visible + .wheel-style-text {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.wheel-style-toggle:disabled {
+  opacity: 0.6;
+}
+
+.wheel-style-toggle:disabled .wheel-style-option {
+  cursor: not-allowed;
+}

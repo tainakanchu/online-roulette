@@ -2,6 +2,7 @@
 
 export const QUERY_KEYS = {
   mode: "mode",
+  wheel: "wheel",
   distance: "distance",
   surface: "surface",
   going: "going",
