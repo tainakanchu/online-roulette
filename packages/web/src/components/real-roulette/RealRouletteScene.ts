@@ -63,7 +63,7 @@ export interface SceneListener {
   onPocket(slot: number): void;
   onCue(cue: SpinCue, isReplay: boolean): void;
   onSlowMotion(active: boolean): void;
-  /** 再生が確定の場面に達した */
+  /** 確定の余韻が終わり、結果を見せるとき */
   onSettled(isReplay: boolean): void;
   /** 描画が止まり、戻らなかった。シーンを作り直すこと */
   onContextGone(): void;
@@ -83,7 +83,11 @@ interface Playing {
   alignFrom: number;
   alignSpeed: number;
   alignSeconds: number;
+  /** 球がもうポケットから出られない */
   settled: boolean;
+  /** 確定してから結果を見せるまでの残り（秒）。球が落ち着くのを黙って見せる */
+  revealIn: number;
+  revealed: boolean;
   /** 軌跡が終わった後に惰性で回った角度と、その速さ */
   coast: number;
   coastOmega: number;
@@ -289,7 +293,7 @@ export class RealRouletteScene {
     this.charge = power;
   }
 
-  start(spin: SpinResult, plan: SpinPlan) {
+  start(spin: SpinResult, plan: SpinPlan, revealDelay: number) {
     this.charge = 0;
     this.leavePlaying();
     const seconds = Math.min(ALIGN_SECONDS, spin.rotorTime * 0.8);
@@ -309,6 +313,7 @@ export class RealRouletteScene {
       alignFrom: raw - turn + natural,
       alignSpeed: speed,
       alignSeconds: seconds,
+      revealIn: revealDelay,
     });
     this.sparks.burst({ position: this.cupPosition(0.01), count: 26, speed: 0.7, size: 0.012, life: 0.45 });
   }
@@ -326,6 +331,7 @@ export class RealRouletteScene {
       alignFrom: 0,
       alignSpeed: 0,
       alignSeconds: 1,
+      revealIn: 0,
     });
     this.cutCamera();
   }
@@ -348,7 +354,7 @@ export class RealRouletteScene {
     {
       from,
       ...rest
-    }: Pick<Playing, "isReplay" | "turn" | "alignFrom" | "alignSpeed" | "alignSeconds"> & { from: number }
+    }: Pick<Playing, "isReplay" | "turn" | "alignFrom" | "alignSpeed" | "alignSeconds" | "revealIn"> & { from: number }
   ) {
     const impacts = createEventCursor(spin.trajectory.events.filter(e => e.type === "impact"));
     const cues = createEventCursor(plan.cues);
@@ -362,6 +368,7 @@ export class RealRouletteScene {
       wall: playback.wallTimeAt(from),
       time: from,
       settled: false,
+      revealed: false,
       coast: 0,
       coastOmega: 0,
       lastPocketAt: -1,
@@ -447,6 +454,9 @@ export class RealRouletteScene {
         playing.lastPocketAt = playing.wall;
         this.setSlot(slot);
       }
+    } else if (!playing.revealed) {
+      playing.revealIn -= delta;
+      if (playing.revealIn <= 0) this.reveal(playing);
     }
   }
 
@@ -514,6 +524,10 @@ export class RealRouletteScene {
     playing.settled = true;
     this.setSlot(slot);
     this.setSlow(false);
+  }
+
+  private reveal(playing: Playing) {
+    playing.revealed = true;
     if (!playing.isReplay) {
       this.rig.shake(0.8);
       const position = { x: this.ballWorld.x, y: this.ballWorld.y + 0.02, z: this.ballWorld.z };
@@ -681,19 +695,19 @@ export class RealRouletteScene {
     const active = playing !== null && this.slot >= 0 && playing.time >= playing.spin.rotorTime;
     const goal = !active ? 0 : playing.settled ? 1 : 0.42;
     this.glow = damp(this.glow, goal, 14, delta);
-    const pulse = playing?.settled && !this.reducedMotion ? 0.72 + 0.28 * Math.cos(this.clock * TAU * 1.3) : 1;
+    const pulse = playing?.revealed && !this.reducedMotion ? 0.72 + 0.28 * Math.cos(this.clock * TAU * 1.3) : 1;
     highlight.visible = this.glow > 0.01 && this.slot >= 0;
     highlight.material.opacity = this.glow * pulse * 0.8;
     if (this.slot >= 0) highlight.rotation.y = -this.slot * geometry.pitch;
   }
 
-  /** 縁の電飾。待機中は流れ、周回中は球を追い、当選で全体が光る */
+  /** 縁の電飾。待機中は流れ、周回中は球を追い、結果を見せるときに全体が光る */
   private updateBulbs() {
     const { playing, clock, color, bulbs, reducedMotion } = this;
     const ballAngle = Math.atan2(this.ballWorld.z, this.ballWorld.x);
     for (let i = 0; i < BULBS; i++) {
       let level: number;
-      if (playing?.settled) {
+      if (playing?.revealed) {
         level = reducedMotion ? 1 : 0.55 + 0.45 * Math.sin(clock * TAU * 1.5 + (i % 2) * Math.PI);
       } else if (playing) {
         const away = Math.abs(nearAngle((i / BULBS) * TAU - ballAngle, 0));

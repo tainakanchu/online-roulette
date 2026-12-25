@@ -20,6 +20,8 @@ type Phase = "idle" | "spinning" | "finished" | "replaying";
 
 /** 当選の名前を盤の上に大きく出しておく時間（ミリ秒）。CSS の rrReveal と合わせる */
 const REVEAL_MS = 2400;
+/** 球が決まってから結果を見せるまでの余韻（秒） */
+const REVEAL_DELAY = { normal: 1.6, quick: 0.9 } as const;
 
 export const RealRoulette: FC<BallGameProps> = ({
   options: latestOptions,
@@ -75,8 +77,8 @@ export const RealRoulette: FC<BallGameProps> = ({
   // 途中の出来事は、文字を出さずに音とカメラで見せる
   const handleCue = useCallback((cue: SpinCue, isReplay: boolean) => {
     const sound = soundRef.current;
-    if (cue.kind === "capture") sound?.cue(isReplay ? "capture" : "jackpot");
-    else if (cue.kind === "spill" || (!isReplay && (cue.kind === "reach" || cue.kind === "hot"))) sound?.cue(cue.kind);
+    if (cue.kind === "capture" || cue.kind === "spill" || (!isReplay && (cue.kind === "reach" || cue.kind === "hot")))
+      sound?.cue(cue.kind);
   }, []);
 
   const handleSettled = useCallback(
@@ -85,6 +87,7 @@ export const RealRoulette: FC<BallGameProps> = ({
       const board = boardRef.current;
       const slot = settledSlotRef.current;
       if (isReplay || !board) return;
+      soundRef.current?.cue("jackpot");
       const name = board.options[board.pocketOptions[slot]];
       setWinner({ name, color: pocketColor(slot, board.pockets) });
       setIsRevealing(true);
@@ -210,7 +213,7 @@ export const RealRoulette: FC<BallGameProps> = ({
         const plan = planSpin(spin);
         planRef.current = plan;
         settledSlotRef.current = spin.slot;
-        scene.start(spin, plan);
+        scene.start(spin, plan, quickMode ? REVEAL_DELAY.quick : REVEAL_DELAY.normal);
       } catch (error) {
         console.error("Failed to simulate the spin", error);
         onNotify(t("ballGame.simulationError"));
