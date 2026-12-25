@@ -153,7 +153,8 @@ export class Paddock {
 
   /**
    * 出走馬を合わせる。新しい馬は装鞍所からの入口を通って入ってきて列に加わり（animateEntry が false ならすぐ列に並ぶ）、
-   * いなくなった馬は地下馬道の出口から出ていく（出ていき終えたら onLeft を呼ぶ）。replaced は、馬番や色が変わって作り直した馬（古い馬の位置を引き継ぐ）
+   * いなくなった馬は地下馬道の出口から出ていく（出ていき終えたら onLeft を呼ぶ。パドックが映っていなければすぐ呼ぶ）。
+   * replaced は、馬番や色が変わって作り直した馬（古い馬の位置を引き継ぐ）
    */
   sync(
     horses: HorseModel[],
@@ -199,6 +200,7 @@ export class Paddock {
     // 作り直して使われなくなった古い馬の歩き手を消す（previous.horse を差し替え済み）
     this.walkers = this.walkers.filter(walker => walker.onLeft || current.has(walker.horse));
     if (this.active) this.placeAll(0);
+    else this.releaseLeaving();
   }
 
   /** 騎乗合図（止まーれー）。出走馬はその場で止まる。出ていく途中の馬は、止まらずに出ていく */

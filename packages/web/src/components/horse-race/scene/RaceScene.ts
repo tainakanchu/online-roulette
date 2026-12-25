@@ -873,17 +873,18 @@ export class RaceScene {
     this.setLanes(specs.length);
     this.placeAtGate();
     if (this.paddock) {
-      // パドックで周回中に増えた馬だけ、入口から入ってくる
+      // パドックで周回中に増えた馬だけ、入口から入ってくる。
+      // いなくなった馬はパドックが片付ける（映っている間は出ていき終えてから、映っていなければすぐ）
       this.paddock.sync(next, {
         animateEntry: wasInPaddock && isAddingToField,
         replaced,
         onLeft: horse => this.removeHorse(horse),
       });
+    } else {
+      removed.forEach(horse => this.removeHorse(horse));
     }
     for (const horse of next) this.backstage.add(`rider ${horse.root.uuid}`, () => this.tailorRider(horse));
     for (const old of replaced.values()) this.removeHorse(old);
-    // パドックが無いとき・レースの後は、いなくなった馬はすぐ片付ける（パドックでは出ていき終えてから）
-    if (!this.paddock || !wasInPaddock) removed.forEach(horse => this.removeHorse(horse));
     this.buildCourse();
     if (this.visionInfo) this.setVision(this.visionInfo);
     this.enterPaddock(!wasInPaddock);

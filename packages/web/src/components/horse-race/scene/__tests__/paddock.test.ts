@@ -183,3 +183,27 @@ describe("騎乗合図の間に出走馬が変わる", () => {
     for (const distance of walked(stayers, 3)) expect(distance).toBeGreaterThan(3);
   });
 });
+
+describe("レース中に抜けた馬", () => {
+  it.each([
+    ["先頭が抜けた", ["B", "C"]],
+    ["最後が抜けた", ["A", "B"]],
+    ["全員が抜けた", []],
+  ])("%s後のパドックに、引き手も残さない", (_, entrants) => {
+    const { race, scene, setEntrants, horses, horse, walk, grooms } = paddockWith("A", "B", "C");
+    const removed = ["A", "B", "C"].filter(name => !entrants.includes(name)).map(horse);
+    expect(grooms()).toBe(3);
+    race.callToMount();
+    race.resetToGate();
+
+    setEntrants(...entrants);
+    walk(1);
+
+    expect(horses()).toHaveLength(entrants.length);
+    expect(grooms()).toBe(entrants.length);
+    for (const gone of removed) {
+      expect(gone.dispose).toHaveBeenCalledTimes(1);
+      expect(scene.children).not.toContain(gone.root);
+    }
+  });
+});
