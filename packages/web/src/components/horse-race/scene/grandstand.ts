@@ -11,6 +11,7 @@ import {
 } from "./stands";
 import { pavilionSpectators } from "./pavilionSpectators";
 import { cullStaticBatch } from "./staticBatch";
+import { cullPatches } from "./instanceCulling";
 import { createRaceViewers } from "./raceSpectators";
 import { addCrowdShadows, bakeCrowdLight } from "./crowdLight";
 import { receiveStandShadow, ROOF, STANDS, standShadeMargin } from "./standCanopy";
@@ -19,6 +20,7 @@ import { createConcreteMaterial } from "./props";
 import { createRustyMetalMaterial } from "./rust";
 import type { CourseUniforms } from "./surfaceCommon";
 import type { TicketThrow } from "./ticketShower";
+import { computeVertexNormals } from "./vertexNormals";
 
 const galleryHeight = 26.9;
 
@@ -83,18 +85,16 @@ export function shelterSpectators(sun: THREE.Vector3, portraits: THREE.Instanced
 
 // The public side of the course: open terraces below the glazed galleries and a
 // projecting canopy. The occupied apron is also the source of the ticket throws.
-export function createGrandstand(
+// Gives way between its parts, as it takes long. `own` keeps what has to be
+// disposed, even if the scene is closed before the rest is built.
+export function* createGrandstand(
   finishX: number,
   uniforms: CourseUniforms,
-  groundAt: (x: number, z: number) => number
+  groundAt: (x: number, z: number) => number,
+  own: <T extends { dispose(): void }>(item: T) => T
 ) {
   const { start, end, front } = STANDS;
   const group = new THREE.Group();
-  const resources: { dispose(): void }[] = [];
-  const own = <T extends { dispose(): void }>(item: T) => {
-    resources.push(item);
-    return item;
-  };
   const concrete = own(createConcreteMaterial(uniforms, { color: "#c5c2b5", joints: true, jointSpacing: 3 }));
   const metal = own(
     createRustyMetalMaterial({ paint: "#afb5b0", rust: 0.12, scale: 1.4, metalness: 0.42, roughness: 0.55 })
@@ -136,7 +136,7 @@ export function createGrandstand(
         positions.setY(i, positions.getY(i) + ROOF.height + ROOF.rise * arc);
         positions.setZ(i, positions.getZ(i) + ROOF.sweep * arc);
       }
-      geometry.computeVertexNormals();
+      computeVertexNormals(geometry);
     }
     const batch = batches.get(mat);
     if (batch) batch.push(geometry);
@@ -372,8 +372,9 @@ export function createGrandstand(
   infill.setAttribute("position", new THREE.Float32BufferAttribute(pickets, 3));
   infill.setAttribute("uv", new THREE.BufferAttribute(new Float32Array((pickets.length / 3) * 2), 2));
   infill.setIndex(faces);
-  infill.computeVertexNormals();
+  computeVertexNormals(infill);
   batches.get(shade)!.push(infill);
+  yield;
   for (const [mat, parts] of batches) {
     const geometry = own(mergeGeometries(parts));
     parts.forEach(g => g.dispose());
@@ -386,6 +387,7 @@ export function createGrandstand(
     if (mat === concrete || mat === metal || mat === shade) receiveStandShadow(mesh, uniforms);
     group.add(mesh);
   }
+  yield;
 
   const person = own(createSpectatorGeometry(true));
   const crowdUniforms = {
@@ -524,13 +526,21 @@ export function createGrandstand(
     people.setColorAt(i, colors[i]);
   });
   addCrowdShadows(people, apronStart);
-  cullStaticBatch(people, 1.1);
   const { models, portraits } = pavilionSpectators(groundAt);
-  const frontRow = own(
-    createRaceViewers([...foreground, ...nearby], crowdMaterial.map!, crowdUniforms, apronY, models)
+  yield;
+  const frontRow = yield* createRaceViewers(
+    [...foreground, ...nearby],
+    crowdMaterial.map!,
+    crowdUniforms,
+    apronY,
+    own,
+    models
   );
   bakeCrowdLight(uniforms.uSunDir.value, people, frontRow.batches);
   shelterSpectators(uniforms.uSunDir.value, people, frontRow.batches);
+  // Row after row, nearly everyone is stored ahead of the last person in the
+  // frame. Trimming the end, as for the infield below, would save little.
+  cullPatches(people, 36, 1.1);
   group.add(people, frontRow.group);
 
   // Keep the infield spectators in their own, independently culled batch.
@@ -569,6 +579,5 @@ export function createGrandstand(
     crowdUniforms,
     throwers,
     update: frontRow.update,
-    dispose: () => resources.forEach(r => r.dispose()),
   };
 }

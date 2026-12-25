@@ -1,5 +1,3 @@
-import * as THREE from "three";
-
 /**
  * 競馬ゲーム（three.js）内馬場パドック（下見所）アセット用 3D プロシージャルテクスチャ群。
  *
@@ -54,7 +52,7 @@ import * as THREE from "three";
  *    - A: 高さ
  *
  * 【共通仕様】
- * - 形式: THREE.Data3DTexture (RGBA8, RGBAFormat, UnsignedByteType)
+ * - 形式: RGBA8 のボクセル。volumeTexture.ts が THREE.Data3DTexture にする（Worker でも作るので、ここでは three.js に触れない）
  * - ラップモード: wrapS / wrapT / wrapR = RepeatWrapping（3 軸すべてで完全シームレス・周期境界）
  * - フィルタ: minFilter = LinearMipmapLinearFilter, magFilter = LinearFilter, generateMipmaps = true, needsUpdate = true
  * - 決定性: mulberry32（固定シード）により環境やリロードに依存せず完全同一の結果を保証
@@ -168,26 +166,6 @@ const createPeriodicNoise3D = (
   return output;
 };
 
-/**
- * Three.js の Data3DTexture を構築する共通関数。
- *
- * Why not: カラー空間（SRGBColorSpace）を適用するとシェーダー側で暗黙のガンマ補正が掛かり
- * 粗さや高さ、マスクなどの数値データが非線形に歪んでしまうため、既定の NoColorSpace（生データ）として設定する。
- */
-const createData3D = (data: Uint8Array, width: number, height: number, depth: number): THREE.Data3DTexture => {
-  const texture = new THREE.Data3DTexture(data, width, height, depth);
-  texture.format = THREE.RGBAFormat;
-  texture.type = THREE.UnsignedByteType;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.wrapR = THREE.RepeatWrapping;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
-  return texture;
-};
-
 // =============================================================================
 // 1. 芝生 (createPaddockLawnDetail) — 周期 1.2
 // =============================================================================
@@ -212,7 +190,7 @@ const createData3D = (data: Uint8Array, width: number, height: number, depth: nu
  * 楕円形パドックの芝生の縁や起伏部分でテクスチャの歪みや継ぎ目が目立つため、
  * 3D プロシージャルボリュームによりどの角度・起伏でも均質な芝質感を保つ。
  */
-export const createPaddockLawnDetail = (): THREE.Data3DTexture => {
+export const createPaddockLawnDetail = (): Uint8Array<ArrayBuffer> => {
   const SIZE = 64;
   const TOTAL = SIZE * SIZE * SIZE;
   const rng = createSeededRandom(30192847);
@@ -267,7 +245,7 @@ export const createPaddockLawnDetail = (): THREE.Data3DTexture => {
     data[idx + 3] = Math.round(a * 255);
   }
 
-  return createData3D(data, SIZE, SIZE, SIZE);
+  return data;
 };
 
 // =============================================================================
@@ -293,7 +271,7 @@ export const createPaddockLawnDetail = (): THREE.Data3DTexture => {
  * Why not: 花壇は花の色が頂点カラー等で指定されるため、テクスチャ側ではカラーを固定せず、
  * 花弁・葉塊のボリューム陰影と花びらの筋、葉の深み陰影に特化させることで任意色の花壇に対応する。
  */
-export const createFlowerBedDetail = (): THREE.Data3DTexture => {
+export const createFlowerBedDetail = (): Uint8Array<ArrayBuffer> => {
   const SIZE = 64;
   const TOTAL = SIZE * SIZE * SIZE;
   const rng = createSeededRandom(84920153);
@@ -339,7 +317,7 @@ export const createFlowerBedDetail = (): THREE.Data3DTexture => {
     data[idx + 3] = Math.round(a * 255);
   }
 
-  return createData3D(data, SIZE, SIZE, SIZE);
+  return data;
 };
 
 // =============================================================================
@@ -365,7 +343,7 @@ export const createFlowerBedDetail = (): THREE.Data3DTexture => {
  * Why not: 土壌の粒度と湿り気（水分保持）を別チャンネルに分離することで、
  * シェーダー側で雨天時や散水直後の濡れ感（Specular/Roughness 制御）を直感的に変調可能にする。
  */
-export const createSoilDetail = (): THREE.Data3DTexture => {
+export const createSoilDetail = (): Uint8Array<ArrayBuffer> => {
   const SIZE = 64;
   const TOTAL = SIZE * SIZE * SIZE;
   const rng = createSeededRandom(61524389);
@@ -420,7 +398,7 @@ export const createSoilDetail = (): THREE.Data3DTexture => {
     data[idx + 3] = Math.round(a * 255);
   }
 
-  return createData3D(data, SIZE, SIZE, SIZE);
+  return data;
 };
 
 // =============================================================================
@@ -451,7 +429,7 @@ export const createSoilDetail = (): THREE.Data3DTexture => {
  * 整数倍の調和比（4 と 8 周期）のノイズ直積では位相が同期して矢印のような幾何学的模様が規則正しく並んでしまうため、
  * 非調和な周波数配分と Y 周期 1 の水平異方性ノイズにより、地面に沿った物理的に自然な風化にじみを再現する。
  */
-export const createTerraceConcreteDetail = (): THREE.Data3DTexture => {
+export const createTerraceConcreteDetail = (): Uint8Array<ArrayBuffer> => {
   const SIZE = 64;
   const TOTAL = SIZE * SIZE * SIZE;
   const rng = createSeededRandom(51428390);
@@ -548,7 +526,7 @@ export const createTerraceConcreteDetail = (): THREE.Data3DTexture => {
     data[idx + 3] = (a * 255 + 0.5) | 0;
   }
 
-  return createData3D(data, SIZE, SIZE, SIZE);
+  return data;
 };
 
 // =============================================================================
@@ -575,7 +553,7 @@ export const createTerraceConcreteDetail = (): THREE.Data3DTexture => {
  * 灰色の雨水汚れとともに赤錆の筋が下方向（-Y）に長く流下するため、
  * 上端を起点とする下向きの流下フィルタにより物理的に自然な雨だれと錆垂れを表現する。
  */
-export const createBuildingWallDetail = (): THREE.Data3DTexture => {
+export const createBuildingWallDetail = (): Uint8Array<ArrayBuffer> => {
   const SIZE = 64;
   const TOTAL = SIZE * SIZE * SIZE;
   const rng = createSeededRandom(17283940);
@@ -684,7 +662,7 @@ export const createBuildingWallDetail = (): THREE.Data3DTexture => {
     }
   }
 
-  return createData3D(data, SIZE, SIZE, SIZE);
+  return data;
 };
 
 // =============================================================================
@@ -716,7 +694,7 @@ export const createBuildingWallDetail = (): THREE.Data3DTexture => {
  * 単一周波数のバリューノイズ閾値では等間隔の球状塊となり、均一な流下減衰と合わさってヒョウ柄や水玉模様に見えてしまうため、
  * 錆区域による局在化・高周波による不規則化・列ごとの減衰率可変流下によって本物の塗装鉄骨の自然な錆を再現する。
  */
-export const createSteelFrameDetail = (): THREE.Data3DTexture => {
+export const createSteelFrameDetail = (): Uint8Array<ArrayBuffer> => {
   const SIZE = 64;
   const TOTAL = SIZE * SIZE * SIZE;
   const rng = createSeededRandom(73829104);
@@ -856,7 +834,7 @@ export const createSteelFrameDetail = (): THREE.Data3DTexture => {
     data[idx + 3] = (a * 255 + 0.5) | 0;
   }
 
-  return createData3D(data, SIZE, SIZE, SIZE);
+  return data;
 };
 
 // =============================================================================
@@ -883,7 +861,7 @@ export const createSteelFrameDetail = (): THREE.Data3DTexture => {
  * 雨水が滞留する谷底には濃い赤錆と苔の帯が形成され、山頂の固定用ボルト・釘頭周辺にも点錆が発生するため、
  * 折板ハイトと連動して谷底帯錆と山頂点錆を配分し、全体の 20〜30% に風化を再現する。
  */
-export const createRoofPanelDetail = (): THREE.Data3DTexture => {
+export const createRoofPanelDetail = (): Uint8Array<ArrayBuffer> => {
   const SIZE = 64;
   const TOTAL = SIZE * SIZE * SIZE;
   const rng = createSeededRandom(38472910);
@@ -955,7 +933,7 @@ export const createRoofPanelDetail = (): THREE.Data3DTexture => {
     }
   }
 
-  return createData3D(data, SIZE, SIZE, SIZE);
+  return data;
 };
 
 // =============================================================================
@@ -982,7 +960,7 @@ export const createRoofPanelDetail = (): THREE.Data3DTexture => {
  * 付近の金属柵や落ち葉・金具から流れた点錆が沈着するため、
  * B チャンネルを単なる粗さから「上面角の土汚れ＋点錆」に切り替えてリアルな屋外経年感を演出する。
  */
-export const createCurbStoneDetail = (): THREE.Data3DTexture => {
+export const createCurbStoneDetail = (): Uint8Array<ArrayBuffer> => {
   const SIZE = 64;
   const TOTAL = SIZE * SIZE * SIZE;
   const rng = createSeededRandom(49102835);
@@ -1063,5 +1041,5 @@ export const createCurbStoneDetail = (): THREE.Data3DTexture => {
     }
   }
 
-  return createData3D(data, SIZE, SIZE, SIZE);
+  return data;
 };

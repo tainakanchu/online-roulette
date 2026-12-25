@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { STANDS } from "./nakayamaLayout";
 
 import type { NakayamaTextures } from "./nakayamaTextures";
+import { cullByFootprint } from "./viewCulling";
 
 type Point = [x: number, z: number];
 
@@ -217,6 +218,7 @@ export function createNakayamaFacilities(textures: NakayamaTextures) {
     });
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = mesh.receiveShadow = true;
+    cullByFootprint(mesh);
     group.add(mesh);
     resources.push(geometry, material);
   }

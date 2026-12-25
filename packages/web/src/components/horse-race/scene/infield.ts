@@ -5,11 +5,13 @@ import { POND } from "./environment";
 import { createPondBank } from "./pondBank";
 import { infieldGlass } from "./infieldGlass";
 import { createChaseRail } from "./infieldRail";
+import { cullByFootprint } from "./viewCulling";
 import { DIRT_HALF_WIDTH, NAKAYAMA_DIRT } from "../../../utils/trackPath";
 import { pavilion, pavilionEntrances, serviceBuildings, vergeCoverOffset, vergeCoverRuns } from "./infieldLayout";
 import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
 import { createConcreteMaterial } from "./props";
 import type { CourseUniforms } from "./surfaceCommon";
+import { computeVertexNormals } from "./vertexNormals";
 
 // The roof terrace on the infield side, the low service buildings beyond it
 // and the enclosure beside the maintenance loop. Distinct layers in the
@@ -66,6 +68,7 @@ export function createInfield(
     });
     mesh.computeBoundingSphere();
     mesh.receiveShadow = true;
+    cullByFootprint(mesh);
     meshes.push(mesh);
     group.add(mesh);
     matrices.length = colors.length = 0;
@@ -293,6 +296,7 @@ export function createInfield(
   const chase = createChaseRail(groundAt, uniforms);
   const covers = createVergeCovers(groundAt, uniforms);
   const bank = createPondBank(POND, groundAt, uniforms, flora);
+  cullByFootprint(covers);
   group.add(chase, covers, bank);
 
   // A small number of utility poles and sagging wires separate the
@@ -447,7 +451,7 @@ function createVergeCovers(groundAt: (x: number, z: number) => number, uniforms:
   geometry.setIndex(indices);
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
+  computeVertexNormals(geometry);
   const fabric = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 });
   fabric.onBeforeCompile = shader => {
     centroidColors(shader);

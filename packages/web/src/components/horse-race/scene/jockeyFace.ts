@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { contour } from "./horseAnatomy";
+import { computeVertexNormals } from "./vertexNormals";
 
 // The rear meridians are also used to fit the hair below the helmet.
 export const FACE_SIDES = 72;
@@ -240,11 +241,11 @@ export function faceShape(features: THREE.Vector3) {
   g.morphAttributes.position = poses;
   g.morphAttributes.normal = poses.map(p => {
     g.setAttribute("position", p);
-    g.computeVertexNormals();
+    computeVertexNormals(g);
     return g.getAttribute("normal").clone();
   });
   g.setAttribute("position", pos);
-  g.computeVertexNormals();
+  computeVertexNormals(g);
   return g;
 }
 

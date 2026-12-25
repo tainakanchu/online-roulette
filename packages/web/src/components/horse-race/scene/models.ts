@@ -1,17 +1,37 @@
 import * as THREE from "three";
 import { GLTFLoader, type GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 
-// Blender で作った glb（public/models 以下）の読み込み。
+// Blender で作り、tools/compressModels.ts で圧縮した glb（src/assets/models）の読み込み。
 // 読み込みは非同期なので、シーンは手続き生成の仮の形で先に表示し、読み込めたら差し替える。
 
-const loader = new GLTFLoader();
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map<string, Promise<GLTF>>();
 
-/** public/models/<file> を読み込む。同じファイルは 1 回だけ読む */
+/**
+ * 圧縮した glb（tools/compressModels.ts）の法線は int16 で届く。シーン側は頂点の配列に float を
+ * 書き込むので、読み込んだ直後に Float32 へ戻す
+ */
+export const expandNormals = (gltf: GLTF): GLTF => {
+  gltf.scene.traverse(object => {
+    if (!(object instanceof THREE.Mesh)) return;
+    const geometry = object.geometry as THREE.BufferGeometry;
+    const normal = geometry.getAttribute("normal");
+    if (!normal || normal.array instanceof Float32Array) return;
+    const expanded = new Float32Array(normal.count * 3);
+    for (let i = 0; i < normal.count; i++) expanded.set([normal.getX(i), normal.getY(i), normal.getZ(i)], i * 3);
+    geometry.setAttribute("normal", new THREE.BufferAttribute(expanded, 3));
+  });
+  return gltf;
+};
+
+/** src/assets/models/<file> を読み込む。同じファイルは 1 回だけ読む */
 export const loadModel = (file: string): Promise<GLTF> => {
   let pending = cache.get(file);
   if (!pending) {
-    pending = loader.loadAsync(`${import.meta.env.BASE_URL}models/${file}`);
+    // 配信する名前には中身のハッシュが付くので、コードと違う版のモデルを読むことがない
+    const url = new URL(`../../../assets/models/${file}`, import.meta.url).href;
+    pending = loader.loadAsync(url).then(expandNormals);
     // 失敗したら次回また読み直せるようにする
     pending.catch(() => cache.delete(file));
     cache.set(file, pending);

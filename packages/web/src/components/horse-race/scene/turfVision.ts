@@ -366,6 +366,11 @@ export class TurfVision {
     return this.videoMeshes[0].visible && this.state.mode === "live";
   }
 
+  /** 中継映像の縦の画素数 */
+  get videoHeight() {
+    return this.videoTarget.height;
+  }
+
   /** シーンのカメラから中継映像の枠が見えているか */
   isVideoVisible(frustum: THREE.Frustum) {
     return this.showsVideo && this.videoMeshes.some(video => frustum.intersectsObject(video));

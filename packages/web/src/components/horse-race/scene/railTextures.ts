@@ -1,5 +1,3 @@
-import * as THREE from "three";
-
 /**
  * コースの柵（ラチ: 白い丸パイプの手すりと支柱）用 3D ソリッドテクスチャ。
  *
@@ -12,12 +10,8 @@ import * as THREE from "three";
  * 【座標系の想定】
  * 泥はねの周期は実寸で3m。支柱の間隔と重ならないよう、水平面で回転した座標を使う。
  * 3 軸すべてで周期的にシームレスに繰り返す（64x64x64 RGBA8、1MB）。
+ * Worker でも作るので three.js には触れない。
  */
-
-export interface RailDetail {
-  texture: THREE.Data3DTexture;
-  dispose: () => void;
-}
 
 const SIZE = 64;
 const VOXELS = SIZE * SIZE * SIZE;
@@ -109,31 +103,6 @@ const createPeriodicNoise3D = (gridX: number, gridY: number, gridZ: number, rand
 };
 
 /**
- * 3D テクスチャオブジェクトを生成・初期化する。
- *
- * 【どう実現しているか】
- * 64x64x64 の RGBA8 ボリュームテクスチャを作成し、3 軸すべてのラッピングを RepeatWrapping に、
- * フィルタを LinearFilter / LinearMipmapLinearFilter に設定してミップマップを有効化する。
- *
- * 【なぜ他の方法を採らなかったか】
- * シェーダー側で遠方の柵を描画する際にミップマップがないと微細な筋や泥の点が強いエイリアシング（チラつき）
- * を引き起こすため、三線形ミップマップ補間を必須とする。
- */
-const createData3D = (data: Uint8Array): THREE.Data3DTexture => {
-  const texture = new THREE.Data3DTexture(data, SIZE, SIZE, SIZE);
-  texture.format = THREE.RGBAFormat;
-  texture.type = THREE.UnsignedByteType;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.wrapR = THREE.RepeatWrapping;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
-  return texture;
-};
-
-/**
  * 屋外で使い込まれた白い柵（ラチ）の 3D 細部テクスチャを生成する。
  *
  * 【どう実現しているか】
@@ -146,7 +115,7 @@ const createData3D = (data: Uint8Array): THREE.Data3DTexture => {
  * ノイズテクスチャの計算シェーダー実行や 2D UV マッピングでは、丸パイプや支柱が立体交差する複雑な部材形状において
  * UV 継ぎ目が生じ、雨だれの鉛直方向（-Y）整合性を保つことが難しいため、CPU で一括生成する 3D ソリッドテクスチャを採用した。
  */
-export const createRailDetail = (): RailDetail => {
+export const createRailDetail = (): Uint8Array<ArrayBuffer> => {
   const random = seededRandom(20261015);
 
   const bufR = new Float32Array(VOXELS);
@@ -433,11 +402,5 @@ export const createRailDetail = (): RailDetail => {
     data[i * 4 + 3] = clampedA;
   }
 
-  const texture = createData3D(data);
-  return {
-    texture,
-    dispose: () => {
-      texture.dispose();
-    },
-  };
+  return data;
 };

@@ -3,6 +3,7 @@ import { centroidColors } from "./centroidColors";
 import { bankBranches, chaseShrubs } from "./infieldLayout";
 import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
 import type { CourseUniforms } from "./surfaceCommon";
+import { computeVertexNormals } from "./vertexNormals";
 
 // The existing water disc extends under the grass. Keep the lip inside it
 // even across the straight chords of its 128-sided outline.
@@ -205,7 +206,7 @@ export function createPondBank(
   geometry.setIndex(indices);
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  geometry.computeVertexNormals();
+  computeVertexNormals(geometry);
   // Thin leaves transmit light from the whole crown. Follow its local
   // normal so a steep leaf does not turn into a black fleck during a pan.
   const normal = geometry.getAttribute("normal") as THREE.BufferAttribute;

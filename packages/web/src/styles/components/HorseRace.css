@@ -2,6 +2,25 @@
   margin-top: 4px;
 }
 
+/* パネルの幅は中身で決まる。チャンクを待つ間は中身が少なくて縮むので、届いた後と同じ幅まで広げておく */
+#root:has(.horse-race) {
+  flex-grow: 1;
+  max-width: 640px;
+}
+
+/* ===== Backdrop ===== */
+/* 背景の光が漂っていると、ゲームの画面の外まで毎フレーム合成し直すことになるので、競馬モードの間はその場で止める。
+   パネルの後ろはなめらかなグラデーションだけなので、ぼかさなくても同じに見える。
+   :has() のないブラウザでは、今までどおり漂わせてぼかす */
+body:has(.horse-race) .bg-blob {
+  animation-play-state: paused;
+}
+
+.container:has(.horse-race) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* ===== Controls ===== */
 .race-controls {
   display: flex;
@@ -217,7 +236,7 @@
   opacity: 0.6;
 }
 
-.race-wind-select {
+.race-course-select {
   flex: 1;
   min-width: 0;
   padding: 4px 8px;
@@ -229,8 +248,14 @@
   border-radius: 6px;
 }
 
+.race-course-select:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 .race-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto auto;
   gap: 8px;
 }
 
@@ -265,6 +290,62 @@
   box-shadow: none;
   color: rgba(255, 255, 255, 0.5);
   cursor: not-allowed;
+}
+
+/* 録画の切り替え。丸いランプは、録画するときだけ赤く灯る */
+.race-record-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  grid-column: 1 / -1;
+  gap: 7px;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: inherit;
+  color: rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.race-record-toggle::before {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+}
+
+.race-record-toggle[aria-pressed="true"] {
+  color: #fff;
+}
+
+.race-record-toggle[aria-pressed="true"]::before {
+  background: #ff4b4b;
+  border-color: #ff4b4b;
+}
+
+.race-record-toggle:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.race-record-hint {
+  grid-column: 1 / -1;
+  /* 説明の長さで上のボタンの幅が変わらないよう、ボタンの列の幅で折り返す */
+  width: 0;
+  min-width: 100%;
+  margin: -2px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  text-align: center;
+  /* 2 行の長さをそろえ、日本語は文節の切れ目で折り返す */
+  text-wrap: balance;
+  word-break: auto-phrase;
+  color: rgba(255, 255, 255, 0.72);
 }
 
 .race-map-credit {
@@ -354,9 +435,11 @@
 .race-broadcast-hud {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
   pointer-events: none;
+}
+
+.race-broadcast-hud canvas {
+  position: absolute;
 }
 
 .race-caption-accessible {
@@ -432,8 +515,8 @@
   bottom: calc(8px + env(safe-area-inset-bottom, 0px));
 }
 
-/* 明るい空の上でも読めるよう、ゲートに戻すボタンには暗い下地を敷く */
-.race-stage-actions .race-reset-button {
+/* 明るい空の上でも読めるよう、ゲートに戻すボタンと録画の切り替えには暗い下地を敷く */
+.race-stage-actions :is(.race-reset-button, .race-record-toggle) {
   background: rgba(10, 8, 25, 0.62);
   border: 1px solid rgba(255, 255, 255, 0.25);
 }
@@ -496,11 +579,11 @@
   width: min(300px, 70%);
   padding: 14px;
   color: #fff;
-  background: linear-gradient(115deg, rgba(5, 28, 33, 0.97), rgba(8, 30, 34, 0.89));
+  /* 後ろのぼかしは毎フレームの合成を重くするので使わず、濃いめの下地で、透けて見える映像が文字の邪魔にならないようにする */
+  background: linear-gradient(115deg, rgba(5, 28, 33, 0.97), rgba(12, 35, 37, 0.94));
   border-left: 3px solid #f2cd81;
   box-shadow: 0 5px 16px rgba(0, 12, 17, 0.22);
   font-variant-numeric: tabular-nums;
-  backdrop-filter: blur(4px);
   z-index: 3;
   animation: raceSlideIn 0.4s ease-out;
 }
@@ -1090,6 +1173,11 @@
   .race-actions {
     width: 100%;
     justify-content: center;
+  }
+
+  /* 全画面では横に 3 つ並ばないので、パドックに戻してから切り替える */
+  .race-stage-actions:has(.race-reset-button) .race-record-toggle {
+    display: none;
   }
 
   .race-distance-presets {

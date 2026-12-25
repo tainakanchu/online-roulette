@@ -1,17 +1,11 @@
 import * as THREE from "three";
-import { fitCoatUV } from "./coatProjection";
-import { addBuildTargets, neckReach } from "./horseBuild";
-import {
-  gatherHamstring,
-  glideShoulder,
-  glideThigh,
-  muscleTension,
-  refineLimbJoints,
-  rollLimbJoint,
-  rollUpperLeg,
-  shapeRacehorse,
-} from "./horseMuscles";
-import { loadModel } from "./models";
+import { neckReach } from "./horseBuild";
+import { gatherHamstring, glideShoulder, glideThigh, muscleTension, rollLimbJoint, rollUpperLeg } from "./horseMuscles";
+import { prepareSkin, sculptAuthoredSkins, skinMesh, unpackSkin } from "./horseSkinSculpt";
+import { sculptHorseSkin } from "./horseSkinStore";
+import type { PackedLevels } from "./meshLevels";
+import { orderLevels } from "./meshLevelStore";
+import { setLevels } from "./runnerDetail";
 import { MarchingCubes } from "three/addons/objects/MarchingCubes.js";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { barrel, neckShape, cannon, pastern, upperLeg, NECK_ANGLE, NECK_ROOT } from "./horseAnatomy";
@@ -169,23 +163,37 @@ let distant: THREE.BufferGeometry | undefined;
 let pending: Promise<void> | undefined;
 let horsesUsingFallback = 0;
 
-function loadHorseSkin() {
-  pending ??= loadModel("thoroughbred.glb")
-    .then(({ scene }) => {
-      const high = scene.getObjectByName("Thoroughbred") as THREE.Mesh;
-      const low = scene.getObjectByName("ThoroughbredLOD") as THREE.Mesh;
-      refineLimbJoints(high.geometry);
-      detailed = prepareSkin(high.geometry);
-      distant = prepareSkin(low.geometry);
+/** Settles once the authored skin is in place, or is unavailable for now and the
+ * procedural one stays in use. Horses built before that switch over by themselves. */
+export function loadHorseSkin() {
+  pending ??= sculptHorseSkin()
+    .then(skins => skins.map(unpackSkin))
+    .catch(error => {
+      // This thread does the same work, so the picture would never tell that the worker is of no use.
+      console.warn("Sculpting the horse on the main thread", error);
+      return sculptAuthoredSkins();
+    })
+    .then(([high, low]) => {
+      detailed = high;
+      distant = low;
+      // The whole field shares them. The distant one takes the worker a quarter of the time, so it comes first.
+      for (const skin of [low, high]) {
+        const deliver = (built: PackedLevels[]) => built.forEach(levels => setLevels(skin, levels));
+        orderLevels(() => [skinMesh(skin)], deliver);
+      }
     })
     .catch(() => {
       // The small procedural skin also works if the authored asset is unavailable.
       pending = undefined;
     });
+  return pending;
 }
 
-function prepareSkin(geometry: THREE.BufferGeometry) {
-  return addBuildTargets(fitCoatUV(shapeRacehorse(geometry)));
+/** Call at the end of a scene. The skins wait in memory for the next one. They would keep the old renderer there too,
+ * as it listens for the end of every geometry it has drawn, and after a shader warm-up it refers to the whole scene. */
+export function releaseHorseSkin() {
+  detailed?.dispose();
+  distant?.dispose();
 }
 
 export function fitSkin(

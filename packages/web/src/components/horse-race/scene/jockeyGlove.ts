@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { contour, sweptForm } from "./horseAnatomy";
+import { computeVertexNormals } from "./vertexNormals";
 
 const DIGIT_SIDES = 16;
 
@@ -205,7 +206,7 @@ export function racingGlove(side: -1 | 1, white: boolean) {
       p.setZ(i, side * (lateral * Math.cos(roll) + y * Math.sin(roll)));
       pigment.push(tint.r, tint.g, tint.b);
     }
-    g.computeVertexNormals();
+    computeVertexNormals(g);
     if (part === "palm" || typeof part === "number") {
       // The backs of all four fingers meet the same leather panel.
       // Blend the tangent across the join, clear of the moving folds.

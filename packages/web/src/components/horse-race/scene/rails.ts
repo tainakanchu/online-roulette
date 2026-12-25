@@ -4,10 +4,10 @@ import { centroidColors } from "./centroidColors";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { createRailStay, innerPostRadius, railEnamel, railStayProfile, railStayTransforms } from "./railStays";
 import { takeNode } from "./models";
-import { createRailDetail } from "./railTextures";
 import { RailShadow } from "./railShadow";
 import { cullStaticBatch } from "./staticBatch";
 import { BUMP_GLSL, COURSE_UNIFORMS_GLSL, type CourseUniforms } from "./surfaceCommon";
+import { createVolumeTexture } from "./volumeTexture";
 
 // 柵（ラチ）。Blender で作った 1 区間（長さ 3、支柱 1 本 + 手すり）を、コースに沿ってインスタンス描画で並べる。
 // 泥はねはワールド座標で、塗装の細かな擦り傷や凹凸は部材のローカル座標で、共通の 3D テクスチャを引く。
@@ -588,6 +588,13 @@ export interface RailLayout {
   dirt?: THREE.Matrix4[];
 }
 
+/** 汚れと傷の 3D テクスチャ。柵は距離を変えるたびに組み直すので、環境を破棄するまで同じものを使う */
+let railDetail: THREE.Data3DTexture | null = null;
+export const releaseRailDetail = () => {
+  railDetail?.dispose();
+  railDetail = null;
+};
+
 /**
  * glb の柵を並べる。ノードが欠けていたら例外にして、呼び出し側で手続き生成の柵のままにする。
  * glb の区間は「走路が +Z 側」で作ってあるので、走路が -Z 側にある内ラチは Y 軸まわりに半回転させて置く
@@ -604,9 +611,9 @@ export const createModelRails = (
     dirt = new THREE.Group();
   if (layout.turf?.length) group.add(turf);
   if (layout.dirt?.length) group.add(dirt);
-  const detail = createRailDetail();
-  const disposables: Array<{ dispose: () => void }> = [detail];
-  const stay = createStayMaterials(uniforms, bladeAtlas, detail.texture);
+  const detail = (railDetail ??= createVolumeTexture("rail"));
+  const disposables: Array<{ dispose: () => void }> = [];
+  const stay = createStayMaterials(uniforms, bladeAtlas, detail);
   const projection = new RailShadow(uniforms.uSunDir.value);
   const turfShade = new RailShadow(uniforms.uSunDir.value),
     dirtShade = new RailShadow(uniforms.uSunDir.value);
@@ -685,7 +692,7 @@ export const createModelRails = (
       }
       const material =
         part.materialName === "RailWhite"
-          ? createRailPaintMaterial(uniforms, detail.texture, part.color, inner)
+          ? createRailPaintMaterial(uniforms, detail, part.color, inner)
           : railHardware(uniforms, top, inner);
       disposables.push(part.geometry, material);
       // The embedded feet extend below the bounds in the original GLB.

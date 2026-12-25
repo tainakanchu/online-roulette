@@ -1,7 +1,5 @@
-import * as THREE from "three";
-
 // スタートゲート（発馬機）用の使い込まれた塗装金属 3D テクスチャ（ソリッドテクスチャ）。
-// Data3DTexture (64x64x64 RGBA8、1MB) として手続き生成し、3方向とも周期的（RepeatWrapping）。
+// 64x64x64 RGBA8（1MB）のボクセルを手続き生成し、3方向とも周期的。Worker でも作るので three.js には触れない。
 // シェーダー側では部材のワールド座標をそのまま3D座標（ワールド座標 / 2.5 など）として引く想定。
 //
 // 【各チャンネルの仕様（すべて 0..1）】
@@ -17,12 +15,6 @@ import * as THREE from "three";
 
 const SIZE = 64;
 const VOXELS = SIZE ** 3;
-
-export interface GateDetail {
-  /** 3D ボリュームテクスチャ（R=チッピング、G=錆、B=雨だれ・汚れ、A=塗膜高さ） */
-  texture: THREE.Data3DTexture;
-  dispose: () => void;
-}
 
 /**
  * 種から決まる決定的な乱数（mulberry32）。
@@ -116,31 +108,6 @@ const createPeriodicNoise3D = (gridX: number, gridY: number, gridZ: number, rand
 };
 
 /**
- * Three.js の Data3DTexture を構築する。
- *
- * 【どう実現しているか】
- * 64x64x64 RGBA8（1MB）バッファを渡し、RepeatWrapping、LinearFilter + LinearMipmapLinearFilter、
- * generateMipmaps = true、colorSpace = NoColorSpace で設定する。
- *
- * 【なぜ他の方法を採らなかったか】
- * カラーテクスチャ（SRGBColorSpace）として扱うとシェーダー側で暗黙のガンマ補正が掛かり
- * マスク値や高さデータが歪んでしまうため、既定の NoColorSpace（データテクスチャ）として作成する。
- */
-const createData3D = (data: Uint8Array): THREE.Data3DTexture => {
-  const texture = new THREE.Data3DTexture(data, SIZE, SIZE, SIZE);
-  texture.format = THREE.RGBAFormat;
-  texture.type = THREE.UnsignedByteType;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.wrapR = THREE.RepeatWrapping;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
-  return texture;
-};
-
-/**
  * スタートゲート用の使い込まれた塗装金属 3D テクスチャ（ソリッドテクスチャ）を生成する。
  *
  * 【どう実現しているか】
@@ -157,7 +124,7 @@ const createData3D = (data: Uint8Array): THREE.Data3DTexture => {
  * 「金属部材の角や面でまとまって発生する局所的なチッピングの欠け形状」をシャープに表現できず、
  * 全体が一様な雲模様になってしまうため、スプラッティングと周期ノイズ変調を併用するハイブリッド方式を採用した。
  */
-export const createGateDetail = (): GateDetail => {
+export const createGateDetail = (): Uint8Array<ArrayBuffer> => {
   const random = seededRandom(20261012);
 
   // 1. 周期的ノイズマップの事前生成
@@ -366,12 +333,5 @@ export const createGateDetail = (): GateDetail => {
     data[i * 4 + 3] = Math.round(aVal * 255);
   }
 
-  const texture = createData3D(data);
-
-  return {
-    texture,
-    dispose: () => {
-      texture.dispose();
-    },
-  };
+  return data;
 };

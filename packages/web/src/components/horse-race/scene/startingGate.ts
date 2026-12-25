@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { centroidColors } from "./centroidColors";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { loadModel, takeNode, type ModelNode } from "./models";
-import { createGateDetail, type GateDetail } from "./gateTextures";
+import { createVolumeTexture } from "./volumeTexture";
 import { BUMP_GLSL } from "./surfaceCommon";
 import { gateLeaf, gateLeafFinish, GATE_PIN } from "./startingGateDoor";
 import { createWornPaintMaterial, gateCushion } from "./wornPaint";
@@ -10,7 +10,7 @@ import { axleHeight, axleOffset, gateWheel } from "./gateWheel";
 import { GateContact } from "./gateContact";
 import { gateEnamel, gateFixtures, GATE_HEADER, NUMBER_PLATE } from "./gateFixtures";
 
-// スタートゲート（発馬機）。Blender で作ったモジュール（public/models/starting-gate.glb）を馬の頭数ぶん並べて組む。
+// スタートゲート（発馬機）。Blender で作ったモジュール（starting-gate.glb）を馬の頭数ぶん並べて組む。
 // glb を読み込む前や読み込めなかったときは、箱を組み合わせた簡易なゲートを使う。
 
 /** glb のモジュールは馬房の幅 1.7 で作ってあり、頭数に合わせて幅方向（z）だけ伸び縮みさせる */
@@ -22,11 +22,8 @@ const STALL_BACK = -2.3;
  * ゲート用の 3D テクスチャ（剥がれ・錆・汚れ）。生成に 100ms ほどかかり、ゲートは頭数が変わるたびに組み直すので、
  * 1 回だけ作って使い回し、シーンを破棄するときに releaseGateDetail で捨てる
  */
-let gateDetail: GateDetail | null = null;
-const getGateDetail = () => {
-  gateDetail ??= createGateDetail();
-  return gateDetail.texture;
-};
+let gateDetail: THREE.Data3DTexture | null = null;
+const getGateDetail = () => (gateDetail ??= createVolumeTexture("gate"));
 export const releaseGateDetail = () => {
   gateDetail?.dispose();
   gateDetail = null;

@@ -1,37 +1,62 @@
 import { useEffect, useRef } from "react";
 import type { FieldDirection } from "./broadcastLayout";
-import { drawBroadcast, type BroadcastFrame } from "./broadcastGraphics";
+import { broadcastBoxes, drawBroadcast, type BroadcastFrame, type BroadcastLayer } from "./broadcastGraphics";
+
+const LAYERS: readonly BroadcastLayer[] = ["clock", "lowerThird", "band"];
 
 export function RaceBroadcastHud({ frame, direction }: { frame: BroadcastFrame; direction: FieldDirection }) {
-  const ref = useRef<HTMLCanvasElement>(null);
+  const ref = useRef<HTMLDivElement>(null);
   const latest = useRef(frame);
   const redraw = useRef<() => void>(() => {});
   useEffect(() => {
-    const canvas = ref.current;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
-    let next = 0;
+    const stage = ref.current;
+    if (!stage) return;
+    // One small canvas per layer keeps the empty middle of the stage out of every repaint and every blend.
+    const [clock, lowerThird, band] = Array.from(stage.querySelectorAll("canvas"), canvas => canvas.getContext("2d"));
+    if (!clock || !lowerThird || !band) return;
+    const contexts = { clock, lowerThird, band };
+    let next = 0,
+      w = 0,
+      h = 0;
+    const paintLayer = (layer: BroadcastLayer) => {
+      contexts[layer].clearRect(0, 0, w, h);
+      return drawBroadcast(contexts[layer], w, h, latest.current, performance.now(), layer);
+    };
+    // Only the numbers are repainted for every picture, while they turn or a post passes them.
+    const paintBand = () => {
+      if (paintLayer("band")) next = requestAnimationFrame(paintBand);
+    };
     const paint = () => {
       cancelAnimationFrame(next);
-      const now = performance.now();
-      const w = canvas.clientWidth,
-        h = canvas.clientHeight;
+      w = stage.clientWidth;
+      h = stage.clientHeight;
       if (!w || !h) return;
       const ratio = Math.min(window.devicePixelRatio || 1, 2);
       const bw = Math.round(w * ratio),
         bh = Math.round(h * ratio);
-      if (canvas.width !== bw || canvas.height !== bh) {
-        canvas.width = bw;
-        canvas.height = bh;
+      const boxes = broadcastBoxes(w, h, bw, bh);
+      for (const layer of LAYERS) {
+        const { x, y, width, height } = boxes[layer],
+          { canvas } = contexts[layer];
+        if (canvas.width !== width || canvas.height !== height) {
+          canvas.width = width;
+          canvas.height = height;
+        }
+        // clientWidth and clientHeight are rounded. In percent, and measured from the far corner, the shade of
+        // the lower third still ends exactly at the right and bottom edges of the stage.
+        canvas.style.right = `${(100 * (bw - x - width)) / bw}%`;
+        canvas.style.bottom = `${(100 * (bh - y - height)) / bh}%`;
+        canvas.style.width = `${(100 * width) / bw}%`;
+        canvas.style.height = `${(100 * height) / bh}%`;
+        contexts[layer].setTransform(bw / w, 0, 0, bh / h, -x, -y);
       }
-      ctx.setTransform(bw / w, 0, 0, bh / h, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      const animating = drawBroadcast(ctx, w, h, latest.current, now);
-      if (animating) next = requestAnimationFrame(paint);
+      paintLayer("clock");
+      paintLayer("lowerThird");
+      paintBand();
     };
     redraw.current = paint;
     const observer = new ResizeObserver(paint);
-    observer.observe(canvas);
+    observer.observe(stage);
     return () => {
       observer.disconnect();
       cancelAnimationFrame(next);
@@ -42,7 +67,7 @@ export function RaceBroadcastHud({ frame, direction }: { frame: BroadcastFrame; 
     redraw.current();
   }, [frame, direction]);
   return (
-    <canvas
+    <div
       className="race-broadcast-hud"
       ref={ref}
       role="img"
@@ -54,6 +79,10 @@ export function RaceBroadcastHud({ frame, direction }: { frame: BroadcastFrame; 
         `${frame.speed.toFixed(1)} km/h`,
         ...frame.runners.map(r => `${r.number} ${r.name} (${r.odds.toFixed(1)})`),
       ].join(" · ")}
-    />
+    >
+      {LAYERS.map(layer => (
+        <canvas key={layer} />
+      ))}
+    </div>
   );
 }

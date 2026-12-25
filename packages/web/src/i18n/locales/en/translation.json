@@ -91,6 +91,12 @@
         "outward": "Crosswind toward the stands · mean 6 m/s",
         "satsuki2016": "2016 Satsuki Sho · tailwind · mean 7.2 m/s"
       },
+      "qualityLabel": "Picture",
+      "qualityOptions": {
+        "auto": "Automatic (lower only if too slow)",
+        "high": "Best picture",
+        "light": "Light (lower quality)"
+      },
       "surface": "Course",
       "going": "Going",
       "surfaces": {
@@ -120,6 +126,7 @@
     "licenses": "Licenses",
     "licenseCourse": "Racecourse 3D background",
     "licenseTextures": "Spectator and horse textures",
+    "loadError": "Derby mode couldn't be loaded. Check your connection and reload the page.",
     "webglError": "Your browser does not support 3D graphics, so Derby mode can't be shown.",
     "needTwo": "Add at least 2 horses to race",
     "overflow": "Up to {{max}} horses can run ({{count}} scratched)",
@@ -201,8 +208,11 @@
     "video": {
       "save": "Save video",
       "downloaded": "Race video downloaded!",
-      "indexingFailed": "The original recording is available to save. Some players may have limited seeking.",
-      "recording": "Recording until the news ends…"
+      "indexingFailed": "Saved the original recording. Some players may have limited seeking.",
+      "recording": "Recording until the news ends…",
+      "preparing": "Preparing video…",
+      "record": "Record the race",
+      "recordHint": "Turn this off for a smoother race. You won't be able to save a video."
     },
     "vision": {
       "title": "Roulette Stakes",

@@ -465,6 +465,7 @@ const BLUR_FRAGMENT = (samples: number) => /* glsl */ `
   uniform vec3 uCameraPos;
   uniform vec3 uFieldMin;
   uniform vec3 uFieldMax;
+  uniform float uRunnerFloor;
   uniform int uCount;
   uniform vec4 uRunner[${MAX_HORSES}];
   uniform vec4 uDelta[${MAX_HORSES}];
@@ -510,6 +511,8 @@ const BLUR_FRAGMENT = (samples: number) => /* glsl */ `
   // カメラのパンだけで流れ、コーナーや追い越しでも各馬の速度は独立する。
   vec3 runnerTravel(vec3 world, inout float runner, inout float distal, inout vec3 correction) {
     if (uCount == 0 || any(lessThan(world, uFieldMin)) || any(greaterThan(world, uFieldMax))) return vec3(0.0);
+    // 馬群の箱の大半は馬場。どの馬の足元よりも低い画素は、下の高さの判定を 1 頭も通らない。
+    if (world.y <= uRunnerFloor) return vec3(0.0);
     for (int i = 0; i < ${MAX_HORSES}; ++i) {
       if (i >= uCount) break;
       vec3 p = world - uRunner[i].xyz;
@@ -844,6 +847,22 @@ export interface BlurSettings {
   maxCoc: number;
 }
 
+/** 遅い機械で使う版の点の数 */
+const LIGHT_SAMPLES = 10;
+
+const blurMaterial = (samples: number, uniforms: Record<string, THREE.IUniform>) =>
+  new THREE.ShaderMaterial({
+    vertexShader: FULLSCREEN_VERTEX,
+    fragmentShader: BLUR_FRAGMENT(samples),
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      ...uniforms,
+      uAperture: { value: aperturePattern(samples) },
+      uMaxMotion: { value: samples >= 16 ? 0.033 : 0.024 },
+    },
+  });
+
 /**
  * カメラの動きによるモーションブラーと、被写界深度のぼけ。
  * 深度からワールド座標を求め、1 フレーム前のカメラで写した位置との差で、ぶれの向きと長さを出す。
@@ -851,6 +870,9 @@ export interface BlurSettings {
  */
 export class CinematicBlurPass extends Pass {
   private readonly material: THREE.ShaderMaterial;
+  /** 点を減らした版。点の並びと軌跡の長さのほかは、元の版と uniform を共有する */
+  private light: THREE.ShaderMaterial | null = null;
+  private lightState: "compiling" | "compiled" | "ready" = "compiling";
   private readonly quad: FullScreenQuad;
   private readonly prevViewProjection = new THREE.Matrix4();
   private readonly viewProjection = new THREE.Matrix4();
@@ -865,44 +887,42 @@ export class CinematicBlurPass extends Pass {
   private tracking = false;
   private readonly sampling = new LiveSampling();
   temporalSampling = false;
+  /** 拾う点の数。減らした版は、用意ができるまで元の版で代える */
+  samples: number;
+  /** 減らした版を用意してよいか。シェーダーを作るので、レースの外でだけ立てる */
+  preparesLight = false;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
     private readonly depth: THREE.Texture,
-    samples: number
+    private readonly fullSamples: number
   ) {
     super();
-    this.material = new THREE.ShaderMaterial({
-      vertexShader: FULLSCREEN_VERTEX,
-      fragmentShader: BLUR_FRAGMENT(samples),
-      depthTest: false,
-      depthWrite: false,
-      uniforms: {
-        uAperture: { value: aperturePattern(samples) },
-        tHistory: { value: null },
-        uHasHistory: { value: false },
-        tColor: { value: null },
-        tDepth: { value: null },
-        uProjectionInverse: { value: new THREE.Matrix4() },
-        uCameraWorld: { value: new THREE.Matrix4() },
-        uPrevViewProjection: { value: new THREE.Matrix4() },
-        uCameraPos: { value: new THREE.Vector3() },
-        uFieldMin: { value: new THREE.Vector3(1e9, 1e9, 1e9) },
-        uFieldMax: { value: new THREE.Vector3(-1e9, -1e9, -1e9) },
-        uCount: { value: 0 },
-        uRunner: { value: this.positions },
-        uDelta: { value: this.travel },
-        uLimbs: { value: this.limbs.texture },
-        uShutter: { value: 0.5 },
-        uPanShutter: { value: 0.5 },
-        uTracking: { value: 0 },
-        uMaxMotion: { value: samples >= 16 ? 0.033 : 0.024 },
-        uFocusDistance: { value: 20 },
-        uFocusRange: { value: 8 },
-        uCocScale: { value: 0 },
-        uMaxCoc: { value: 0 },
-        uAspect: { value: 1 },
-      },
+    this.samples = fullSamples;
+    this.material = blurMaterial(fullSamples, {
+      tHistory: { value: null },
+      uHasHistory: { value: false },
+      tColor: { value: null },
+      tDepth: { value: null },
+      uProjectionInverse: { value: new THREE.Matrix4() },
+      uCameraWorld: { value: new THREE.Matrix4() },
+      uPrevViewProjection: { value: new THREE.Matrix4() },
+      uCameraPos: { value: new THREE.Vector3() },
+      uFieldMin: { value: new THREE.Vector3(1e9, 1e9, 1e9) },
+      uFieldMax: { value: new THREE.Vector3(-1e9, -1e9, -1e9) },
+      uRunnerFloor: { value: -1e9 },
+      uCount: { value: 0 },
+      uRunner: { value: this.positions },
+      uDelta: { value: this.travel },
+      uLimbs: { value: this.limbs.texture },
+      uShutter: { value: 0.5 },
+      uPanShutter: { value: 0.5 },
+      uTracking: { value: 0 },
+      uFocusDistance: { value: 20 },
+      uFocusRange: { value: 8 },
+      uCocScale: { value: 0 },
+      uMaxCoc: { value: 0 },
+      uAspect: { value: 1 },
     });
     this.quad = new FullScreenQuad(this.material);
   }
@@ -936,6 +956,8 @@ export class CinematicBlurPass extends Pass {
       min.min(p);
       max.max(p);
     }
+    // シェーダーは 0.025 以下を捨てる。単精度の丸めで馬に当たる画素まで落とさないよう、わずかに低く取る。
+    u.uRunnerFloor.value = min.y + 0.0249;
     min.addScalar(-2.8);
     max.addScalar(3);
   }
@@ -985,16 +1007,40 @@ export class CinematicBlurPass extends Pass {
     u.uCameraPos.value.setFromMatrixPosition(this.camera.matrixWorld);
     u.uAspect.value = this.camera.aspect;
     renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+    if (this.preparesLight && this.fullSamples > LIGHT_SAMPLES) this.prepareLight(renderer);
+    const light = this.samples < this.fullSamples && this.lightState === "ready" ? this.light : null;
+    this.quad.material = light ?? this.material;
     this.quad.render(renderer);
     this.sampling.save(renderer);
     this.prevViewProjection.copy(this.viewProjection);
     this.hasPrevious = true;
   }
 
+  /**
+   * コンパイルは裏で進み、その間も元の版で描ける。最初の描画にも uniform の問い合わせが残るので、
+   * できあがったら元の版の下に一度だけ描き、カットで切り替えるフレームに持ち越さない。
+   */
+  private prepareLight(renderer: THREE.WebGLRenderer) {
+    if (!this.light) {
+      this.light = blurMaterial(LIGHT_SAMPLES, this.material.uniforms);
+      // 全画面の三角形と同じプログラムになるよう、位置だけを持つ形で作る。
+      const triangle = new THREE.BufferGeometry();
+      triangle.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3));
+      void renderer.compileAsync(new THREE.Mesh(triangle, this.light), this.camera).then(() => {
+        this.lightState = "compiled";
+      });
+    } else if (this.lightState === "compiled") {
+      this.quad.material = this.light;
+      this.quad.render(renderer);
+      this.lightState = "ready";
+    }
+  }
+
   dispose() {
     this.limbs.texture.dispose();
     this.sampling.dispose();
     this.material.dispose();
+    this.light?.dispose();
     this.quad.dispose();
   }
 }

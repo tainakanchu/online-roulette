@@ -3,6 +3,7 @@ import { raceSurfaceAt, type CoursePath } from "../../../utils/trackPath";
 import { gradeAt } from "./hoofSupport";
 import type { HorseModel } from "./horseModel";
 import { LegPose, type MovingHorse, UpperBodyPose } from "./limbMotion";
+import { PatchedMap } from "./patchedMap";
 
 const SIZE = 512;
 const FADE_DISTANCE = 10;
@@ -15,7 +16,8 @@ export class WetMirror {
   // R is the view-dependent silhouette. G stays at the actual impact
   // point, so panning past a footfall cannot drag the water along.
   private readonly pixels = new Uint8Array(2 * SIZE * SIZE);
-  readonly texture = new THREE.DataTexture(this.pixels, SIZE, SIZE, THREE.RGFormat);
+  private readonly map = new PatchedMap(this.pixels, SIZE, THREE.RGFormat);
+  readonly texture = this.map.texture;
   private wakes = new WeakMap<Runner, { along: number; feet: THREE.Vector3[] }>();
   readonly transform = new THREE.Vector3();
   readonly eye = new THREE.Vector3();
@@ -25,10 +27,6 @@ export class WetMirror {
   private readonly normal = new THREE.Vector3();
   private readonly view = new THREE.Vector3();
   private readonly ground = new THREE.Vector3();
-
-  constructor() {
-    this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter;
-  }
 
   clear() {
     if (this.transform.z > 0) this.wakes = new WeakMap();
@@ -68,7 +66,7 @@ export class WetMirror {
       scale / SIZE
     );
     this.eye.copy(camera);
-    this.pixels.fill(0);
+    this.map.clear();
     for (let i = 0; i < horses.length; i++) {
       const horse = horses[i];
       if (!horse.root.visible || raceSurfaceAt("dirt", path, along[i], lateral[i]) === "turf") continue;
@@ -100,7 +98,10 @@ export class WetMirror {
       this.stroke(croup, switchMiddle, 0.097);
       this.stroke(switchMiddle, switchEnd, 0.055);
     }
-    this.texture.needsUpdate = true;
+  }
+
+  upload(renderer: THREE.WebGLRenderer) {
+    this.map.upload(renderer);
   }
 
   private disturb(horse: Runner, path: CoursePath, along: number, lateral: number, scale: number) {
@@ -135,10 +136,13 @@ export class WetMirror {
       const radius = (0.16 + age * (0.53 - 0.23 * age)) * scale;
       const r = Math.max(1.4, radius);
       const amplitude = 255 * (radius / r) * (1 - THREE.MathUtils.smoothstep(age, 0.12, 1));
+      const x0 = Math.max(1, Math.ceil(cx - r));
+      const z0 = Math.max(1, Math.ceil(cz - r));
       const x1 = Math.min(SIZE - 2, Math.floor(cx + r));
       const z1 = Math.min(SIZE - 2, Math.floor(cz + r));
-      for (let z = Math.max(1, Math.ceil(cz - r)); z <= z1; z++) {
-        for (let x = Math.max(1, Math.ceil(cx - r)); x <= x1; x++) {
+      this.map.cover(x0, z0, x1, z1);
+      for (let z = z0; z <= z1; z++) {
+        for (let x = x0; x <= x1; x++) {
           const d = ((x - cx) ** 2 + (z - cz) ** 2) / (r * r);
           const pixel = 2 * (z * SIZE + x) + 1;
           this.pixels[pixel] = Math.max(this.pixels[pixel], amplitude * (1 - d));
@@ -184,6 +188,7 @@ export class WetMirror {
     const x1 = Math.min(SIZE - 2, Math.floor(from.x + Math.max(0, dx) + r));
     const z0 = Math.max(1, Math.ceil(from.z + Math.min(0, dz) - r));
     const z1 = Math.min(SIZE - 2, Math.floor(from.z + Math.max(0, dz) + r));
+    this.map.cover(x0, z0, x1, z1);
     // In a diagonal head-on shot the projected leg may be over a
     // hundred texels long. Clip each row to the capsule's widest strip.
     const diagonal = Math.abs(dz) > r && Math.abs(dx) > r;

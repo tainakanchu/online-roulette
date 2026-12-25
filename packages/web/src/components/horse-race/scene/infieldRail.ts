@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { chaseBeamHeight, chaseRailPosts } from "./infieldLayout";
 import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
 import { BUMP_GLSL, type CourseUniforms } from "./surfaceCommon";
+import { cullRow } from "./viewCulling";
 
 const POST = 0,
   FOOT = 1,
@@ -179,5 +180,6 @@ export function createChaseRail(groundAt: (x: number, z: number) => number, unif
     );
   }
   mesh.computeBoundingSphere();
+  cullRow(mesh, 0);
   return mesh;
 }

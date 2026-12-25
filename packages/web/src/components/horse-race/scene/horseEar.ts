@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { centroidColors } from "./centroidColors";
+import { computeVertexNormals } from "./vertexNormals";
 
 const { smoothstep } = THREE.MathUtils;
 const rows = 24,
@@ -128,7 +129,7 @@ export function earShell(coat: string) {
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setAttribute("fringe", new THREE.Int8BufferAttribute(fringe, 1, true));
   g.setIndex(index);
-  g.computeVertexNormals();
+  computeVertexNormals(g);
   return g;
 }
 

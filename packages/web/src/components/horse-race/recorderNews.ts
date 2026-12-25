@@ -66,6 +66,22 @@ const wrapLines = (ctx: Ctx, text: string, maxWidth: number): string[] => {
   return lines;
 };
 
+/** 折り返しは文字の数だけ幅を測るので、直近のものを使い回す（同じ字幕を、画面と録画がそれぞれの大きさで描き続ける） */
+const wrappedCaptions = new Map<string, string[]>();
+const MAX_WRAPPED_CAPTIONS = 4;
+
+const wrapCaption = (ctx: Ctx, text: string, size: number, maxWidth: number): string[] => {
+  const key = `${size} ${maxWidth} ${text}`;
+  const known = wrappedCaptions.get(key);
+  if (known) return known;
+  ctx.font = font(600, size);
+  const lines = wrapLines(ctx, text, maxWidth);
+  const [oldest] = wrappedCaptions.keys();
+  if (wrappedCaptions.size >= MAX_WRAPPED_CAPTIONS) wrappedCaptions.delete(oldest);
+  wrappedCaptions.set(key, lines);
+  return lines;
+};
+
 const fillBlack = (ctx: Ctx, width: number, height: number, alpha: number) => {
   if (alpha <= 0) return;
   ctx.save();
@@ -75,9 +91,27 @@ const fillBlack = (ctx: Ctx, width: number, height: number, alpha: number) => {
   ctx.restore();
 };
 
+/** 同じカットの間に時刻で変わるもの。動くのはカットの出だしと締めだけで、残りの時間は同じ値が続く */
+const motionAt = (news: RecorderNews, now: number) => {
+  const t = Math.max(0, (now - news.startedAt) / 1000);
+  const endCard = news.isClosing && t > 2.65;
+  const date = new Date();
+  return {
+    clock: [date.getHours(), date.getMinutes()].map(n => String(n).padStart(2, "0")).join(":"),
+    shoulder: easeOut(clamp01(t / 0.35)),
+    endCard,
+    card: easeOut(clamp01((t - (endCard ? 2.65 : 0.15)) / 0.55)),
+    telop: easeOut(clamp01(t / 0.4)),
+    fade: news.isClosing ? easeIn(clamp01((t - (news.seconds - 0.7)) / 0.7)) : 0,
+  };
+};
+
+/** 同じ大きさのキャンバスなら、これが同じ間は drawNews の絵も同じ */
+export const newsMotionKey = (news: RecorderNews, now: number) => Object.values(motionAt(news, now)).join();
+
 /** Shared on-air graphics. Use safe margins and keep the lower third clear of the results table. */
 export const drawNews = (ctx: Ctx, news: RecorderNews, width: number, height: number, now = performance.now()) => {
-  const t = Math.max(0, (now - news.startedAt) / 1000);
+  const { clock, shoulder, endCard, card, telop, fade } = motionAt(news, now);
   const u = Math.min(width / 1080, height / 620);
   const pad = Math.max(width * 0.035, 24 * u);
   const top = height * 0.045;
@@ -107,8 +141,6 @@ export const drawNews = (ctx: Ctx, news: RecorderNews, width: number, height: nu
   ctx.fillStyle = gold;
   ctx.fillRect(pad, top, 3 * u, bugH);
   signature(pad + 12 * u, top + bugH / 2, 22);
-  const date = new Date();
-  const clock = [date.getHours(), date.getMinutes()].map(n => String(n).padStart(2, "0")).join(":");
   ctx.fillStyle = "rgba(12, 29, 38, .76)";
   ctx.fillRect(pad + 110 * u, top, 61 * u, bugH);
   label(clock, pad + 118 * u, top + bugH / 2, 17, "#fffdf7");
@@ -125,7 +157,7 @@ export const drawNews = (ctx: Ctx, news: RecorderNews, width: number, height: nu
     const x = width - pad - sw,
       y = height * 0.16;
     ctx.save();
-    ctx.globalAlpha = easeOut(clamp01(t / 0.35));
+    ctx.globalAlpha = shoulder;
     const photo = news.shoulder;
     const scale = Math.max(sw / photo.width, sh / photo.height);
     const cropW = sw / scale,
@@ -143,10 +175,9 @@ export const drawNews = (ctx: Ctx, news: RecorderNews, width: number, height: nu
   }
 
   const opening = news.shot === "opening";
-  const endCard = news.isClosing && t > 2.65;
   if (opening || endCard) {
     ctx.save();
-    ctx.globalAlpha = easeOut(clamp01((t - (endCard ? 2.65 : 0.15)) / 0.55));
+    ctx.globalAlpha = card;
     const y = height * 0.85;
     const grad = ctx.createLinearGradient(0, y - 52 * u, 0, height);
     grad.addColorStop(0, "rgba(4, 13, 18, 0)");
@@ -160,8 +191,7 @@ export const drawNews = (ctx: Ctx, news: RecorderNews, width: number, height: nu
     ctx.restore();
   }
 
-  ctx.font = font(600, 20 * u);
-  const lines = wrapLines(ctx, news.caption, width - 2 * pad - 28 * u);
+  const lines = wrapCaption(ctx, news.caption, 20 * u, width - 2 * pad - 28 * u);
   const lineH = 26 * u;
   const captionTop = height - height * 0.036 - lines.length * lineH;
   if (news.caption && !endCard) {
@@ -174,9 +204,8 @@ export const drawNews = (ctx: Ctx, news: RecorderNews, width: number, height: nu
   if (news.telop && news.shot !== "wall") {
     const base = captionTop - 17 * u;
     ctx.save();
-    const open = easeOut(clamp01(t / 0.4));
     ctx.beginPath();
-    ctx.rect(pad, base - 79 * u, (width - 2 * pad) * open, 81 * u);
+    ctx.rect(pad, base - 79 * u, (width - 2 * pad) * telop, 81 * u);
     ctx.clip();
     ctx.font = font(700, 30 * u);
     const band = Math.min(width - 2 * pad, ctx.measureText(news.telop).width + 50 * u);
@@ -190,7 +219,7 @@ export const drawNews = (ctx: Ctx, news: RecorderNews, width: number, height: nu
     label(news.telop, pad + 15 * u, base - 24 * u, 30, "#fffaf2", 700, band - 29 * u);
     ctx.restore();
   }
-  if (news.isClosing) fillBlack(ctx, width, height, easeIn(clamp01((t - (news.seconds - 0.7)) / 0.7)));
+  fillBlack(ctx, width, height, fade);
   ctx.restore();
 };
 

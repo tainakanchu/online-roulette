@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  COURSE_SECTIONS,
   FINISH_S,
+  isDirtSection,
   NAKAYAMA_DIRT,
   NAKAYAMA_INNER,
   NAKAYAMA_OUTER,
@@ -11,7 +13,9 @@ import {
   dirtMetresRun,
   tracksideOffset,
   type CoursePath,
+  type CourseSection,
 } from "../trackPath";
+import type { TrackSurface } from "../raceCourse";
 
 describe("中山Aコースの距離とスタンド通過", () => {
   it("ダート1200mの芝は外の方が長く、中央が砂に入る地点では内側だけ砂を蹴る", () => {
@@ -162,6 +166,18 @@ describe("中山Aコースの距離とスタンド通過", () => {
     }
   });
 
+  it("内回りと外回りの共通区間は、固定した外回りの深さで重なる", () => {
+    const gap = (s: number) => {
+      const inner = NAKAYAMA_INNER.pointAt(s),
+        outer = NAKAYAMA_OUTER.pointAt(s);
+      return Math.hypot(inner.x - outer.x, inner.z - outer.z);
+    };
+    for (let run = 0; run <= 600; run += 2) {
+      expect(gap(FINISH_S - run)).toBeLessThan(0.0055);
+      if (run <= 200) expect(gap(FINISH_S + run)).toBeLessThan(0.0019);
+    }
+  });
+
   it("すべてのスライダー設定で、周回や分岐をまたいでも実距離を保ち、馬は描画した走路内にいる", () => {
     for (const surface of ["turf", "dirt"] as const) {
       for (let meters = 1000; meters <= 3600; meters += 100) {
@@ -219,5 +235,78 @@ describe("外回りから共通走路への合流", () => {
       expect(p).toEqual(NAKAYAMA_INNER.pointAt(FINISH_S - 750, 12));
     }
     expect(runningPathFor("dirt", 1200)).toBe(racePathFor("dirt", 1200));
+  });
+});
+
+describe("最寄りの走路の検索", () => {
+  // 索引を付ける前の総当たり。同じ距離に複数の標本があれば、先に見つかったものを返す。
+  const sampled = COURSE_SECTIONS.map(section => {
+    const count = Math.ceil((section.end - section.start) / 3);
+    return Array.from({ length: count + 1 }, (_, i) => {
+      const s = section.start + ((section.end - section.start) * i) / count;
+      return { ...section.path.pointAt(s), s };
+    });
+  });
+  function scan(x: number, z: number, skip?: CourseSection | TrackSurface) {
+    let best = Infinity,
+      clearance = Infinity,
+      index = 0,
+      closest = sampled[0][0];
+    COURSE_SECTIONS.forEach((section, i) => {
+      if (skip === section || (typeof skip === "string" && isDirtSection(section) === (skip === "dirt"))) return;
+      let sectionBest = Infinity;
+      for (const p of sampled[i]) {
+        const dx = x - p.x,
+          dz = z - p.z;
+        const d2 = dx * dx + dz * dz;
+        sectionBest = Math.min(sectionBest, d2);
+        if (d2 >= best) continue;
+        best = d2;
+        index = i;
+        closest = p;
+      }
+      clearance = Math.min(clearance, Math.sqrt(sectionBest) - section.halfWidth);
+    });
+    const lateral = (closest.x - x) * closest.dirZ + (z - closest.z) * closest.dirX;
+    const { s, y } = closest;
+    return { s, y, lateral, distance: Math.sqrt(best), clearance, section: COURSE_SECTIONS[index] };
+  }
+
+  let seed = 20261224;
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const spread = (width: number) => (random() - 0.5) * width;
+  const points = [
+    ...Array.from({ length: 3000 }, () => [150 + spread(1100), 230 + spread(900)]),
+    // 場外のはるか遠くでも、最も近い標本は変わらない。
+    ...Array.from({ length: 300 }, () => [spread(1e5), spread(1e5)]),
+    ...Array.from({ length: 100 }, () => [spread(1e9), spread(1e9)]),
+    ...COURSE_SECTIONS.flatMap((section, i) => {
+      const trackside = Array.from({ length: 400 }, () => {
+        const s = section.start + random() * (section.end - section.start);
+        const p = section.path.pointAt(s, spread(60));
+        return [p.x, p.z];
+      });
+      // 標本の真上と、周回や引込線の継ぎ目のように 2 点が重なる所。
+      return [...trackside, ...sampled[i].filter((_, j) => j % 5 === 0).map(p => [p.x, p.z])];
+    }),
+  ];
+
+  it.each<[string, (CourseSection | TrackSurface)?]>([
+    ["除外なし"],
+    ["芝を除く", "turf"],
+    ["ダートを除く", "dirt"],
+    ...COURSE_SECTIONS.map((section, i): [string, CourseSection] => [`区間${i}を除く`, section]),
+  ])("%s: 総当たりと同じ標本・距離・余裕を返す", (_, skip) => {
+    const wrong = points.filter(([x, z]) => {
+      const expected = scan(x, z, skip),
+        actual = nearestCoursePoint(x, z, skip);
+      return (Object.keys(expected) as (keyof typeof expected)[]).some(key => !Object.is(actual[key], expected[key]));
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it("周回の始点と終点が重なる決勝線では、始点の側を返す", () => {
+    const finish = NAKAYAMA_INNER.pointAt(FINISH_S);
+    expect(nearestCoursePoint(finish.x, finish.z).s).toBe(FINISH_S);
   });
 });

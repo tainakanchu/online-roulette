@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { computeVertexNormals } from "./vertexNormals";
 
 export const NECK_ANGLE = 0.82;
 export const NECK_ROOT = [0.78, 1.58, 0] as const;
@@ -107,7 +108,7 @@ export function contour(
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
   geometry.setIndex(indices);
-  geometry.computeVertexNormals();
+  computeVertexNormals(geometry);
   return geometry;
 }
 
@@ -279,7 +280,7 @@ function shapeMuzzle(head: THREE.BufferGeometry, seed: number) {
 // Use the tangents along and around each ring instead of letting the
 // diagonal of the triangulation bias the highlight to one side.
 function muzzleNormals(head: THREE.BufferGeometry) {
-  head.computeVertexNormals();
+  computeVertexNormals(head);
   const p = head.getAttribute("position"),
     n = head.getAttribute("normal");
   const along = new THREE.Vector3(),
@@ -856,7 +857,7 @@ export function faceFringe(head: THREE.BufferGeometry, surface: ReturnType<typeo
     g.setAttribute(name, delta);
   }
   g.setIndex(indices);
-  g.computeVertexNormals();
+  computeVertexNormals(g);
   return g;
 }
 
@@ -953,7 +954,7 @@ export function drapedCloth(side: number) {
       radius * Math.cos(arc) + (1 - top) * (0.01 + 0.006 * Math.sin(8 * u + 2 * v) + bias) + tuck + 0.004 * corner;
     p.setXYZ(i, x, y, side * width);
   }
-  g.computeVertexNormals();
+  computeVertexNormals(g);
   return g;
 }
 
@@ -986,7 +987,7 @@ export function looseHem(panel: THREE.BufferGeometry) {
       const curl = free * hem * (mode === 0 ? 0.01 : 0.008 * wave + 0.006 * lead);
       p.setXYZ(i, x - 0.002 * lift, y + 0.003 * lift + curl, z + 0.016 * side * lift);
     }
-    shape.computeVertexNormals();
+    computeVertexNormals(shape);
     const delta = (posed: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, base: typeof position) =>
       new THREE.Float32BufferAttribute(
         Float32Array.from(posed.array, (value, i) => value - base.array[i]),
@@ -1031,8 +1032,6 @@ export function maneTexture() {
   return texture;
 }
 
-export { earShell } from "./horseEar";
-
 /** A varying elliptical section swept along a curved centreline. Used for
  * articulated clothing, where intersecting cylinders would leave hard seams. */
 export function sweptForm(stations: [number, number, number, number, number][], sides = 14) {
@@ -1076,6 +1075,6 @@ export function sweptForm(stations: [number, number, number, number, number][], 
   g.setAttribute("position", new THREE.Float32BufferAttribute(vertices, 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(indices);
-  g.computeVertexNormals();
+  computeVertexNormals(g);
   return g;
 }
