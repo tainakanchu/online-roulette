@@ -152,14 +152,14 @@ export class Paddock {
   }
 
   /**
-   * 出走馬を合わせる。新しい馬は装鞍所からの入口を通って入ってきて列に加わり（animateEntry が false ならすぐ列に並ぶ）、
+   * 出走馬を合わせる。新しい馬は、パドックに馬がいれば、装鞍所からの入口を通って入ってきて列に加わる。
+   * 誰もいないときと映っていないときは、すぐ列に並べる（最初に開いたときに、全員がそろって入ってこない）。
    * いなくなった馬は地下馬道の出口から出ていく（出ていき終えたら onLeft を呼ぶ。パドックが映っていなければすぐ呼ぶ）。
    * replaced は、馬番や色が変わって作り直した馬（古い馬の位置を引き継ぐ）
    */
-  sync(
-    horses: HorseModel[],
-    options: { animateEntry: boolean; replaced: Map<HorseModel, HorseModel>; onLeft: (horse: HorseModel) => void }
-  ) {
+  sync(horses: HorseModel[], options: { replaced: Map<HorseModel, HorseModel>; onLeft: (horse: HorseModel) => void }) {
+    // 出ていく途中の馬がいる所へ直接並べると、同じ位置に重なる
+    const isOccupied = this.active && this.walkers.length > 0;
     const current = new Set(horses);
     for (const walker of this.walkers) {
       // 出走馬が変わると出走は取りやめになる。合図で止まっていた馬も、また歩き出す
@@ -187,7 +187,7 @@ export class Paddock {
         return;
       }
       const walker = this.createWalker(horse, i);
-      if (options.animateEntry) {
+      if (isOccupied) {
         walker.state = "entering";
         queueEnd += MIN_GAP;
         walker.lane = queueEnd;

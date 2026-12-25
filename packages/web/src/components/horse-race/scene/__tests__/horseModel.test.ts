@@ -272,7 +272,7 @@ it("keeps the reins on the bit when a mounted horse leaves the field and walks o
   const models = { set: model, groom: model };
   const paddock = new Paddock(models, createCourseUniforms(new THREE.Vector3(0, 1, 0)));
   for (const _ of paddock.build(models));
-  const options = { animateEntry: false, replaced: new Map(), onLeft: vi.fn() };
+  const options = { replaced: new Map(), onLeft: vi.fn() };
   paddock.sync([runner], options);
   // The entrant is removed while the riders are up. RaceScene no longer calls syncCoatSpace() for it.
   paddock.sync([], options);

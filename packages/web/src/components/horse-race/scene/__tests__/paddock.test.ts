@@ -118,7 +118,7 @@ function paddockWith(...names: string[]) {
 
   setEntrants(...names);
   race["field"].finish();
-  return { race, scene, setEntrants, horses, horse, walk, positions, walked, grooms };
+  return { race, scene, paddock, setEntrants, horses, horse, walk, positions, walked, grooms };
 }
 
 describe("出ていく途中の馬", () => {
@@ -205,5 +205,54 @@ describe("レース中に抜けた馬", () => {
       expect(gone.dispose).toHaveBeenCalledTimes(1);
       expect(scene.children).not.toContain(gone.root);
     }
+  });
+});
+
+describe("全員が入れ替わる", () => {
+  it.each([
+    ["1 人を別の 1 人に替えた", ["A"], [["D"]]],
+    ["全員をまとめて替えた", ["A", "B", "C"], [["D", "E", "F"]]],
+    ["いったん空にして、すぐ 1 人足した", ["A", "B", "C"], [[], ["D"]]],
+  ])("%sら、古い馬は歩いて出ていき、新しい馬は重ならずに入ってくる", (_, names, changes) => {
+    const { scene, setEntrants, race, horses, horse, walk, walked, grooms } = paddockWith(...names);
+    const old = names.map(horse);
+    walk(1);
+
+    for (const entrants of changes) {
+      setEntrants(...entrants);
+      race["field"].finish();
+    }
+
+    for (const gone of old) expect(gone.dispose).not.toHaveBeenCalled();
+    for (let second = 0; second < 200; second++) {
+      // scene にいるのは馬だけ
+      const [...roots] = scene.children;
+      roots.forEach((a, i) => {
+        for (const b of roots.slice(i + 1)) {
+          expect(a.position.distanceTo(b.position), `${second} 秒後`).toBeGreaterThan(4);
+        }
+      });
+      walk(1);
+    }
+    for (const gone of old) expect(gone.dispose).toHaveBeenCalledTimes(1);
+    expect(grooms()).toBe(horses().length);
+    for (const distance of walked(horses(), 10)) expect(distance).toBeGreaterThan(10);
+  });
+
+  it("最初の画が出る前に替わったら、出入りを見せずに並べる", () => {
+    const { race, scene, paddock, setEntrants, horse } = paddockWith("A", "B", "C");
+    // パドックに誰もいない所へ来た最初の馬たちも、入場しない
+    expect(paddock.enteringHorse).toBeNull();
+    const old = ["A", "B", "C"].map(horse);
+    race["isOnAir"] = false;
+
+    setEntrants("D", "E", "F");
+    race["field"].finish();
+
+    for (const gone of old) {
+      expect(gone.dispose).toHaveBeenCalledTimes(1);
+      expect(scene.children).not.toContain(gone.root);
+    }
+    expect(paddock.enteringHorse).toBeNull();
   });
 });
