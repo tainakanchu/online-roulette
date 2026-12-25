@@ -161,6 +161,7 @@ export class Paddock {
     // 出ていく途中の馬がいる所へ直接並べると、同じ位置に重なる
     const isOccupied = this.active && this.walkers.length > 0;
     const current = new Set(horses);
+    const gate = this.passages.entryLength(ENTRANCE_LENGTH);
     for (const walker of this.walkers) {
       // 出走馬が変わると出走は取りやめになる。合図で止まっていた馬も、また歩き出す
       if (walker.state === "stopped") walker.state = "circling";
@@ -168,11 +169,13 @@ export class Paddock {
       const isReplaced = [...options.replaced.values()].includes(walker.horse);
       if (isReplaced) continue;
       walker.onLeft = () => options.onLeft(walker.horse);
+      // まだ門をくぐっていなければ、入ってこない
+      if (walker.state === "entering" && walker.lane >= gate) this.release(walker);
     }
     const known = new Map(this.walkers.map(walker => [walker.horse, walker]));
     // まとめて増えたときは、馬番の順に通路に 1 列に並んで入ってくる（重ならないよう間隔をあけて、門の外から）
     let queueEnd = Math.max(
-      this.passages.entryLength(ENTRANCE_LENGTH) - MIN_GAP,
+      gate - MIN_GAP,
       ...this.walkers.filter(walker => walker.state === "entering").map(walker => walker.lane)
     );
     const ordered = horses.map((horse, i) => ({ horse, i })).sort((a, b) => a.horse.spec.number - b.horse.spec.number);

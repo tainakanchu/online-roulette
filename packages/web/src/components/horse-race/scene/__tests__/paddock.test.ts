@@ -256,3 +256,27 @@ describe("全員が入れ替わる", () => {
     expect(paddock.enteringHorse).toBeNull();
   });
 });
+
+describe("門をくぐる前に抜けた馬", () => {
+  it("入ってこないですぐ片付き、門をくぐった馬は歩いて出ていく", () => {
+    const { race, scene, setEntrants, horse, walk, grooms } = paddockWith("A", "B", "C");
+    setEntrants("D", "E", "F");
+    race["field"].finish();
+    const [through, ...outside] = ["D", "E", "F"].map(horse);
+    walk(1);
+
+    setEntrants("G");
+    race["field"].finish();
+
+    for (const gone of outside) {
+      expect(gone.dispose).toHaveBeenCalledTimes(1);
+      expect(scene.children).not.toContain(gone.root);
+    }
+    expect(through.dispose).not.toHaveBeenCalled();
+    expect(scene.children).toContain(through.root);
+    walk(300);
+    expect(through.dispose).toHaveBeenCalledTimes(1);
+    for (const gone of outside) expect(gone.dispose).toHaveBeenCalledTimes(1);
+    expect(grooms()).toBe(1);
+  });
+});
