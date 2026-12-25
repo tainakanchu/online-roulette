@@ -8,7 +8,18 @@
 export type Rng = () => number;
 
 /** 何に当たったか。音と演出を選ぶのに使う */
-export type SurfaceKind = "track" | "deflector" | "fret" | "rotor" | "nail" | "windmill" | "wall" | "dish" | "rim";
+export type SurfaceKind =
+  | "track"
+  | "deflector"
+  | "fret"
+  | "rotor"
+  | "nail"
+  | "windmill"
+  | "wall"
+  | "dish"
+  | "rim"
+  /** 球どうし */
+  | "ball";
 
 export interface ImpactEvent {
   type: "impact";

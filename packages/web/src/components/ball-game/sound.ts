@@ -4,7 +4,23 @@ import type { SurfaceKind } from "../../physics/types";
 // 球の打音は素材ごとの固有振動を足し合わせた短いバッファを最初に作っておき、当たるたびに鳴らす
 // （1 打あたり数ノードで済み、釘に続けて当たっても軽い）。
 
-export type SoundCue = "launch" | "reach" | "hot" | "spill" | "capture" | "jackpot" | "replay" | "tick";
+export type SoundCue =
+  | "launch"
+  /** 続けて打つ 2 個目から */
+  | "shot"
+  /** 入賞口に入った */
+  | "enter"
+  /** 札が裏返る */
+  | "flip"
+  /** 釘を動かす */
+  | "nails"
+  | "reach"
+  | "hot"
+  | "spill"
+  | "capture"
+  | "jackpot"
+  | "replay"
+  | "tick";
 
 export interface ImpactOptions {
   /** 左右の位置 -1（左）〜 1（右） */
@@ -103,6 +119,19 @@ const STRIKES: Record<SurfaceKind | "tick", StrikeRecipe> = {
     clickDecay: 0.0014,
     fullSpeed: 1.2,
     gain: 0.65,
+  },
+  // 鋼球どうしの「カチッ」。球は小さく硬いので、高い音がすぐ消える
+  ball: {
+    partials: [
+      [2650, 0.6, 0.012],
+      [4480, 1, 0.018],
+      [7120, 0.7, 0.012],
+      [10400, 0.35, 0.007],
+    ],
+    click: 0.8,
+    clickDecay: 0.0007,
+    fullSpeed: 1.2,
+    gain: 0.55,
   },
   wall: {
     partials: [
@@ -295,9 +324,11 @@ class CueVoice {
     private readonly ctx: BaseAudioContext,
     output: AudioNode,
     private readonly noiseBuffer: AudioBuffer,
-    private readonly onEnd: (voice: CueVoice) => void
+    private readonly onEnd: (voice: CueVoice) => void,
+    gain = 1
   ) {
     this.bus = ctx.createGain();
+    this.bus.gain.value = gain;
     this.bus.connect(output);
     this.start = ctx.currentTime + 0.005;
   }
@@ -659,8 +690,8 @@ export class BallGameSound {
     this.applyTension();
   }
 
-  /** 演出音。launch と replay は前の演出音（ファンファーレなど）を止めてから鳴らす */
-  cue(name: SoundCue) {
+  /** 演出音。launch と replay は前の演出音（ファンファーレなど）を止めてから鳴らす。gain は音量の倍率 */
+  cue(name: SoundCue, gain = 1) {
     const graph = this.audible();
     if (!graph) return;
     if (name === "tick") {
@@ -668,7 +699,7 @@ export class BallGameSound {
       this.lastTick = graph.ctx.currentTime;
     }
     if (name === "launch" || name === "replay" || name === "capture") this.stopCues();
-    const voice = new CueVoice(graph.ctx, graph.cues, graph.noise, ended => this.cueVoices.delete(ended));
+    const voice = new CueVoice(graph.ctx, graph.cues, graph.noise, ended => this.cueVoices.delete(ended), gain);
     this.cueVoices.add(voice);
     const rendered = graph.rendered[name];
     if (rendered) voice.sample(rendered, 0, 1);
@@ -881,6 +912,43 @@ const CUES: Record<SoundCue, (voice: CueVoice, graph: SoundGraph) => void> = {
     voice.tone(190, { duration: 0.16, gain: 0.55, glideTo: 70, type: "triangle", attack: 0.002 });
     voice.tone(620, { duration: 0.2, gain: 0.12, glideTo: 1500, type: "square", vibrato: [48, 130] });
     voice.noise({ duration: 0.4, gain: 0.6, attack: 0.03, filter: [700, 4200], q: 0.9 });
+  },
+
+  // 打ち続けるときの、軽いばねの音。何度も鳴るので短く小さくする
+  shot(voice, { strikes }) {
+    voice.sample(strikes.track[0], 0, 0.42, 0.9 + Math.random() * 0.08);
+    voice.tone(210, { duration: 0.1, gain: 0.26, glideTo: 90, type: "triangle", attack: 0.002 });
+    voice.noise({ duration: 0.2, gain: 0.2, attack: 0.02, filter: [800, 3600], q: 0.9 });
+  },
+
+  // 入賞: チャッカーの明るい「キュピーン」
+  enter(voice, { strikes }) {
+    voice.sample(strikes.rim[0], 0, 0.5, 1.15);
+    [76, 83, 88, 95].forEach((note, i) => bell(voice, note, i * 0.045, 0.5 + i * 0.06, 0.26));
+    voice.tone(pitch(88), {
+      at: 0.02,
+      duration: 0.3,
+      gain: 0.1,
+      glideTo: pitch(100),
+      type: "square",
+      filter: [7000, 3000],
+    });
+  },
+
+  flip(voice, { strikes }) {
+    for (let i = 0; i < 3; i++) {
+      voice.sample(strikes.windmill[0], i * 0.09, 0.4, 1.2 + i * 0.12);
+      voice.tone(pitch(79 + i * 4), { at: i * 0.09 + 0.05, duration: 0.18, gain: 0.12, attack: 0.002 });
+    }
+  },
+
+  // 釘をはじいて回る「チリリリッ」と、収まる「カチッ」
+  nails(voice, { strikes }) {
+    for (let i = 0; i < 11; i++) {
+      const at = 0.04 + 0.5 * (i / 11) ** 0.85 + Math.random() * 0.015;
+      voice.sample(strikes.nail[i % strikes.nail.length], at, 0.12 + Math.random() * 0.1, 0.7 + i * 0.045);
+    }
+    voice.sample(strikes.deflector[0], 0.66, 0.4, 1.25);
   },
 
   // リーチ: 駆け上がりから和音を 2 発、鐘を残す

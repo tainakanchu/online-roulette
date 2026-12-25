@@ -116,6 +116,9 @@ export class LedString {
 
 const WHITE = new THREE.Color("#ffffff");
 
+/** 点の間隔（1/60 秒に進む距離）がこれ以上なら、尾をいちばん明るくする */
+const TRAIL_SPACING = 0.007;
+
 /** 球の通った跡。小さな画面でも球を見失わないようにする */
 export class BallTrail {
   readonly points: GlowPoints;
@@ -149,8 +152,11 @@ export class BallTrail {
     }
     this.history.forEach((point, i) => {
       const fade = i < this.filled ? 1 - i / this.history.length : 0;
+      // 縁を小さく回る間は同じ所に光が重なって球を隠すので、進んだ距離が短い点ほど暗くする
+      const older = this.history[Math.min(i + 1, this.filled - 1)] ?? point;
+      const spread = Math.min(1, point.distanceTo(older) / TRAIL_SPACING);
       this.points.setPosition(i, point);
-      this.points.setLook(i, this.color, fade * fade * 0.34 * strength, 0.02 * (0.35 + 0.65 * fade));
+      this.points.setLook(i, this.color, fade * fade * 0.34 * strength * spread, 0.02 * (0.35 + 0.65 * fade));
     });
   }
 }

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { channelAt, createPose, poseAt } from "../../../physics/trajectory";
-import type { SimEvent } from "../../../physics/types";
+import type { ImpactEvent, SimEvent } from "../../../physics/types";
 import { createEventCursor, type EventCursor } from "../../ball-game/director";
 import type { BallGameSound } from "../../ball-game/sound";
 import {
@@ -16,27 +16,43 @@ import {
   SparkField,
   Stage,
 } from "../../ball-game/stageKit";
-import { BALL_RADIUS, CUP_FLOOR_Y, DISH, EXIT_Y } from "../geometry";
-import { buildReplay, type Clip, clipAt, clipTime, type Cue, type Program } from "../program";
+import { type BoardImpact, boardImpacts } from "../board";
+import { dropRoute, DROP_PORT, smoothPath } from "../chute";
+import {
+  BALL_RADIUS,
+  BOARD_CENTER as BOARD_AT,
+  BOARD_TILT,
+  DISH,
+  DISH_CENTERS as DISHES_AT,
+  dishEntry,
+  lipHeight,
+  type NailLayout,
+  type Point3,
+  POCKETS,
+} from "../geometry";
+import { boardTimeAt, buildReplay, type Clip, clipAt, clipTime, type Cue, type Program } from "../program";
 import { DISH_OMEGA, type DishSegment, type PachinkoRun } from "../simulate";
 import { type BoardView, createBoard, createPatternTexture } from "./boardMesh";
-import { dishEntry, type DishSlot, DishView, RIM_TOP, RING_OUTER } from "./dishMesh";
+import { createChute, createChuteMaterials, createPocketChutes, trimAtDish } from "./chuteMesh";
+import { type DishSlot, DishView, RIM_TOP, RING_OUTER } from "./dishMesh";
 import { BallTrail, LedString } from "./glow";
+import { type PocketCard, PocketSigns } from "./signs";
 
 // パチンコ台の 3D 表示。計算済みの軌跡（PachinkoRun）と進行表（Program）を再生するだけで、当選には関わらない。
 
 const TAU = Math.PI * 2;
-/** 盤面は少し後ろへ寝かせ、手前の皿と一緒に見下ろせるようにする */
-const BOARD_TILT = (20 * Math.PI) / 180;
-const BOARD_CENTER = new THREE.Vector3(0, 0.302, 0);
+const BOARD_CENTER = new THREE.Vector3(...BOARD_AT);
 /** 段ごとの皿の中心 */
-const DISH_CENTERS = [new THREE.Vector3(0, 0.05, 0.335), new THREE.Vector3(0, -0.13, 0.86)];
+const DISH_CENTERS = DISHES_AT.map(center => new THREE.Vector3(...center));
 const DECK_HALF_WIDTH = 0.275;
 const FRONT = Math.PI / 2;
-/** 球が管から顔を出してから、軌跡の最初の位置に着くまでの距離 */
-const PORT_DEPTH = 0.03;
+/** 釘を動かすのにかける時間（秒） */
+const NAIL_SECONDS = 0.95;
+/** 穴の縁に当たる音と火花の、最短の間隔（秒） */
+const RIM_GAP = 0.085;
 
-type Mood = "idle" | "play" | "reach" | "hot" | "win";
+/** hold: 穴に落ちてから名前を出すまでの、静かな間 */
+type Mood = "idle" | "play" | "reach" | "hot" | "hold" | "win";
 
 export interface PachinkoSceneHandlers {
   onCue(cue: Cue): void;
@@ -53,6 +69,8 @@ interface Playing {
   clip: Clip | null;
   cues: EventCursor<Cue>;
   impacts: EventCursor<SimEvent>;
+  /** 盤面の全部の球の衝突（盤面の時計） */
+  boardImpacts: EventCursor<BoardImpact>;
 }
 
 interface Replaying {
@@ -70,6 +88,13 @@ interface Resting {
   local: THREE.Vector3;
   /** 止まるまでの向きの計画（当たりのときだけ。落ちた穴を正面へ持ってくる） */
   spin: { from: number; distance: number; seconds: number; elapsed: number } | null;
+}
+
+/** 釘を動かしている途中 */
+interface NailMove {
+  from: NailLayout;
+  to: NailLayout;
+  elapsed: number;
 }
 
 const mod = (value: number, size: number) => ((value % size) + size) % size;
@@ -113,13 +138,30 @@ export class PachinkoScene {
   private readonly board: BoardView;
   private readonly boardGroup = new THREE.Group();
   private readonly ball: THREE.Mesh;
+  /** 盤面の球。入賞した球も、ほかの球と見分けがつかないようにここで描く */
+  private readonly boardBalls: THREE.Mesh[] = [];
   private readonly trail = new BallTrail();
   private readonly sparks = new SparkField(320, 0.9);
   private readonly coins: CoinShower;
+  private readonly signs: PocketSigns;
   private readonly deckLeds: LedString[] = [];
   private readonly second = new THREE.Group();
+  /** 1 段目の台。球が 2 段目へ落ちる間だけ、皿と一緒に透かす */
+  private readonly firstDeck: THREE.Material[] = [];
   private dishes: DishView[] = [];
-  private readonly pipe: THREE.CatmullRomCurve3;
+  /** 次に見せる皿。名前を描くのは重いので先に作っておき、決まった瞬間に入れ替えるだけにする */
+  private readonly prepared: (DishView | undefined)[] = [];
+  private readonly chuteMaterials = createChuteMaterials();
+  /** 落ちた穴から 2 段目への樋。落ちる場所が毎回違うので、そのたびに作る */
+  private dropChute: THREE.Group | null = null;
+  /** 1 段目を透かす度合い */
+  private clear = 0;
+  private nails: NailLayout | null = null;
+  private nailMove: NailMove | null = null;
+  /** 結果を見せ終わって、カメラを盤面へ戻した */
+  private backToBoard = false;
+  /** 打ち出しをためている間だけ盤面を見せている。やめたら元の場所へ戻る */
+  private peeking = false;
   private readonly pose = createPose();
   private readonly ballPosition = new THREE.Vector3();
   private readonly lastBall = new THREE.Vector3();
@@ -136,6 +178,7 @@ export class PachinkoScene {
   private moodTime = 0;
   private near: number | null = null;
   private rolling = 0;
+  private lastRim = -Infinity;
   private charge = 0;
 
   /** onContextGone: 描画が止まり、戻らなかった。シーンを作り直すこと */
@@ -164,40 +207,27 @@ export class PachinkoScene {
     this.rig = new CameraRig(camera, this.reducedMotion);
 
     this.board = createBoard(compact);
+    this.signs = new PocketSigns(this.reducedMotion);
     this.boardGroup.position.copy(BOARD_CENTER);
     this.boardGroup.rotation.x = -BOARD_TILT;
-    this.boardGroup.add(this.board.object);
+    this.boardGroup.add(this.board.object, this.signs.object);
     this.board.setGate(false);
+    this.board.setShutters(null, 0);
     scene.add(this.boardGroup);
 
-    this.ball = createBall(BALL_RADIUS, "steel", 32);
+    const steel = createBall(BALL_RADIUS, "steel", 32);
+    // 鏡のような球は暗い盤面を映して沈むので、少しだけ自分で光らせる
+    if (steel.material instanceof THREE.MeshStandardMaterial) {
+      steel.material.emissive.set("#c9d6f5");
+      steel.material.emissiveIntensity = 0.22;
+    }
+    this.ball = steel;
     this.ball.visible = false;
     this.coins = new CoinShower(compact ? 70 : 110, { radius: 0.009, gravity: 1.5, life: 3.4 });
     scene.add(this.ball, this.trail.points.object, this.sparks.object, this.coins.object);
 
     this.buildCabinet();
-    scene.updateMatrixWorld(true);
-    const exit = this.boardGroup.localToWorld(new THREE.Vector3(0, EXIT_Y, 0));
-    const { position, direction } = dishEntry();
-    const port = position.clone().add(DISH_CENTERS[0]);
-    this.pipe = new THREE.CatmullRomCurve3([
-      exit,
-      this.boardGroup.localToWorld(new THREE.Vector3(0, EXIT_Y - 0.03, 0)),
-      port.clone().addScaledVector(direction, -0.07),
-      port,
-    ]);
-    const tube = new THREE.Mesh(
-      // 皿の縁の手前（輪の下）で終わらせ、内側には出口の穴だけを見せる
-      new THREE.TubeGeometry(
-        new THREE.CatmullRomCurve3([...this.pipe.points.slice(0, 3), port.clone().addScaledVector(direction, -0.035)]),
-        60,
-        BALL_RADIUS * 1.5,
-        20
-      ),
-      new THREE.MeshStandardMaterial({ color: "#e8ecf5", metalness: 1, roughness: 0.16 })
-    );
-    tube.castShadow = true;
-    scene.add(tube);
+    scene.add(createPocketChutes(this.chuteMaterials));
     scene.background = createBackdrop();
     // 下に補助光を足し、皿の内側が影に沈まないようにする
     const fill = new THREE.PointLight("#ff9ad0", 0.9, 4, 1.6);
@@ -214,14 +244,23 @@ export class PachinkoScene {
     const { scene } = this.stage;
     const lacquer = new THREE.MeshPhysicalMaterial({
       color: "#4a0d4a",
-      roughness: 0.3,
+      roughness: 0.5,
       metalness: 0.2,
-      clearcoat: 1,
-      clearcoatRoughness: 0.12,
+      // 盤面を正面から見ると、台の角に照明の四角が白く映り込む。つやは残して弱める
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.45,
+      envMapIntensity: 0.5,
     });
     const gold = new THREE.MeshStandardMaterial({ color: "#f7c65a", metalness: 1, roughness: 0.24 });
     DISH_CENTERS.forEach((center, i) => {
       const parent = i === 0 ? scene : this.second;
+      const body = lacquer.clone();
+      const facing = new THREE.MeshStandardMaterial({
+        map: createPatternTexture("#5a0a3a", "#94124c", 0.11),
+        roughness: 0.55,
+        envMapIntensity: 0.6,
+      });
+      if (i === 0) this.firstDeck.push(body, facing);
       const top = center.y + RIM_TOP;
       const shape = new THREE.Shape();
       const front = 0.262;
@@ -235,7 +274,7 @@ export class PachinkoScene {
       const depth = i === 0 ? 0.4 : 0.5;
       const geometry = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 72 });
       geometry.rotateX(Math.PI / 2);
-      const deck = new THREE.Mesh(geometry, lacquer);
+      const deck = new THREE.Mesh(geometry, body);
       deck.position.set(center.x, top + 0.0015, center.z);
       deck.castShadow = deck.receiveShadow = true;
       parent.add(deck);
@@ -258,11 +297,7 @@ export class PachinkoScene {
             new THREE.Vector2(-DECK_HALF_WIDTH, 0),
           ])
         ),
-        new THREE.MeshStandardMaterial({
-          map: createPatternTexture("#5a0a3a", "#94124c", 0.11),
-          roughness: 0.55,
-          envMapIntensity: 0.6,
-        })
+        facing
       );
       panel.position.set(center.x, top, center.z + front + 0.001);
       parent.add(panel);
@@ -294,44 +329,116 @@ export class PachinkoScene {
       this.deckLeds.push(leds);
       parent.add(leds.object);
     });
+    // 1 段目の台の前面から、2 段目へ球の出てくる口
+    const port = new THREE.Mesh(new THREE.TorusGeometry(BALL_RADIUS * 1.75, 0.0018, 12, 36), gold);
+    port.position.set(...DROP_PORT);
+    this.second.add(port);
     this.second.visible = false;
     scene.add(this.second);
   }
 
-  /** 穴の並びと名前を入れ替える。段ごとの slots（2 段目は、組が決まるまでの仮の札） */
+  /** 穴の並びと名前を入れ替える。段ごとの slots（まだ決まっていない所は仮の札） */
   setDishes(stages: readonly (readonly DishSlot[])[]) {
     this.stop();
-    stages.forEach((slots, i) => {
-      if (this.dishes[i]?.holes !== slots.length) {
-        const angle = this.dishes[i]?.angle ?? Math.random() * TAU;
-        this.dishes[i]?.dispose();
-        const dish = new DishView(slots.length, this.stage.compact);
-        dish.setAngle(angle);
-        dish.object.position.copy(DISH_CENTERS[i]);
-        this.stage.scene.add(dish.object);
-        this.dishes[i] = dish;
-      }
-      this.dishes[i].setSlots(slots);
-    });
-    this.dishes.splice(stages.length).forEach(dish => dish.dispose());
     this.second.visible = stages.length > 1;
+    for (const material of this.firstDeck) {
+      if (material.transparent === this.second.visible) continue;
+      material.transparent = this.second.visible;
+      material.needsUpdate = true;
+    }
+    this.dishes.splice(0).forEach(dish => dish.dispose());
+    this.dishes = stages.map((slots, stage) => this.createDish(stage, slots, stages.length > 1));
     this.reset();
   }
 
-  /** 2 段目の札を差し替える（1 段目で組が決まったとき） */
+  private createDish(stage: number, slots: readonly DishSlot[], twoStages: boolean) {
+    const dish = new DishView(slots.length, this.stage.compact, twoStages && stage === 0);
+    dish.setAngle(this.dishes[stage]?.angle ?? Math.random() * TAU);
+    dish.object.position.copy(DISH_CENTERS[stage]);
+    dish.setSlots(slots);
+    this.stage.scene.add(dish.object);
+    return dish;
+  }
+
+  /** 札の決まった皿を、見えないところで組んでおく。showDish で入れ替わる */
+  prepareDish(stage: number, slots: readonly DishSlot[]) {
+    this.prepared[stage]?.dispose();
+    const dish = this.createDish(stage, slots, this.dishes.length > 1);
+    dish.update(0);
+    for (const texture of dish.textures) this.stage.renderer.initTexture(texture);
+    dish.object.visible = false;
+    this.prepared[stage] = dish;
+  }
+
+  /** 組んでおいた皿に、向きを変えずに入れ替える */
+  showDish(stage: number) {
+    const next = this.prepared[stage];
+    if (!next) return;
+    this.prepared[stage] = undefined;
+    next.setAngle(this.dishes[stage].angle);
+    next.object.visible = true;
+    this.dishes[stage].dispose();
+    this.dishes[stage] = next;
+  }
+
+  /** 待っている間の仮の札に戻す */
   setDishSlots(stage: number, slots: readonly DishSlot[]) {
-    this.dishes[stage]?.setSlots(slots);
+    if (this.dishes[stage]?.holes === slots.length) return this.dishes[stage].setSlots(slots);
+    const next = this.createDish(stage, slots, this.dishes.length > 1);
+    this.dishes[stage].dispose();
+    this.dishes[stage] = next;
+  }
+
+  /** animate: 盤面へ寄って、釘が動くところを見せる */
+  setNails(nails: NailLayout, animate = false) {
+    if (animate && this.nails) {
+      this.showBoard();
+      this.nailMove = { from: this.nails, to: nails, elapsed: 0 };
+      this.sound.cue("nails");
+    } else {
+      this.nailMove = null;
+      this.board.setNails(nails);
+    }
+    this.nails = nails;
+  }
+
+  /** 口の札を裏返す */
+  revealSigns(cards: readonly PocketCard[], more: (count: number) => string) {
+    this.signs.reveal(cards, more);
+    this.sound.cue("flip");
+  }
+
+  /** 結果を見終わって次を打つとき、釘と「?」に戻った札が見えるようにカメラを戻す */
+  showBoard() {
+    if (this.playing || this.replaying || this.backToBoard) return;
+    this.backToBoard = true;
+    this.signs.close();
+    this.board.lightPocket(null);
+    this.board.setShutters(null, 0);
   }
 
   /** 打ち出しのため具合 0〜1 */
   setCharge(charge: number) {
     this.charge = charge;
+    if (charge > 0) {
+      if (this.backToBoard) return;
+      this.showBoard();
+      this.peeking = this.backToBoard;
+    } else if (this.peeking) {
+      this.peeking = false;
+      this.backToBoard = false;
+    }
   }
 
   // ----- 進行 -----
 
   play(run: PachinkoRun, program: Program, handlers: PachinkoSceneHandlers) {
     this.reset();
+    // 球は動き終わった釘に当たる。まだ動いている途中なら、当たる前に済ませる
+    if (this.nailMove) {
+      this.board.setNails(this.nailMove.to);
+      this.nailMove = null;
+    }
     this.playing = {
       run,
       program,
@@ -340,13 +447,27 @@ export class PachinkoScene {
       clip: null,
       cues: createEventCursor(program.cues),
       impacts: createEventCursor<SimEvent>([]),
+      boardImpacts: createEventCursor(boardImpacts(run.volley)),
     };
+    const [chute] = run.chutes.slice(1);
+    if (chute) {
+      const { samples } = chute.trajectory;
+      const from: Point3 = [samples[0], samples[1] - 0.012, samples[2]];
+      const { position, direction } = dishEntry();
+      const end = new THREE.Vector3(...position).add(DISH_CENTERS[1]);
+      const path = smoothPath([from, ...dropRoute(from), [end.x, end.y, end.z]], [0, -1, 0], direction);
+      this.dropChute = createChute(trimAtDish(path, 1), this.chuteMaterials);
+      this.dropChute.visible = false;
+      this.stage.scene.add(this.dropChute);
+    }
     this.setMood("play");
   }
 
   /** 決着の場面をもう一度見せる */
   replay(dish: DishSegment, stage: number, onDone: () => void) {
     this.clearEffects();
+    this.backToBoard = false;
+    this.peeking = false;
     this.replaying = {
       dish,
       stage,
@@ -376,7 +497,19 @@ export class PachinkoScene {
     this.playing = null;
     this.replaying = null;
     this.resting = null;
+    this.backToBoard = false;
+    this.peeking = false;
+    this.clear = 0;
+    this.applyClear();
+    if (this.dropChute) disposeObject3D(this.dropChute);
+    this.dropChute = null;
+    this.prepared.splice(0).forEach(dish => dish?.dispose());
+    this.signs.close();
+    this.board.lightPocket(null);
+    this.dishes.forEach(dish => dish.openHole(null));
     this.ball.visible = false;
+    for (const ball of this.boardBalls) ball.visible = false;
+    this.board.setShutters(null, 0);
     this.near = null;
     this.charge = 0;
     this.dishes.forEach(dish => dish.highlight(null));
@@ -437,6 +570,7 @@ export class PachinkoScene {
     this.replaying = null;
     this.dishes.forEach(dish => dish.dispose());
     this.dishes = [];
+    this.prepared.splice(0).forEach(dish => dish?.dispose());
     disposeObject3D(this.boardGroup);
     if (this.stage.scene.background instanceof THREE.Texture) this.stage.scene.background.dispose();
     this.stage.dispose();
@@ -452,6 +586,8 @@ export class PachinkoScene {
     else this.updateResting(delta);
 
     for (const dish of this.dishes) dish.update(delta);
+    this.signs.update(delta);
+    this.updateNails(delta);
     if (this.ball.visible) {
       const moving = this.ballPosition.distanceTo(this.lastBall) < 0.05;
       if (!moving) this.trail.clear();
@@ -465,6 +601,29 @@ export class PachinkoScene {
     this.rig.update(delta);
   }
 
+  private updateNails(delta: number) {
+    const move = this.nailMove;
+    if (!move) return;
+    move.elapsed += delta;
+    const progress = Math.min(1, move.elapsed / NAIL_SECONDS);
+    this.board.setNails(move.to, move.from, progress);
+    if (progress === 1) this.nailMove = null;
+  }
+
+  private applyClear() {
+    this.dishes[0]?.setClear(this.clear);
+    for (const material of this.firstDeck) material.opacity = 1 - 0.86 * this.clear;
+  }
+
+  /** 1 段目の穴から 2 段目へ落ちていく間だけ、台を透かして球を見せ続ける */
+  private updateClear(clip: Clip, delta: number) {
+    const goal = clip.kind === "chute" && clip.stage === 1 ? 1 : 0;
+    if (this.clear === goal) return;
+    const step = delta / (goal ? 0.09 : 0.35);
+    this.clear = goal ? Math.min(1, this.clear + step) : Math.max(0, this.clear - step);
+    this.applyClear();
+  }
+
   private updatePlaying(playing: Playing, delta: number) {
     const { run, program, handlers } = playing;
     playing.wall += delta;
@@ -473,30 +632,22 @@ export class PachinkoScene {
     const time = clipTime(clip, playing.wall);
     this.alignDishes(playing, clip, delta);
 
-    const ball = run.balls[clip.ball];
+    this.updateBoard(playing);
+    this.updateClear(clip, delta);
     if (clip.kind === "board") {
-      const { trajectory, windmills } = ball.board;
+      this.ball.visible = false;
+    } else if (clip.kind === "chute") {
+      const { trajectory } = run.chutes[clip.stage];
       poseAt(trajectory, time, this.pose);
-      windmills.forEach((channel, i) => {
-        this.board.windmills[i].rotation.z = channelAt(channel, trajectory.sampleDt, time);
-      });
-      this.board.setGate(this.pose.x > -0.1 || this.pose.y < 0);
-      this.ballPosition.set(this.pose.x, this.pose.y, this.pose.z);
-      this.boardGroup.localToWorld(this.ballPosition);
-      this.ball.quaternion.set(this.pose.qx, this.pose.qy, this.pose.qz, this.pose.qw);
-      this.ball.quaternion.premultiply(this.boardGroup.quaternion);
-      this.ball.position.copy(this.ballPosition);
-      // 盤面の再生速度はただの見やすさなので、音の高さは下げない
-      this.playImpacts(playing.impacts, time, 1);
-    } else if (clip.kind === "pipe") {
-      this.updatePipe(playing, clip, time);
+      this.placeBall();
+      this.sound.setRolling(0.45, 0.7);
     } else {
-      const { trajectory } = ball.dishes[clip.stage];
+      const { trajectory } = run.dishes[clip.stage];
       poseAt(trajectory, time, this.pose);
       this.dishes[clip.stage].setAngle(this.pose.rotorAngle);
       this.placeDishBall(clip.stage);
-      const scale = (clip.playback?.scaleAt(time) ?? 1) * clip.rate;
-      this.updateRolling(ball.dishes[clip.stage], time, scale);
+      const scale = clip.playback.scaleAt(time) * clip.rate;
+      this.updateRolling(run.dishes[clip.stage], time, scale);
       this.playImpacts(playing.impacts, time, scale);
       this.updateNear(clip.stage, handlers);
     }
@@ -514,20 +665,49 @@ export class PachinkoScene {
     }
   }
 
+  /** 盤面の球と風車。入賞の後も、残りの球が落ちきるまで動かす */
+  private updateBoard({ run, program, wall, boardImpacts: impacts }: Playing) {
+    const { volley } = run;
+    const time = boardTimeAt(program, run, wall);
+    volley.windmills.forEach((channel, i) => {
+      this.board.windmills[i].rotation.z = channelAt(channel, volley.sampleDt, time);
+    });
+    const live = volley.balls.filter(({ fireTime, exitTime }) => fireTime <= time && time < exitTime);
+    while (this.boardBalls.length < live.length) {
+      const mesh = this.ball.clone();
+      this.boardBalls.push(mesh);
+      this.stage.scene.add(mesh);
+    }
+    this.boardBalls.forEach((mesh, i) => {
+      mesh.visible = i < live.length;
+      if (!mesh.visible) return;
+      const { trajectory, fireTime } = live[i];
+      poseAt(trajectory, time - fireTime, this.pose);
+      this.boardGroup.localToWorld(mesh.position.set(this.pose.x, this.pose.y, this.pose.z));
+      mesh.quaternion.set(this.pose.qx, this.pose.qy, this.pose.qz, this.pose.qw);
+      mesh.quaternion.premultiply(this.boardGroup.quaternion);
+    });
+    this.board.setGate(live.every(({ gateTime }) => gateTime !== null && gateTime <= time));
+    this.board.setShutters(time >= volley.shutterTime ? time - volley.shutterTime : null, volley.entry.pocket);
+    for (const event of impacts.advance(time)) {
+      const { trajectory, fireTime } = volley.balls[event.ball];
+      poseAt(trajectory, event.time - fireTime, this.pose);
+      this.boardGroup.localToWorld(this.point.set(this.pose.x, this.pose.y, this.pose.z));
+      this.playImpact(event, this.point);
+    }
+  }
+
   private enterClip(playing: Playing, clip: Clip) {
     const { run, program } = playing;
     playing.clip = clip;
     this.sound.setRolling(0, 0);
     this.sound.setTimeScale(1);
-    const ball = run.balls[clip.ball];
     if (clip.kind === "board") {
-      playing.impacts = createEventCursor(ball.board.trajectory.events);
-      this.ball.visible = true;
       this.trail.clear();
       this.setMood("play");
       // 皿は、本番の角度に間に合うよう、少し速く回しながら合わせる
-      ball.dishes.forEach((dish, stage) => {
-        const next = program.clips.find(c => c.ball === clip.ball && c.kind === "dish" && c.stage === stage);
+      run.dishes.forEach((dish, stage) => {
+        const next = program.clips.find(c => c.kind === "dish" && c.stage === stage);
         if (!next) return;
         const target = this.phaseOf(dish) - dish.omega * (next.start - clip.start);
         this.alignment[stage] = {
@@ -537,7 +717,7 @@ export class PachinkoScene {
         };
       });
     } else if (clip.kind === "dish") {
-      playing.impacts = createEventCursor(ball.dishes[clip.stage].trajectory.events);
+      playing.impacts = createEventCursor(run.dishes[clip.stage].trajectory.events);
       this.ball.visible = true;
     }
     this.near = null;
@@ -551,8 +731,7 @@ export class PachinkoScene {
 
   /** 球のいない皿も回し続け、球が入る瞬間に計算どおりの向きになるようにする */
   private alignDishes(playing: Playing, clip: Clip, delta: number) {
-    const segments = playing.run.balls[clip.ball].dishes;
-    segments.forEach((segment, stage) => {
+    playing.run.dishes.forEach((segment, stage) => {
       const plan = this.alignment[stage];
       if (!plan || (clip.kind === "dish" && clip.stage === stage)) return;
       if (playing.wall >= plan.to) {
@@ -566,45 +745,18 @@ export class PachinkoScene {
     });
   }
 
-  private updatePipe(playing: Playing, clip: Clip, progress: number) {
-    const { position, direction } = dishEntry();
-    const port = this.point.copy(position).add(DISH_CENTERS[clip.stage]);
-    const speed = 0.6;
-    const left = clip.duration * (1 - progress) * speed;
-    if (left < PORT_DEPTH) {
-      // 口から飛び出す直前
-      this.ballPosition.copy(port).addScaledVector(direction, -left);
-      this.ball.visible = left < 0.013;
-    } else if (clip.stage === 0) {
-      this.pipe.getPoint(Math.min(1, progress * 1.15), this.ballPosition);
-      this.ball.visible = progress < 0.16;
-    } else {
-      // 1 段目の受け皿の底が抜けて、台の中へ落ちる
-      const first = playing.run.balls[clip.ball].dishes[0];
-      const o = (first.trajectory.sampleCount - 1) * 8;
-      const { samples } = first.trajectory;
-      const drop = clip.duration * progress;
-      const turned = this.dishes[0].angle - samples[o + 7];
-      const c = Math.cos(turned);
-      const s = Math.sin(turned);
-      this.ballPosition
-        .set(
-          samples[o] * c - samples[o + 2] * s,
-          CUP_FLOOR_Y + BALL_RADIUS - 2.5 * drop * drop,
-          samples[o] * s + samples[o + 2] * c
-        )
-        .add(DISH_CENTERS[0]);
-      this.ball.visible = drop < 0.12;
-    }
-    this.ball.position.copy(this.ballPosition);
-  }
-
-  private placeDishBall(stage: number) {
+  /** this.pose の所に球を置く。center は、pose が皿の座標のときの皿の中心 */
+  private placeBall(center?: THREE.Vector3) {
     const { pose } = this;
-    this.ballPosition.set(pose.x, pose.y, pose.z).add(DISH_CENTERS[stage]);
+    this.ballPosition.set(pose.x, pose.y, pose.z);
+    if (center) this.ballPosition.add(center);
     this.ball.position.copy(this.ballPosition);
     this.ball.quaternion.set(pose.qx, pose.qy, pose.qz, pose.qw);
     this.ball.visible = true;
+  }
+
+  private placeDishBall(stage: number) {
+    this.placeBall(DISH_CENTERS[stage]);
   }
 
   private updateRolling(dish: DishSegment, time: number, scale: number) {
@@ -613,7 +765,7 @@ export class PachinkoScene {
     poseAt(dish.trajectory, time - 1 / 60, this.pose);
     const speed = Math.hypot(x - this.pose.x, z - this.pose.z) * 60;
     poseAt(dish.trajectory, time, this.pose);
-    const target = y > 0 && time > 0.05 ? Math.min(1, speed / 0.6) : 0;
+    const target = y > lipHeight() && time > 0.05 ? Math.min(1, speed / 0.6) : 0;
     this.rolling += (target - this.rolling) * 0.3;
     this.sound.setRolling(this.rolling * 0.8, Math.min(1, speed / 0.7));
     this.sound.setTimeScale(Math.min(1, scale));
@@ -622,37 +774,24 @@ export class PachinkoScene {
   private playImpacts(cursor: EventCursor<SimEvent>, time: number, scale: number) {
     this.sound.setTimeScale(Math.min(1, scale));
     for (const event of cursor.advance(time)) {
-      if (event.type !== "impact") continue;
-      this.sound.impact(event.surface, event.speed, { pan: Math.max(-1, Math.min(1, this.ballPosition.x / 0.25)) });
-      if (event.surface === "nail" && event.speed > 0.35) {
-        this.sparks.burst({
-          position: this.ballPosition,
-          count: 3,
-          speed: 0.12,
-          color: "#ffe2a0",
-          size: 0.004,
-          life: 0.3,
-        });
-      } else if (event.surface === "windmill" && event.speed > 0.15) {
-        this.sparks.burst({
-          position: this.ballPosition,
-          count: 7,
-          speed: 0.2,
-          color: "#7fe9ff",
-          size: 0.005,
-          life: 0.45,
-        });
-      } else if (event.surface === "rim" && event.speed > 0.1) {
-        this.sparks.burst({
-          position: this.ballPosition,
-          count: 8,
-          speed: 0.18,
-          color: "#fff0b0",
-          size: 0.005,
-          life: 0.4,
-        });
-        this.rig.shake(0.12);
-      }
+      if (event.type === "impact") this.playImpact(event, this.ballPosition);
+    }
+  }
+
+  private playImpact({ surface, speed }: ImpactEvent, position: THREE.Vector3) {
+    if (surface === "rim") {
+      // 縁を回る間は細かく当たり続けるので、間引いて 1 回ずつ聞こえるようにする
+      if (this.time - this.lastRim < RIM_GAP) return;
+      this.lastRim = this.time;
+    }
+    this.sound.impact(surface, speed, { pan: Math.max(-1, Math.min(1, position.x / 0.25)) });
+    if (surface === "nail" && speed > 0.35) {
+      this.sparks.burst({ position, count: 3, speed: 0.12, color: "#ffe2a0", size: 0.004, life: 0.3 });
+    } else if (surface === "windmill" && speed > 0.15) {
+      this.sparks.burst({ position, count: 7, speed: 0.2, color: "#7fe9ff", size: 0.005, life: 0.45 });
+    } else if (surface === "rim" && speed > 0.18) {
+      this.sparks.burst({ position, count: 8, speed: 0.18, color: "#fff0b0", size: 0.005, life: 0.4 });
+      this.rig.shake(0.1);
     }
   }
 
@@ -672,16 +811,42 @@ export class PachinkoScene {
 
   private applyCue(cue: Cue) {
     switch (cue.type) {
-      case "launch":
-        this.sound.cue("launch");
-        this.rig.shake(0.18);
+      case "signs":
         break;
+      case "out":
+        // 樋の底に落ちる鈍い音。何個も続くので控えめに
+        this.sound.impact("wall", 0.22);
+        break;
+      case "fire":
+        this.sound.cue(cue.ball === 0 ? "launch" : "shot");
+        if (cue.ball === 0) this.rig.shake(0.1);
+        break;
+      case "enter": {
+        this.sound.cue("enter");
+        this.signs.light(cue.pocket);
+        this.board.lightPocket(cue.pocket);
+        // 口から樋へ抜ける球を隠さないよう、縁の両脇から上へ散らす
+        const { x, y } = POCKETS[cue.pocket];
+        for (const side of [-1, 1]) {
+          this.sparks.burst({
+            position: this.boardGroup.localToWorld(this.point.set(x + side * 0.013, y + 0.006, 0.006)),
+            count: 13,
+            speed: 0.42,
+            direction: { x: side * 0.55, y: 1, z: 0 },
+            spread: 0.3,
+            color: "#ffe08a",
+            size: 0.0065,
+            life: 0.6,
+          });
+        }
+        break;
+      }
       case "stage":
         this.sound.cue("tick");
         break;
       case "nearMiss":
-        this.sound.cue("spill");
-        this.sparks.burst({ position: this.ballPosition, count: 14, speed: 0.22, color: "#9fd4ff", size: 0.006 });
+        this.sound.cue("spill", 0.55);
+        this.sparks.burst({ position: this.ballPosition, count: 10, speed: 0.2, color: "#9fd4ff", size: 0.005 });
         break;
       case "reach":
         this.sound.cue("reach");
@@ -691,8 +856,12 @@ export class PachinkoScene {
         this.sound.cue("capture");
         this.sound.setTension(0);
         this.sound.setRolling(0, 0);
-        this.setMood("play");
-        this.rig.shake(cue.final ? 0.6 : 0.3);
+        this.setMood(cue.final ? "hold" : "play");
+        this.rig.shake(cue.final ? 0.45 : 0.25);
+        if (!cue.final) {
+          this.dishes[cue.stage].openHole(cue.slot);
+          if (this.dropChute) this.dropChute.visible = true;
+        }
         this.sparks.burst({
           position: this.ballPosition,
           count: cue.final ? 60 : 30,
@@ -701,9 +870,6 @@ export class PachinkoScene {
           size: 0.009,
           life: 0.9,
         });
-        break;
-      case "again":
-        this.sound.cue("replay");
         break;
       case "win":
         this.sound.cue("jackpot");
@@ -730,8 +896,8 @@ export class PachinkoScene {
     for (const color of ["#ffd23f", "#ff5fa2", "#6fe3ff"]) {
       this.sparks.burst({
         position: { x: center.x, y: center.y + 0.08, z: center.z },
-        count: 60,
-        speed: 0.75,
+        count: 34,
+        speed: 0.95,
         color,
         size: 0.011,
         life: 1.5,
@@ -740,9 +906,9 @@ export class PachinkoScene {
   }
 
   private finishPlaying(run: PachinkoRun) {
-    const ball = run.balls[run.balls.length - 1];
     this.playing = null;
-    this.rest(ball.dishes[ball.dishes.length - 1], ball.dishes.length - 1);
+    for (const ball of this.boardBalls) ball.visible = false;
+    this.rest(run.dishes[run.dishes.length - 1], run.dishes.length - 1);
   }
 
   /** 受け皿の球を皿に固定し、落ちた穴が正面に来るまで回して止める */
@@ -829,7 +995,7 @@ export class PachinkoScene {
     const strings = [this.board.leds, ...this.deckLeds];
     const { mood, time } = this;
     // 点滅は 3Hz 以下にとどめ、流れる光と色の変化で勢いを出す
-    const pace = { idle: 2.2, play: 5, reach: 8, hot: 12, win: 14 }[mood];
+    const pace = { idle: 2.2, play: 5, reach: 8, hot: 12, hold: 4, win: 14 }[mood];
     const calm = this.reducedMotion ? 0.25 : 1;
     strings.forEach((leds, index) => {
       for (let i = 0; i < leds.count; i++) {
@@ -870,6 +1036,14 @@ export class PachinkoScene {
     return this.view({ x: 0, y: 0.208, z: 0.19 }, 36, 0.58, 0.83);
   }
 
+  /** 盤面全体。上下に余りがあれば盤面を上へ寄せ、下を名前の一覧（DOM）のために空ける */
+  private boardView(): CameraView {
+    const size = 0.43;
+    const spare = Math.max(0, size / this.stage.camera.aspect - 0.47);
+    const y = BOARD_CENTER.y - Math.min(0.055, spare * 0.32);
+    return this.view({ x: 0, y, z: BOARD_CENTER.z }, 22, size, size);
+  }
+
   /** close: 0 = 皿全体、1 = 球のそば */
   private dishView(stage: number, close: number): CameraView {
     const center = DISH_CENTERS[stage];
@@ -890,27 +1064,32 @@ export class PachinkoScene {
     );
   }
 
+  /** 球の落ちた穴のそば。名前が出るまで、離れずに見守る */
+  private holeView(stage: number): CameraView {
+    const center = DISH_CENTERS[stage];
+    const target = this.point.copy(this.ballPosition).sub(center).multiplyScalar(0.9).add(center);
+    return this.view({ x: target.x, y: center.y, z: target.z - 0.004 }, 52, 0.17, 0.15);
+  }
+
   private updateCamera(): void {
     const { playing, replaying, resting } = this;
     if (playing?.clip) {
       const { clip } = playing;
       if (clip.kind === "board") {
-        // 発射は台全体、盤面では球を追う
-        const local = this.boardGroup.worldToLocal(this.point.copy(this.ballPosition));
-        const target = this.boardGroup.localToWorld(
-          new THREE.Vector3(local.x * 0.55, Math.max(-0.1, Math.min(0.06, local.y * 0.7)), 0)
-        );
-        this.rig.moveTo(this.view(target, 24, 0.27, 0.27), 3);
-      } else if (clip.kind === "pipe") {
-        this.rig.moveTo(this.dishView(clip.stage, 0), 4.5);
+        // どの球が入るかを先に明かさないよう、球は追わずに盤面全体を見せる
+        this.rig.moveTo(this.boardView(), 4);
       } else if (this.mood === "reach") {
         // スローにしない代わりに、落ちるまでの最後の 1 周あまりは寄ったまま球を追う
-        this.rig.moveTo(this.dishView(clip.stage, 0.6), 3.5);
+        this.rig.moveTo(this.dishView(clip.stage, 0.66), 3.5);
+      } else if (this.mood === "hold") {
+        this.rig.moveTo(this.holeView(clip.stage), 5);
       } else {
-        this.rig.moveTo(this.dishView(clip.stage, 0), 3.5);
+        this.rig.moveTo(this.dishView(clip.stage, 0), clip.kind === "chute" ? 5 : 3.5);
       }
     } else if (replaying) {
       this.rig.moveTo(this.dishView(replaying.stage, this.mood === "reach" ? 0.45 : 0.9), 4);
+    } else if (this.backToBoard) {
+      this.rig.moveTo(this.boardView(), 3.5);
     } else if (resting) {
       // 皿が回り終わるころに、正面に止まる穴とその名札へ寄る
       const spin = resting.spin;
@@ -925,6 +1104,6 @@ export class PachinkoScene {
   private fitCamera() {
     // 最初の 1 回は constructor の途中で呼ばれる
     if (!this.rig || this.playing || this.replaying || this.resting) return;
-    this.rig.cutTo(this.idleView());
+    this.rig.cutTo(this.backToBoard ? this.boardView() : this.idleView());
   }
 }

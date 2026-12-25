@@ -99,13 +99,17 @@
   },
   "pachinko": {
     "launch": "打ち出し",
-    "again": "もう一球！",
     "jackpot": "大当たり",
     "streak": "{{count}}連チャン！",
     "near": "球の近く",
     "survivors": "残った顔ぶれ",
     "group": "{{number}}組",
-    "power": "打ち出しの強さ"
+    "power": "打ち出しの強さ",
+    "shuffleNails": "釘をシャッフル",
+    "ball": "{{count}}球目",
+    "boosted": "穴2倍",
+    "more": "ほか{{count}}",
+    "even": "全員おなじ"
   },
   "race": {
     "distance": "距離",

@@ -486,6 +486,152 @@ describe("穴のある皿", () => {
   });
 });
 
+describe("穴のまわりの座ぐり", () => {
+  const RADIUS = 0.0055;
+  const HOLE = { count: 5, ringRadius: 0.06, radius: 0.006 };
+  const SINK = { radius: 0.022, depth: 0.004, flatness: 0.4 };
+  const sunken = (material: Material, sink = SINK) =>
+    new HoledDish({
+      surface: "dish",
+      material,
+      ballRadius: RADIUS,
+      profile: Array.from({ length: 101 }, (_, i): Point2 => [0.02 + i * 0.001, 5 * (0.02 + i * 0.001 - 0.068) ** 2]),
+      holes: HOLE,
+      ripple: { height: 0.0012, ringRadius: 0.068, halfWidth: 0.034 },
+      countersink: sink,
+    });
+  const nearest = (d: HoledDish, x: number, y: number, z: number, reach = RADIUS * 1.05) => {
+    let dist = Infinity;
+    let normal = [0, 0, 0];
+    d.query(x, y, z, reach, {
+      add: (value, nx, ny, nz) => {
+        if (value < dist) {
+          dist = value;
+          normal = [nx, ny, nz];
+        }
+      },
+      attach: () => {},
+      label: () => {},
+    });
+    return { dist, normal };
+  };
+
+  it("面までの距離が、総当たりで探した最近点と一致する", () => {
+    const d = sunken(STEEL);
+    const rng = createSeededRng(5);
+    let checked = 0;
+    for (let i = 0; i < 300; i++) {
+      const a = randomAngle(rng);
+      const offset = randomRange(rng, 0.001, 0.028);
+      const x = HOLE.ringRadius + offset * Math.cos(a);
+      const z = offset * Math.sin(a);
+      const y = d.heightAt(Math.hypot(x, z), Math.atan2(z, x)) + randomRange(rng, 0.004, 0.006);
+      let best = Infinity;
+      let bx = x;
+      let bz = z;
+      for (let width = 0.006; width > 1e-6; width *= 0.35) {
+        const [cx, cz] = [bx, bz];
+        for (let p = -12; p <= 12; p++) {
+          for (let q = -12; q <= 12; q++) {
+            const px = cx + (p / 12) * width;
+            const pz = cz + (q / 12) * width;
+            if (Math.hypot(px - HOLE.ringRadius, pz) < HOLE.radius) continue;
+            const value = Math.hypot(px - x, d.heightAt(Math.hypot(px, pz), Math.atan2(pz, px)) - y, pz - z);
+            if (value < best) [best, bx, bz] = [value, px, pz];
+          }
+        }
+      }
+      if (best > RADIUS) continue;
+      checked++;
+      expect(Math.abs(nearest(d, x, y, z).dist - best)).toBeLessThan(2e-6);
+    }
+    expect(checked).toBeGreaterThan(100);
+  });
+
+  it("皿・座ぐり・穴の縁を通して、距離と法線が途切れない", () => {
+    const d = sunken(STEEL);
+    let worstDist = 0;
+    let worstNormal = 0;
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2;
+      // 面に触れて転がる球の中心がたどる高さに沿って、外から穴の上まで動かす
+      let y = 0.02;
+      let previous = { dist: 0, normal: [0, 0, 0] };
+      for (let s = 0.026; s > 0.0015; s -= 0.00002) {
+        const x = HOLE.ringRadius + s * Math.cos(a);
+        const z = s * Math.sin(a);
+        for (let it = 0; it < 8; it++) y -= Math.min(nearest(d, x, y, z, 0.007).dist, 0.0068) - RADIUS;
+        const next = nearest(d, x, y, z, 0.007);
+        if (s < 0.0259) {
+          worstDist = Math.max(worstDist, Math.abs(next.dist - previous.dist));
+          worstNormal = Math.max(worstNormal, Math.hypot(...next.normal.map((n, i) => n - previous.normal[i])));
+        }
+        previous = next;
+      }
+    }
+    expect(worstDist).toBeLessThan(2e-5);
+    expect(worstNormal).toBeLessThan(0.02);
+  });
+
+  it("止まった皿ではエネルギーが増えず、回りながら下りるだけなら衝突も起きない", () => {
+    const d = sunken({ ...STEEL, restitution: 0.8, friction: 0.4, rolling: 0.01 });
+    let longest = 0;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const s = 0.015;
+      const x = HOLE.ringRadius + s * Math.cos(a);
+      const z = s * Math.sin(a);
+      let y = d.heightAt(Math.hypot(x, z), Math.atan2(z, x)) + RADIUS * 1.2;
+      for (let it = 0; it < 30; it++) y -= Math.min(nearest(d, x, y, z, 0.007).dist, 0.0068) - RADIUS;
+      // 円に近い軌道になる速さで、転がりの条件を満たして放す
+      const speed = 0.17;
+      const [vx, vz] = [-speed * Math.sin(a), speed * Math.cos(a)];
+      const w = world([d], { radius: RADIUS, maxStep: 1 / 2400 })
+        .setPosition(x, y, z)
+        .setVelocity(vx, 0, vz)
+        .setSpin(vz / RADIUS, 0, -vx / RADIUS);
+      let energy = w.energy;
+      let turned = 0;
+      let previous = a;
+      while (w.time < 6 && d.distanceToHole(w.x, w.z) > 0.0065) {
+        w.advance(1 / 480);
+        expect(w.energy).toBeLessThan(energy + 1e-6);
+        energy = w.energy;
+        const angle = Math.atan2(w.z, w.x - HOLE.ringRadius);
+        turned += angle - previous - Math.round((angle - previous) / (Math.PI * 2)) * Math.PI * 2;
+        previous = angle;
+      }
+      expect(w.time).toBeLessThan(6);
+      expect(w.events).toHaveLength(0);
+      longest = Math.max(longest, Math.abs(turned));
+    }
+    expect(longest).toBeGreaterThan(Math.PI * 2);
+  });
+
+  it("速い球でも面を突き抜けない", () => {
+    const d = sunken({ ...STEEL, restitution: 0.8 });
+    const rng = createSeededRng(6);
+    for (let i = 0; i < 60; i++) {
+      const a = randomAngle(rng);
+      const s = randomRange(rng, 0.009, 0.02);
+      const w = world([d], { radius: RADIUS, maxStep: 1 / 2400 })
+        .setPosition(HOLE.ringRadius + s * Math.cos(a), 0.02, s * Math.sin(a))
+        .setVelocity(randomRange(rng, -1, 1), -3, randomRange(rng, -1, 1));
+      for (let k = 0; k < 200; k++) {
+        w.advance(1 / 1000);
+        const r = Math.hypot(w.x, w.z);
+        if (r > 0.115 || r < 0.025 || d.distanceToHole(w.x, w.z) < HOLE.radius) break;
+        expect(w.y - d.heightAt(r, Math.atan2(w.z, w.x))).toBeGreaterThan(RADIUS - 1e-4);
+      }
+    }
+  });
+
+  it("隣と重なる座ぐりや、球より急なくぼみは作れない", () => {
+    expect(() => sunken(STEEL, { ...SINK, radius: 0.04 })).toThrow();
+    expect(() => sunken(STEEL, { radius: 0.014, depth: 0.005, flatness: 1 })).toThrow();
+  });
+});
+
 describe("回転対称性", () => {
   it("盤の初期位相を 1 ポケット分ずらすと、同じ軌跡で番号だけがずれる", () => {
     const P = 37;
@@ -538,6 +684,36 @@ describe("風車", () => {
     expect(mill.omega).toBe(30);
     expect(mill.angle).toBeCloseTo(4.5, 9);
     expect(w.events.length).toBeGreaterThan(0);
+  });
+});
+
+describe("止まっている球", () => {
+  it("壁に真横へ押し出されても壊れない", () => {
+    const wall = new Plane({ material: STEEL, point: { x: 0, y: 0, z: 0 }, normal: { x: 1, y: 0, z: 0 } });
+    const w = world([wall], { gravity: 0 }).setPosition(R * 0.99, 0, 0);
+    w.advance(0.01);
+    expect(w.finite).toBe(true);
+    expect(w.x).toBeCloseTo(R, 6);
+  });
+
+  it("隅に落ちて動かなくなるまで壊れない", () => {
+    const material: Material = { ...STEEL, rolling: 0 };
+    const half = 0.012;
+    const box = [floor(material)];
+    for (const side of [-1, 1]) {
+      box.push(
+        new Plane({ material, point: { x: -side * half, y: 0, z: 0 }, normal: { x: side, y: 0, z: 0 } }),
+        new Plane({ material, point: { x: 0, y: 0, z: -side * half }, normal: { x: 0, y: 0, z: side } })
+      );
+    }
+    const rng = createSeededRng(17);
+    for (let i = 0; i < 12; i++) {
+      const w = world(box)
+        .setPosition(randomRange(rng, -0.003, 0.003), 0.05, randomRange(rng, -0.003, 0.003))
+        .setVelocity(randomRange(rng, -0.4, 0.4), 0, randomRange(rng, -0.4, 0.4));
+      w.advance(4);
+      expect(w.finite).toBe(true);
+    }
   });
 });
 

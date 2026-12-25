@@ -2,17 +2,7 @@ import * as THREE from "three";
 import { getColorBrightness } from "@tainakanchu/roulette-core";
 import { RotorFrame } from "../../../physics/ball";
 import { createLabelAtlas, createLabelMaterial, disposeObject3D, type LabelAtlas } from "../../ball-game/stageKit";
-import {
-  BALL_RADIUS,
-  BOWL_RADIUS,
-  bowlHeight,
-  CUP_FLOOR_Y,
-  DISH,
-  DISH_ENTRY_ANGLE,
-  HUB_RADIUS,
-  RIM_HEIGHT,
-  RIM_RADIUS,
-} from "../geometry";
+import { BOWL_RADIUS, bowlHeight, CUP_FLOOR_Y, DISH, HUB_RADIUS, RIM_HEIGHT, RIM_RADIUS } from "../geometry";
 import { createDishColliders } from "../simulate";
 
 // クルーン。面の高さは当たり判定（HoledDish.heightAt）に問い合わせて作るので、球と見た目がずれない。
@@ -27,12 +17,25 @@ const PLATE_TILT = (-52 * Math.PI) / 180;
 export const RING_INNER = RIM_RADIUS + 0.004;
 export const RING_OUTER = 0.246;
 
+/** 縁の切り欠きの、真後ろからのずれと、幅の半分（ラジアン） */
+const NOTCH_CENTER = 0.092;
+const NOTCH_HALF = 0.075;
+/** 切り欠きの坂の [半径, 高さ] */
+const RAMP = [
+  [0.1425, bowlHeight(0.1425) + 0.0002],
+  [0.147, 0.0286],
+  [0.151, 0.0341],
+  [0.1545, RIM_TOP + 0.0003],
+] as const;
+
 export interface DishSlot {
   label: string;
   color: string;
 }
 
 const TAU = Math.PI * 2;
+
+const isSame = (slot: DishSlot, label: string, color: string) => slot.label === label && slot.color === color;
 
 type HeightAt = (r: number, theta: number) => number;
 
@@ -75,16 +78,16 @@ class SurfaceBuilder {
   }
 }
 
-/** 穴を抜いた帯の内側と外側の半径 */
-const BAND = 0.013;
+/** 穴を抜いた帯の半分の幅。すり鉢がすべて収まる */
+const BAND = DISH.funnelRadius + 0.001;
 
 /**
  * 穴のあいた皿の曲面。穴の並ぶ帯だけは、穴の縁と扇形の枠を放射状に結んだ網にする。
  * 枠の上の点を内外の帯の頂点と一致させるので、継ぎ目に隙間ができない。
  */
-const createBowlGeometry = (holes: number, heightAt: HeightAt): THREE.BufferGeometry => {
+export const createBowlGeometry = (holes: number, heightAt: HeightAt): THREE.BufferGeometry => {
   const surface = new SurfaceBuilder(heightAt, BOWL_RADIUS);
-  const { ringRadius: ring, holeRadius } = DISH;
+  const { ringRadius: ring, holeRadius, funnelRadius } = DISH;
   const perSector = Math.round(128 / holes / 2) * 2;
   const segments = perSector * holes;
   const inner = ring - BAND;
@@ -111,19 +114,22 @@ const createBowlGeometry = (holes: number, heightAt: HeightAt): THREE.BufferGeom
   for (let i = 0; i < sideSteps; i++) outline.push([outer + ((inner - outer) * i) / sideSteps, half]);
   for (let i = 0; i < perSector; i++) outline.push([inner, half - (i * 2 * half) / perSector]);
   for (let i = 0; i < sideSteps; i++) outline.push([inner + ((outer - inner) * i) / sideSteps, -half]);
-  const layers = 9;
+  // すり鉢の中は細かく刻む。粗いと、縁を回る球が面にめり込んで見える
+  const funnelLayers = 18;
+  const layers = funnelLayers + 6;
   for (let hole = 0; hole < holes; hole++) {
     const center = (hole * TAU) / holes;
     const columns = outline.map(([r, theta]) => {
       const u = r * Math.cos(theta);
       const s = r * Math.sin(theta);
       const length = Math.hypot(u - ring, s);
-      const eu = ring + (holeRadius * (u - ring)) / length;
-      const es = (holeRadius * s) / length;
       return Array.from({ length: layers + 1 }, (_, j) => {
-        const f = (j / layers) ** 1.6;
-        const pu = eu + (u - eu) * f;
-        const ps = es + (s - es) * f;
+        const d =
+          j <= funnelLayers
+            ? holeRadius + ((funnelRadius - holeRadius) * j) / funnelLayers
+            : funnelRadius + ((length - funnelRadius) * (j - funnelLayers)) / (layers - funnelLayers);
+        const pu = ring + ((u - ring) * d) / length;
+        const ps = (s * d) / length;
         return surface.vertex(Math.hypot(pu, ps), center + Math.atan2(ps, pu));
       });
     });
@@ -237,18 +243,33 @@ const paintBowl = (canvas: HTMLCanvasElement, slots: readonly DishSlot[]) => {
     const x = Math.cos(angle) * DISH.ringRadius * unit;
     const y = Math.sin(angle) * DISH.ringRadius * unit;
     const radius = DISH.holeRadius * unit;
-    const glow = ctx.createRadialGradient(x, y, radius, x, y, radius * 2.5);
+    const outer = DISH.funnelRadius * unit;
+    // すり鉢: 縁へ向かって沈む陰と、落ち込み始める所の細い輪
+    const shade = ctx.createRadialGradient(x, y, radius, x, y, outer);
+    shade.addColorStop(0, "rgba(6, 1, 20, 0.6)");
+    shade.addColorStop(0.45, "rgba(6, 1, 20, 0.34)");
+    shade.addColorStop(1, "rgba(6, 1, 20, 0.08)");
+    ctx.fillStyle = shade;
+    ctx.beginPath();
+    ctx.arc(x, y, outer, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = mix(color, "#ffffff", 0.4);
+    ctx.globalAlpha = 0.6;
+    ctx.lineWidth = 0.0007 * unit;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    const glow = ctx.createRadialGradient(x, y, radius, x, y, radius * 1.9);
     glow.addColorStop(0, `${mix(color, "#ffffff", 0.25)}dd`);
     glow.addColorStop(0.35, `${color}66`);
     glow.addColorStop(1, `${color}00`);
     ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(x, y, radius * 2.5, 0, TAU);
+    ctx.arc(x, y, radius * 1.9, 0, TAU);
     ctx.fill();
     ctx.strokeStyle = "#fff4cf";
-    ctx.lineWidth = 0.0016 * unit;
+    ctx.lineWidth = 0.0014 * unit;
     ctx.beginPath();
-    ctx.arc(x, y, radius + 0.0009 * unit, 0, TAU);
+    ctx.arc(x, y, radius + 0.0007 * unit, 0, TAU);
     ctx.stroke();
   });
 };
@@ -288,6 +309,18 @@ const createCanvasTexture = (size: number) => {
   return { canvas, texture };
 };
 
+/** 皿の網目は穴の数だけで決まり、作るのに 20ms ほどかかる。打ち出しのたびに作り直さないよう控えておく */
+const bowlGeometries = new Map<number, THREE.BufferGeometry>();
+const bowlGeometry = (holes: number, heightAt: HeightAt): THREE.BufferGeometry => {
+  let geometry = bowlGeometries.get(holes);
+  if (!geometry) {
+    geometry = createBowlGeometry(holes, heightAt);
+    bowlGeometries.set(holes, geometry);
+  }
+  // 皿ごとに破棄されるので、写しを渡す
+  return geometry.clone();
+};
+
 /** 1 台のクルーン。穴の数が変わるときは作り直し、名前だけの変更は setSlots で差し替える */
 export class DishView {
   readonly object = new THREE.Group();
@@ -303,10 +336,14 @@ export class DishView {
   private slots: readonly DishSlot[] = [];
   private highlighted: number | null = null;
   private time = 0;
+  private clear = 0;
+  private readonly clearable: THREE.Material[] = [];
 
   constructor(
     readonly holes: number,
-    compact: boolean
+    compact: boolean,
+    /** setClear で透かすか */
+    glass = false
   ) {
     const { dish } = createDishColliders(holes, new RotorFrame({ angle: 0, omega: 0 }));
     const heightAt: HeightAt = (r, theta) => dish.heightAt(r, theta);
@@ -315,7 +352,7 @@ export class DishView {
     const gold = new THREE.MeshStandardMaterial({ color: "#f7c65a", metalness: 1, roughness: 0.22 });
 
     const bowl = new THREE.Mesh(
-      createBowlGeometry(holes, heightAt),
+      bowlGeometry(holes, heightAt),
       new THREE.MeshPhysicalMaterial({
         map: this.bowlPaint.texture,
         emissiveMap: this.bowlPaint.texture,
@@ -390,6 +427,17 @@ export class DishView {
 
     this.buildFixedRim(gold);
 
+    if (glass) {
+      for (const parent of [this.spinner, this.object]) {
+        for (const child of parent.children) {
+          if (!(child instanceof THREE.Mesh) || !(child.material instanceof THREE.MeshStandardMaterial)) continue;
+          // 途中で切り替えるとシェーダーの作り直しで引っかかるので、初めから半透明として描く
+          child.material.transparent = true;
+          this.clearable.push(child.material);
+        }
+      }
+    }
+
     // 名札は輪と一緒に回るが、文字がいつも読めるように向きは正面に固定する
     const frameGeometry = new THREE.BoxGeometry(PLATE_WIDTH + 0.005, PLATE_HEIGHT + 0.005, 0.004);
     const blank = new THREE.MeshBasicMaterial();
@@ -409,7 +457,7 @@ export class DishView {
     }
   }
 
-  /** 回らない縁と、球の出てくる口。縁は模様のない金属なので、当たり判定が皿と一緒に回っていても見分けはつかない */
+  /** 回らない縁と、樋の差し込まれる切り欠き。縁は模様のない金属なので、当たり判定が皿と一緒に回っていても見分けはつかない */
   private buildFixedRim(gold: THREE.Material) {
     const chrome = new THREE.MeshStandardMaterial({
       color: "#dfe5f2",
@@ -429,28 +477,36 @@ export class DishView {
       );
     }
     wall.push(new THREE.Vector2(RIM_RADIUS + 0.002, RIM_TOP + 0.0016), new THREE.Vector2(RING_INNER + 0.001, RIM_TOP));
-    const rim = new THREE.Mesh(new THREE.LatheGeometry(wall, 128), chrome);
-    rim.castShadow = rim.receiveShadow = true;
-    this.object.add(rim);
-
-    // 球の出口。内壁とぴったり同じ面に開ける（下半分は皿に隠れる）ので、回ってきた球とは重ならない
-    const port = new THREE.Group();
-    const opening = new THREE.Mesh(
-      new THREE.CircleGeometry(BALL_RADIUS * 1.5, 32),
-      new THREE.MeshBasicMaterial({ color: "#05010c" })
+    // 奥の、樋の差し込まれる所だけ切り欠く
+    const rim = new THREE.Mesh(
+      new THREE.LatheGeometry(wall, 128, Math.PI + NOTCH_CENTER + NOTCH_HALF, TAU - NOTCH_HALF * 2),
+      chrome
     );
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(BALL_RADIUS * 1.55, 0.0011, 12, 40), gold);
-    port.add(opening, collar);
-    // 球は斜めに飛び出すので、横に広い
-    port.scale.x = 1.5;
-    const radius = 0.1457;
-    port.position.set(radius * Math.cos(DISH_ENTRY_ANGLE), edge + 0.0045, radius * Math.sin(DISH_ENTRY_ANGLE));
-    port.rotation.y = -DISH_ENTRY_ANGLE - Math.PI / 2;
-    this.object.add(port);
+    rim.castShadow = rim.receiveShadow = true;
+    // 切り欠きの中は、樋から来た球のすぐ下に沿う坂
+    const ramp = new THREE.Mesh(
+      new THREE.LatheGeometry(
+        RAMP.map(([r, y]) => new THREE.Vector2(r, y)),
+        12,
+        Math.PI + NOTCH_CENTER - NOTCH_HALF,
+        NOTCH_HALF * 2
+      ),
+      chrome
+    );
+    this.object.add(rim, ramp);
+
+    for (const side of [-1, 1]) {
+      const phi = Math.PI + NOTCH_CENTER + side * NOTCH_HALF;
+      const post = new THREE.Mesh(new THREE.CapsuleGeometry(0.0016, RIM_HEIGHT, 4, 12), gold);
+      const radius = RIM_RADIUS + 0.0005;
+      post.position.set(radius * Math.sin(phi), edge + RIM_HEIGHT * 0.6, radius * Math.cos(phi));
+      this.object.add(post);
+    }
   }
 
   setSlots(slots: readonly DishSlot[]) {
     if (slots.length !== this.holes) throw new Error("slot count must match the holes");
+    if (this.slots.length > 0 && slots.every(({ label, color }, i) => isSame(this.slots[i], label, color))) return;
     this.slots = slots;
     paintBowl(this.bowlPaint.canvas, slots);
     paintRing(this.ringPaint.canvas, slots);
@@ -480,6 +536,23 @@ export class DishView {
       face.material = material;
     });
     this.lamps.forEach((lamp, i) => lamp.material.color.set(slots[i].color));
+  }
+
+  /** 皿と枠を透かす。0 で普通の皿、1 で中を落ちていく球が見える。glass で作った皿だけに効く */
+  setClear(amount: number) {
+    if (amount === this.clear) return;
+    this.clear = amount;
+    for (const material of this.clearable) material.opacity = 1 - 0.84 * amount;
+  }
+
+  /** 1 段目では、落ちた穴の底が抜ける */
+  openHole(slot: number | null) {
+    this.lamps.forEach((lamp, i) => (lamp.visible = i !== slot));
+  }
+
+  /** 使う前に GPU へ送っておくテクスチャ */
+  get textures(): readonly THREE.Texture[] {
+    return [this.bowlPaint.texture, this.ringPaint.texture, ...(this.atlas ? [this.atlas.texture] : [])];
   }
 
   highlight(slot: number | null) {
@@ -521,19 +594,3 @@ export class DishView {
     disposeObject3D(this.object);
   }
 }
-
-/** 球が皿へ出てくる位置と向き（皿の座標） */
-export const dishEntry = (tilt = -0.7) => {
-  const c = Math.cos(DISH_ENTRY_ANGLE);
-  const s = Math.sin(DISH_ENTRY_ANGLE);
-  const outward = Math.sin(tilt);
-  const along = Math.cos(tilt);
-  return {
-    position: new THREE.Vector3(
-      DISH.entryRadius * c,
-      bowlHeight(DISH.entryRadius) + BALL_RADIUS * 1.15,
-      DISH.entryRadius * s
-    ),
-    direction: new THREE.Vector3(outward * c - along * s, 0, outward * s + along * c),
-  };
-};

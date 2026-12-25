@@ -99,13 +99,17 @@
   },
   "pachinko": {
     "launch": "Luncurkan",
-    "again": "Satu bola lagi!",
     "jackpot": "JACKPOT",
     "streak": "{{count}} kali berturut-turut!",
     "near": "Dekat bola",
     "survivors": "Masih bertahan",
     "group": "Grup {{number}}",
-    "power": "Tenaga peluncuran"
+    "power": "Tenaga peluncuran",
+    "shuffleNails": "Acak paku",
+    "ball": "Bola ke-{{count}}",
+    "boosted": "Lubang 2×",
+    "more": "+{{count}} lainnya",
+    "even": "Peluang sama"
   },
   "race": {
     "distance": "Jarak",

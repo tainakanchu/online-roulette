@@ -99,13 +99,17 @@
   },
   "pachinko": {
     "launch": "發射",
-    "again": "再來一球！",
     "jackpot": "大獎",
     "streak": "{{count}} 連中！",
     "near": "球的附近",
     "survivors": "仍在場上",
     "group": "第 {{number}} 組",
-    "power": "發射力道"
+    "power": "發射力道",
+    "shuffleNails": "重新調整釘子",
+    "ball": "第 {{count}} 球",
+    "boosted": "洞數 2 倍",
+    "more": "另外 {{count}} 個",
+    "even": "機會均等"
   },
   "race": {
     "distance": "距離",

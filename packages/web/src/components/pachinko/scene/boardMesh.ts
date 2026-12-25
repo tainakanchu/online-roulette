@@ -1,17 +1,23 @@
 import * as THREE from "three";
 import {
-  BALL_RADIUS,
   BUMPER,
   EXIT_HALF_WIDTH,
   FIELD_RADIUS,
   GATE,
   INNER_WALL,
+  NAIL_BASE_Z,
   NAIL_RADIUS,
+  type NailLayout,
   NAILS,
   OUTER_WALL,
+  POCKET,
+  POCKET_CUPS,
+  POCKETS,
   RAIL_END_ANGLE,
   RAIL_HALF,
   RAIL_RADIUS,
+  SHUTTER_ROOF,
+  shutterDepth,
   WINDMILL,
   WINDMILLS,
 } from "../geometry";
@@ -20,12 +26,14 @@ import { LedString } from "./glow";
 
 // 釘の盤面。当たり判定と同じ寸法（geometry.ts）から作る。盤面の座標のまま組み、傾けるのは呼び出し側。
 
-/** 背板の表面。球の中心が z = 0 を通る */
-const BACK_Z = -(BALL_RADIUS + 0.001);
+const BACK_Z = NAIL_BASE_Z;
 const FRONT_Z = 0.008;
 export const PANEL_HALF_WIDTH = 0.205;
+const CUP_GLOW = 0.8;
 const PANEL_TOP = 0.2;
 const PANEL_BOTTOM = -0.205;
+/** アウト口の口金の上端 */
+const MOUTH_TOP = -0.1665;
 
 const roundedRect = (path: THREE.Path, left: number, bottom: number, right: number, top: number, radius: number) => {
   path.moveTo(left + radius, bottom);
@@ -58,7 +66,7 @@ const paintBoardArt = (size: number) => {
 
   // 放射状の光
   const rays = 32;
-  const centerY = 0.055 * unit;
+  const centerY = -0.034 * unit;
   for (let i = 0; i < rays; i++) {
     const a = (i / rays) * Math.PI * 2;
     const half = Math.PI / rays / 1.9;
@@ -87,15 +95,47 @@ const paintBoardArt = (size: number) => {
           ctx.fillStyle = `rgba(${28 + row * 5}, 12, ${86 + row * 6}, 0.92)`;
           ctx.fill();
         }
-        ctx.strokeStyle = `rgba(255, 205, 110, ${k === 3 ? 0.42 : 0.2})`;
+        ctx.strokeStyle = `rgba(255, 205, 110, ${k === 3 ? 0.26 : 0.1})`;
         ctx.stroke();
       }
     }
   }
 
-  // 中央のメダル
-  const medalY = -0.045 * unit;
-  const medal = 0.047 * unit;
+  // 入賞口へ降りそそぐ光。球の行き先を絵でも示す
+  for (const { x, y } of POCKETS) {
+    const px = x * unit;
+    const py = -y * unit;
+    const reach = 0.062 * unit;
+    const mouth = POCKET.halfWidth * 0.9 * unit;
+    const beam = ctx.createLinearGradient(0, py, 0, py - reach);
+    beam.addColorStop(0, "rgba(255, 200, 92, 0.62)");
+    beam.addColorStop(0.45, "rgba(255, 150, 60, 0.28)");
+    beam.addColorStop(1, "rgba(255, 90, 140, 0)");
+    ctx.fillStyle = beam;
+    ctx.beginPath();
+    ctx.moveTo(px - mouth, py);
+    ctx.lineTo(px - mouth * 3.1, py - reach);
+    ctx.lineTo(px + mouth * 3.1, py - reach);
+    ctx.lineTo(px + mouth, py);
+    ctx.fill();
+    const halo = ctx.createRadialGradient(px, py + 0.008 * unit, 0, px, py + 0.008 * unit, 0.03 * unit);
+    halo.addColorStop(0, "rgba(255, 220, 140, 0.6)");
+    halo.addColorStop(0.4, "rgba(255, 150, 60, 0.3)");
+    halo.addColorStop(1, "rgba(255, 120, 60, 0)");
+    ctx.fillStyle = halo;
+    ctx.fillRect(px - 0.03 * unit, py - 0.022 * unit, 0.06 * unit, 0.06 * unit);
+  }
+  // 口に入らなかった球の行き先は、暗く沈める
+  const pit = ctx.createRadialGradient(0, 0.158 * unit, 0, 0, 0.158 * unit, 0.06 * unit);
+  pit.addColorStop(0, "rgba(2, 0, 10, 0.95)");
+  pit.addColorStop(1, "rgba(2, 0, 10, 0)");
+
+  ctx.fillStyle = pit;
+  ctx.fillRect(-0.08 * unit, 0.09 * unit, 0.16 * unit, 0.09 * unit);
+
+  // 風車の間のメダル
+  const medalY = -0.034 * unit;
+  const medal = 0.035 * unit;
   const disc = ctx.createRadialGradient(0, medalY - medal * 0.3, medal * 0.1, 0, medalY, medal);
   disc.addColorStop(0, "#c2185b");
   disc.addColorStop(1, "#4a0a4e");
@@ -201,18 +241,50 @@ const createNails = () => {
   const profile = [
     [NAIL_RADIUS, 0],
     [NAIL_RADIUS, length - 0.0012],
-    [NAIL_RADIUS * 1.7, length - 0.001],
-    [NAIL_RADIUS * 1.55, length - 0.0003],
+    [NAIL_RADIUS * 2.1, length - 0.0011],
+    [NAIL_RADIUS * 1.85, length - 0.0003],
     [0, length],
   ].map(([r, y]) => new THREE.Vector2(r, y));
   const geometry = new THREE.LatheGeometry(profile, 10);
   geometry.rotateX(Math.PI / 2);
-  const material = new THREE.MeshStandardMaterial({ color: "#ffd98c", metalness: 1, roughness: 0.22 });
+  const material = new THREE.MeshStandardMaterial({
+    color: "#ffe2a4",
+    emissive: "#ffb84d",
+    emissiveIntensity: 0.28,
+    metalness: 1,
+    roughness: 0.24,
+  });
   const nails = new THREE.InstancedMesh(geometry, material, NAILS.length);
-  const matrix = new THREE.Matrix4();
-  NAILS.forEach(({ x, y }, i) => nails.setMatrixAt(i, matrix.setPosition(x, y, BACK_Z)));
   nails.castShadow = true;
-  return nails;
+  const matrix = new THREE.Matrix4();
+  const base = new THREE.Vector3();
+  const direction = new THREE.Vector3();
+  const rotation = new THREE.Quaternion();
+  const up = new THREE.Vector3(0, 0, 1);
+  const one = new THREE.Vector3(1, 1, 1);
+  /** 根元は動かさず、球の高さ（z = 0）で layout の位置を通るように傾ける */
+  const lean = (layout: NailLayout, from: NailLayout = layout, progress = 1) => {
+    NAILS.forEach(({ x, y }, i) => {
+      // 上の段から順に動かす。行き過ぎて揺れながら収まるので、小さい画面でも動いたことがわかる
+      const delay = (0.35 * (FIELD_RADIUS - y)) / (2 * FIELD_RADIUS);
+      const t = Math.min(1, Math.max(0, (progress - delay) / 0.65));
+      const mix = 1 - Math.cos(t * Math.PI * 3.5 + (t * Math.PI) / 2) * (1 - t) ** 1.6;
+      const wag = progress < 1 && t > 0 ? 0.0028 * Math.sin(t * 26 + i * 2.4) * (1 - t) : 0;
+      direction
+        .set(
+          from[i].x + (layout[i].x - from[i].x) * mix - x + wag,
+          from[i].y + (layout[i].y - from[i].y) * mix - y,
+          -NAIL_BASE_Z
+        )
+        .normalize();
+      matrix.compose(base.set(x, y, NAIL_BASE_Z), rotation.setFromUnitVectors(up, direction), one);
+      nails.setMatrixAt(i, matrix);
+    });
+    nails.instanceMatrix.needsUpdate = true;
+    nails.computeBoundingSphere();
+  };
+  lean(NAILS);
+  return { nails, lean };
 };
 
 const createWindmill = (color: string) => {
@@ -222,7 +294,7 @@ const createWindmill = (color: string) => {
   const material = new THREE.MeshStandardMaterial({
     color,
     emissive: color,
-    emissiveIntensity: 0.3,
+    emissiveIntensity: 0.75,
     roughness: 0.6,
     envMapIntensity: 0.4,
   });
@@ -272,12 +344,43 @@ const paintSign = () => {
   return texture;
 };
 
+/** アウト口の刻印と、球の落ちる向きの矢印 */
+const paintOut = () => {
+  const canvas = document.createElement("canvas");
+  canvas.width = 384;
+  canvas.height = 128;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("2D canvas is unavailable");
+  ctx.fillStyle = ctx.strokeStyle = "#3a0a28";
+  ctx.font = "800 92px Fredoka, system-ui, sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("OUT", 192, 70);
+  for (const x of [44, 340]) {
+    ctx.beginPath();
+    ctx.moveTo(x - 24, 48);
+    ctx.lineTo(x + 24, 48);
+    ctx.lineTo(x, 88);
+    ctx.fill();
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 4;
+  return texture;
+};
+
 export interface BoardView {
   object: THREE.Group;
   windmills: readonly THREE.Object3D[];
   leds: LedString;
   /** 戻り止めの弁（球が通るまで開いている） */
   setGate(closed: boolean): void;
+  /** 釘を layout の傾きにする。from を渡すと、そこから progress（0〜1）だけ移った途中の姿 */
+  setNails(layout: NailLayout, from?: NailLayout, progress?: number): void;
+  /** 入賞口のふた。elapsed は入賞からの秒数（開いたままなら null）、entered は入賞した口の番号 */
+  setShutters(elapsed: number | null, entered: number): void;
+  /** 入賞した口だけを光らせ、ほかを暗くする。null でどれも同じ明るさ */
+  lightPocket(entered: number | null): void;
 }
 
 export const createBoard = (compact: boolean): BoardView => {
@@ -307,7 +410,11 @@ export const createBoard = (compact: boolean): BoardView => {
   const frame = new THREE.Shape();
   roundedRect(frame, -PANEL_HALF_WIDTH, PANEL_BOTTOM, PANEL_HALF_WIDTH, PANEL_TOP, 0.03);
   const funnelStart = INNER_WALL.findIndex(([x, y]) => Math.atan2(y, x) < 0 && Math.hypot(x, y) < RAIL_RADIUS - 1e-6);
-  const field = [...OUTER_WALL, ...INNER_WALL.slice(funnelStart - 1)];
+  // 出口の先は口金の裏に隠れる。そこまで伸ばすと、縁が口金の表に筋になって透ける
+  const field = [...OUTER_WALL, ...INNER_WALL.slice(funnelStart - 1)].map(([x, y]): Point2 => [
+    x,
+    Math.max(y, MOUTH_TOP - 0.002),
+  ]);
   frame.holes.push(new THREE.Path(field.map(([x, y]) => new THREE.Vector2(x, y))));
   const bezelGeometry = new THREE.ExtrudeGeometry(frame, {
     depth: FRONT_Z - BACK_Z + 0.02,
@@ -346,7 +453,25 @@ export const createBoard = (compact: boolean): BoardView => {
   // 開いている間は、内レールの延長のように寝かせておく
   const openAngle = RAIL_END_ANGLE - Math.PI / 2;
 
-  add(createNails());
+  const { nails, lean } = createNails();
+  add(nails);
+
+  // 入賞口。底は開いていて、入った球は透明な樋へ抜ける
+  const cups = POCKET_CUPS.map(cup => {
+    const material = new THREE.MeshStandardMaterial({
+      color: "#ffd23f",
+      emissive: "#ff9a1f",
+      emissiveIntensity: CUP_GLOW,
+      roughness: 0.4,
+    });
+    for (const wall of [cup.slice(0, 2), cup.slice(-2)]) {
+      const mesh = add(new THREE.Mesh(ribbon(wall, POCKET.wallHalf, BACK_Z, FRONT_Z + 0.001), material));
+      mesh.castShadow = true;
+    }
+    return material;
+  });
+  const roofGeometry = ribbon(SHUTTER_ROOF, POCKET.wallHalf, BACK_Z, FRONT_Z - 0.002);
+  const shutters = POCKETS.map(() => add(new THREE.Mesh(roofGeometry, chrome)));
 
   const bumper = add(
     new THREE.Mesh(
@@ -365,7 +490,7 @@ export const createBoard = (compact: boolean): BoardView => {
 
   // 出口の口金。球はここから管に入って見えなくなる
   const mouth = new THREE.Shape();
-  roundedRect(mouth, -EXIT_HALF_WIDTH * 2.4, -0.203, EXIT_HALF_WIDTH * 2.4, -0.1665, 0.006);
+  roundedRect(mouth, -EXIT_HALF_WIDTH * 2.4, -0.203, EXIT_HALF_WIDTH * 2.4, MOUTH_TOP, 0.006);
   const mouthGeometry = new THREE.ExtrudeGeometry(mouth, {
     depth: 0.004,
     bevelEnabled: true,
@@ -373,9 +498,16 @@ export const createBoard = (compact: boolean): BoardView => {
     bevelThickness: 0.0014,
     bevelSegments: 3,
   });
-  mouthGeometry.translate(0, 0, 0.0085);
+  mouthGeometry.translate(0, 0, 0.0095);
   const cover = add(new THREE.Mesh(mouthGeometry, gold));
   cover.castShadow = true;
+  const out = add(
+    new THREE.Mesh(
+      new THREE.PlaneGeometry(EXIT_HALF_WIDTH * 3.4, 0.0165),
+      new THREE.MeshBasicMaterial({ map: paintOut(), transparent: true, toneMapped: false })
+    )
+  );
+  out.position.set(0, -0.184, 0.0153);
 
   const sign = add(
     new THREE.Mesh(
@@ -421,6 +553,19 @@ export const createBoard = (compact: boolean): BoardView => {
     leds,
     setGate(closed) {
       gatePivot.rotation.z = closed ? closedAngle : openAngle;
+    },
+    setNails: lean,
+    lightPocket(entered) {
+      cups.forEach((material, i) => {
+        material.emissiveIntensity = entered === null ? CUP_GLOW : i === entered ? 2.4 : 0.08;
+        material.color.set(entered === null || i === entered ? "#ffd23f" : "#7a5a2a");
+      });
+    },
+    setShutters(elapsed, entered) {
+      shutters.forEach((shutter, i) => {
+        shutter.visible = elapsed !== null;
+        shutter.position.set(POCKETS[i].x, POCKETS[i].y - shutterDepth(elapsed ?? 0, i === entered), 0);
+      });
     },
   };
 };

@@ -8,12 +8,22 @@ import type { BallGameProps } from "../ball-game/types";
 import { useMuted } from "../ball-game/useMuted";
 import { useSettledOptions } from "../ball-game/useSettledOptions";
 import { ImageActions } from "../ImageActions";
+import { prepareNails } from "./board";
 import { optionColor } from "./colors";
 import { LaunchButton } from "./LaunchButton";
-import { createLayout, groupLeaves, MAX_PACHINKO_OPTIONS, type PachinkoLayout, REPLAY } from "./layout";
+import { type NailLayout, leanNails } from "./geometry";
+import {
+  createTable,
+  groupLeaves,
+  MAX_PACHINKO_OPTIONS,
+  type PachinkoTable,
+  pocketLeaves,
+  pocketSigns,
+} from "./layout";
 import { buildProgram, type Cue } from "./program";
 import type { DishSlot } from "./scene/dishMesh";
 import type { PachinkoScene } from "./scene/PachinkoScene";
+import type { PocketCard } from "./scene/signs";
 import { type DishSegment, simulatePachinko } from "./simulate";
 
 type Phase = "idle" | "playing" | "won" | "replaying";
@@ -27,11 +37,13 @@ interface Win {
 /** 遊んでいる間に変わらないよう、台を組んだ時点の内容をまとめて持つ */
 interface Field {
   names: readonly string[];
-  layout: PachinkoLayout;
+  table: PachinkoTable;
 }
 
+/** 口ごとの名前の一覧に、いくつまで名前を出すか */
+const CARD_NAMES = 4;
+
 const GROUP_COLORS = ["#ff4f6d", "#ffb020", "#3ddc84", "#33b5ff", "#b06bff", "#ff7ac3", "#ffe14d", "#39e0d0"];
-const REPLAY_COLOR = "#f3f1ff";
 const UNKNOWN_SLOT: DishSlot = { label: "?", color: "#5b4a86" };
 
 export const PachinkoMode: FC<BallGameProps> = ({
@@ -74,8 +86,12 @@ export const PachinkoMode: FC<BallGameProps> = ({
   const optionsKey = JSON.stringify(options);
   const field = useMemo<Field | null>(() => {
     const names = (JSON.parse(optionsKey) as string[]).slice(0, MAX_PACHINKO_OPTIONS);
-    return names.length > 0 ? { names, layout: createLayout(names.length, cryptoRandom) } : null;
+    return names.length > 0 ? { names, table: createTable(names.length) } : null;
   }, [optionsKey]);
+  const [cards, setCards] = useState<readonly PocketCard[]>([]);
+  const [enteredPocket, setEnteredPocket] = useState<number | null>(null);
+  const [ballCount, setBallCount] = useState(0);
+  const [nails, setNails] = useState<NailLayout>(() => leanNails(cryptoRandom));
   const excluded = Math.max(0, options.length - MAX_PACHINKO_OPTIONS);
 
   useEffect(() => {
@@ -133,27 +149,18 @@ export const PachinkoMode: FC<BallGameProps> = ({
 
   // ----- 選択肢が変わったら台を組み直す -----
   const slotOf = useCallback(
-    (names: readonly string[], option: number): DishSlot =>
-      option === REPLAY
-        ? { label: tRef.current("pachinko.again"), color: REPLAY_COLOR }
-        : { label: names[option], color: optionColor(option) },
+    (names: readonly string[], option: number): DishSlot => ({ label: names[option], color: optionColor(option) }),
     []
   );
-  const idleDishes = useCallback(
-    ({ names, layout }: Field): DishSlot[][] =>
-      layout.stages.length === 1
-        ? [layout.leaves.map(option => slotOf(names, option))]
-        : [
-            Array.from({ length: layout.stages[0] }, (_, i) => ({ label: String(i + 1), color: GROUP_COLORS[i] })),
-            Array.from({ length: layout.stages[1] }, () => UNKNOWN_SLOT),
-          ],
-    [slotOf]
-  );
-  /** 2 段目の札を伏せる（どの組に入るかが決まるまで、名前は出ない） */
-  const hideNames = (scene: PachinkoScene, current: Field) =>
-    idleDishes(current).forEach((slots, stage) => {
-      if (stage > 0) scene.setDishSlots(stage, slots);
-    });
+  /** どの口に入るかが決まるまで、穴に名前は出さない */
+  const hideNames = useCallback((scene: PachinkoScene, { table }: Field) => {
+    table.pockets[1].stages.forEach((holes, stage) =>
+      scene.setDishSlots(
+        stage,
+        Array.from({ length: holes }, () => UNKNOWN_SLOT)
+      )
+    );
+  }, []);
   /** members は、2 段のうちの 1 段目で、その穴に入ると残る名前 */
   const showNear = useCallback((text: string | null, color = "transparent", members = "") => {
     if (nearNameRef.current && text !== null) nearNameRef.current.textContent = text;
@@ -165,6 +172,9 @@ export const PachinkoMode: FC<BallGameProps> = ({
   const clearPlay = useCallback(() => {
     setWin(null);
     setSurvivors([]);
+    setCards([]);
+    setEnteredPocket(null);
+    setBallCount(0);
     setSettled(false);
     showNear(null);
   }, [showNear]);
@@ -176,41 +186,93 @@ export const PachinkoMode: FC<BallGameProps> = ({
     clearPlay();
     onBusyChange(false);
     setPhase("idle");
-    if (field) sceneRef.current?.setDishes(idleDishes(field));
-  }, [clearPlay, field, idleDishes, onBusyChange, sceneVersion]);
+    if (field) {
+      sceneRef.current?.setDishes(
+        field.table.pockets[1].stages.map(holes => Array.from({ length: holes }, () => UNKNOWN_SLOT))
+      );
+    }
+  }, [clearPlay, field, onBusyChange, sceneVersion]);
+  // 作り直したシーンには、動かさずにそのまま今の傾きを渡す
+  const nailsRef = useRef(nails);
+  useEffect(() => {
+    nailsRef.current = nails;
+    prepareNails(nails);
+  }, [nails]);
+  useEffect(() => sceneRef.current?.setNails(nailsRef.current), [sceneVersion]);
+
+  const shuffleNails = () => {
+    const scene = sceneRef.current;
+    if (!scene || phase === "playing" || phase === "replaying") return;
+    soundRef.current?.unlock();
+    clearPlay();
+    setPhase("idle");
+    const next = leanNails(cryptoRandom);
+    setNails(next);
+    scene.setNails(next, true);
+  };
 
   // ----- 打ち出し -----
   const launch = (power: number) => {
     const scene = sceneRef.current;
     if (!scene || !field || phase === "playing" || phase === "replaying") return;
-    const { names, layout } = field;
+    const { names, table } = field;
     soundRef.current?.unlock();
     window.clearTimeout(timerRef.current);
     clearPlay();
     hideNames(scene, field);
+    // 計算を待つ間も、カメラを盤面から離さない
+    scene.showBoard();
     setPhase("playing");
     onBusyChange(true);
 
     const begin = () => {
-      const run = simulatePachinko({ layout, power, quick: quickMode, rng: cryptoRandom });
-      const decisive = run.balls[run.balls.length - 1];
-      let ball = run.balls[0];
+      const run = simulatePachinko({ table, nails, power, quick: quickMode, rng: cryptoRandom });
+      const { pocket } = run.volley.entry;
+      const { stages } = table.pockets[pocket];
+      const leaves = pocketLeaves(table, run.assignment, pocket);
+      const namesOf = (options: readonly number[]) => options.map(option => slotOf(names, option));
+      // 席順が画面に出てくるのは、強さが決まったこの後だけ
+      const nextCards = pocketSigns(table, run.assignment).map(({ options: shown, boosted }): PocketCard => {
+        const visible = shown.length > CARD_NAMES ? CARD_NAMES - 1 : shown.length;
+        const rest = shown.length - visible;
+        return {
+          names: namesOf(shown.slice(0, visible)),
+          total: shown.length,
+          note:
+            shown.length === 0
+              ? tRef.current("pachinko.even")
+              : rest > 0
+                ? tRef.current("pachinko.more", { count: rest })
+                : null,
+          badge: boosted && shown.length > 0 ? tRef.current("pachinko.boosted") : null,
+        };
+      });
+      const firstSlots: readonly DishSlot[] =
+        stages.length === 1
+          ? namesOf(leaves)
+          : Array.from({ length: stages[0] }, (_, i) => ({ label: String(i + 1), color: GROUP_COLORS[i] }));
 
       const handleCue = (cue: Cue) => {
         switch (cue.type) {
-          case "launch":
-            ball = run.balls[cue.ball];
-            setSurvivors([]);
-            // もう一球のときは、2 段目の札を伏せ直す
-            if (cue.ball > 0) hideNames(scene, field);
+          case "signs":
+            scene.revealSigns(nextCards, count => tRef.current("pachinko.more", { count }));
+            setCards(nextCards);
+            break;
+          case "fire":
+            setBallCount(cue.ball + 1);
+            break;
+          case "enter":
+            scene.showDish(0);
+            setEnteredPocket(cue.pocket);
+            break;
+          case "stage":
+            setCards([]);
+            setBallCount(0);
             break;
           case "capture": {
             if (cue.final) break;
-            const members = groupLeaves(layout, cue.slot);
-            scene.setDishSlots(
-              cue.stage + 1,
-              members.map(option => slotOf(names, option))
-            );
+            const members = groupLeaves(leaves, stages, cue.slot);
+            scene.showDish(cue.stage + 1);
             const counts = new Map<number, number>();
             members.forEach(option => counts.set(option, (counts.get(option) ?? 0) + 1));
             setSurvivors([...counts].map(([option, count]) => ({ ...labelOf(option), count })));
@@ -222,8 +284,8 @@ export const PachinkoMode: FC<BallGameProps> = ({
             const streak = last?.name === name ? last.count + 1 : 1;
             lastWinRef.current = { name, count: streak };
             decisiveRef.current = {
-              dish: decisive.dishes[decisive.dishes.length - 1],
-              stage: decisive.dishes.length - 1,
+              dish: run.dishes[run.dishes.length - 1],
+              stage: run.dishes.length - 1,
             };
             showNear(null);
             setWin({ name, color: optionColor(cue.option), streak: names.length > 1 ? streak : 1 });
@@ -243,17 +305,19 @@ export const PachinkoMode: FC<BallGameProps> = ({
         onCue: handleCue,
         onNear: (slot, stage) => {
           if (slot === null) return showNear(null);
-          if (stage < layout.stages.length - 1) {
-            const members = [...new Set(groupLeaves(layout, slot))].map(option => labelOf(option).name);
+          if (stage < stages.length - 1) {
+            const members = [...new Set(groupLeaves(leaves, stages, slot))].map(option => labelOf(option).name);
             const group = tRef.current("pachinko.group", { number: slot + 1 });
             return showNear(group, GROUP_COLORS[slot], members.join(" / "));
           }
-          const leaf = (layout.stages.length > 1 ? ball.dishes[0].slot * layout.stages[1] : 0) + slot;
-          const { name, color } = labelOf(layout.leaves[leaf]);
+          const leaf = (stages.length > 1 ? run.dishes[0].slot * stages[1] : 0) + slot;
+          const { name, color } = labelOf(leaves[leaf]);
           showNear(name, color);
         },
         onDone: () => setSettled(true),
       });
+      scene.prepareDish(0, firstSlots);
+      if (stages.length > 1) scene.prepareDish(1, namesOf(groupLeaves(leaves, stages, run.dishes[0].slot)));
     };
     // 初めての発射では音の準備に時間がかかる。同じ処理の中で計算まですると画面が固まって見えるので、一度描かせる
     timerRef.current = window.setTimeout(() => {
@@ -311,6 +375,9 @@ export const PachinkoMode: FC<BallGameProps> = ({
 
         <div className="pachinko-hud">
           {phase === "replaying" && <span className="pachinko-replay-mark">REPLAY</span>}
+          {ballCount > 0 && phase === "playing" && (
+            <span className="pachinko-count">{t("pachinko.ball", { count: ballCount })}</span>
+          )}
           {survivors.length > 0 && phase === "playing" && (
             <div className="pachinko-survivors">
               <span className="pachinko-survivors__title">{t("pachinko.survivors")}</span>
@@ -327,6 +394,27 @@ export const PachinkoMode: FC<BallGameProps> = ({
             </div>
           )}
         </div>
+
+        {cards.length > 0 && phase === "playing" && (
+          <div className="pachinko-pockets" aria-hidden="true">
+            {cards.map(({ names: shown, note, badge }, pocket) => (
+              <div
+                key={pocket}
+                className={`pachinko-pocket${
+                  enteredPocket === null ? "" : enteredPocket === pocket ? " is-entered" : " is-out"
+                }`}
+              >
+                {badge && <span className="pachinko-pocket__badge">{badge}</span>}
+                {shown.map(({ label, color }) => (
+                  <span key={`${label}-${color}`} className="pachinko-pocket__name" style={{ borderColor: color }}>
+                    {label}
+                  </span>
+                ))}
+                {note && <span className="pachinko-pocket__note">{note}</span>}
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* 目まぐるしく変わるので読み上げの対象にしない */}
         <div ref={nearRef} className="pachinko-near" aria-hidden="true">
@@ -385,6 +473,14 @@ export const PachinkoMode: FC<BallGameProps> = ({
           onCharge={handleCharge}
           onLaunch={launch}
         />
+        <button
+          type="button"
+          className="pachinko-replay"
+          onClick={shuffleNails}
+          disabled={!ready || phase === "playing" || phase === "replaying"}
+        >
+          {t("pachinko.shuffleNails")}
+        </button>
         {win !== null && (
           <button type="button" className="pachinko-replay" onClick={replay} disabled={phase !== "won" || !settled}>
             ↻ {t("ballGame.replay")}

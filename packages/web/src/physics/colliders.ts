@@ -184,6 +184,8 @@ class PolylineIndex {
   private readonly du: Float64Array;
   private readonly dv: Float64Array;
   private readonly len: Float64Array;
+  /** 頂点での傾き dv/du（両隣の区間の傾きの、長さで重み付けした平均） */
+  private readonly vertexSlope: Float64Array;
   private readonly segments: number;
   private readonly oriented: boolean;
   private readonly closed: boolean;
@@ -212,6 +214,16 @@ class PolylineIndex {
       this.du[i] = du / this.len[i];
       this.dv[i] = dv / this.len[i];
     }
+    this.vertexSlope = Float64Array.from(clean, (_, i) => {
+      const before = Math.max(0, i - 1);
+      const after = Math.min(n - 1, i);
+      const wb = this.u[before + 1] - this.u[before];
+      const wa = this.u[after + 1] - this.u[after];
+      return (
+        ((this.v[before + 1] - this.v[before]) * (wa / wb) + (this.v[after + 1] - this.v[after]) * (wb / wa)) /
+        (wa + wb)
+      );
+    });
     this.grid = new CellGrid(
       {
         minU: Math.min(...this.u),
@@ -294,6 +306,34 @@ class PolylineIndex {
   slopeAt(pu: number): number {
     const i = this.segmentAt(pu);
     return this.dv[i] / this.du[i];
+  }
+
+  // 折れ線の頂点を通る、傾きの途切れない曲線（3 次エルミート補間）。等間隔に刻んだ放物線なら元の曲線に一致する
+
+  smoothHeightAt(pu: number): number {
+    const i = this.segmentAt(pu);
+    const w = this.u[i + 1] - this.u[i];
+    const t = (pu - this.u[i]) / w;
+    const rise = this.v[i + 1] - this.v[i];
+    const a = this.vertexSlope[i] * w - rise;
+    const b = rise - this.vertexSlope[i + 1] * w;
+    return this.v[i] + t * rise + t * (1 - t) * (a * (1 - t) + b * t);
+  }
+
+  smoothSlopeAt(pu: number): number {
+    const i = this.segmentAt(pu);
+    const w = this.u[i + 1] - this.u[i];
+    const t = (pu - this.u[i]) / w;
+    const rise = this.v[i + 1] - this.v[i];
+    const a = this.vertexSlope[i] * w - rise;
+    const b = rise - this.vertexSlope[i + 1] * w;
+    return (rise + (1 - 2 * t) * (a * (1 - t) + b * t) + t * (1 - t) * (b - a)) / w;
+  }
+
+  /** 上の曲線の 2 階微分の、区間ごとの平均 */
+  bendAt(pu: number): number {
+    const i = this.segmentAt(pu);
+    return (this.vertexSlope[i + 1] - this.vertexSlope[i]) / (this.u[i + 1] - this.u[i]);
   }
 
   private segmentAt(pu: number): number {
@@ -403,6 +443,21 @@ export interface HoledDishOptions extends BaseOptions {
     ringRadius: number;
     halfWidth: number;
   };
+  /**
+   * 穴のまわりの、すり鉢状の座ぐり。どの穴も同じ形。外周ではなめらかに皿へつながり、縁に近いほど急になる。
+   * 傾きが大きいので、あるときは面までの最近点を正確に解く
+   */
+  countersink?: {
+    /** 穴の中心から座ぐりの外周まで。隣の座ぐりとは重ならないこと */
+    radius: number;
+    /** 穴の縁での深さ（m） */
+    depth: number;
+    /**
+     * 断面の形。0 なら縁に近いほど急な放物線、1 なら縁で水平になる S 字。既定 0。
+     * 縁の手前が平らなほど、速い球は穴を飛び越えやすい
+     */
+    flatness?: number;
+  };
 }
 
 /** 同じ形の穴が等間隔に並んだ回転面（クルーン） */
@@ -422,11 +477,19 @@ export class HoledDish implements Collider {
   private readonly index: PolylineIndex;
   private readonly holeCos: Float64Array;
   private readonly holeSin: Float64Array;
-  // heightLocal の戻り値の置き場（割り当てを避ける）
+  private readonly sinkRadius: number;
+  private readonly sinkDepth: number;
+  private readonly sinkFlatness: number;
+  /** うねりか座ぐりのある半径の範囲。座ぐりがあるとき、この中は最近点を解いて調べる */
+  private readonly fieldFrom: number;
+  private readonly fieldTo: number;
+  // heightLocal・rippleAt・sinkAt の戻り値の置き場（割り当てを避ける）
   private slopeR = 0;
   private slopeT = 0;
+  private sinkSlope = 0;
+  private sinkBend = 0;
 
-  constructor({ surface, material, ballRadius, profile, frame, holes, ripple }: HoledDishOptions) {
+  constructor({ surface, material, ballRadius, profile, frame, holes, ripple, countersink }: HoledDishOptions) {
     this.surface = surface;
     this.material = material;
     this.mover = frame;
@@ -439,6 +502,27 @@ export class HoledDish implements Collider {
     this.rippleHeight = ripple?.height ?? 0;
     this.rippleRing = ripple?.ringRadius ?? 0;
     this.rippleWidth = ripple?.halfWidth ?? 1;
+    this.sinkRadius = countersink?.radius ?? 0;
+    this.sinkDepth = countersink?.depth ?? 0;
+    this.sinkFlatness = countersink?.flatness ?? 0;
+    if (countersink) {
+      if (
+        countersink.radius <= holes.radius ||
+        countersink.radius > holes.ringRadius * Math.sin(Math.PI / holes.count)
+      ) {
+        throw new Error("countersinks must be wider than the holes and must not overlap");
+      }
+      // 縁の手前のくぼみが球より急に曲がると、2 か所で触れて弾み続ける
+      const hollow = (countersink.depth * (8 * this.sinkFlatness - 2)) / (countersink.radius - holes.radius) ** 2;
+      if (hollow * ballRadius > 0.5) {
+        throw new Error("countersink curves too tightly for the ball");
+      }
+    }
+    this.fieldFrom = Math.min(
+      holes.ringRadius - this.sinkRadius,
+      ripple ? this.rippleRing - this.rippleWidth : Infinity
+    );
+    this.fieldTo = Math.max(holes.ringRadius + this.sinkRadius, ripple ? this.rippleRing + this.rippleWidth : 0);
     // うねりの分だけ折れ線から離れた所でも触れる
     this.index = new PolylineIndex(profile, ballRadius + this.rippleHeight + CONTACT_MARGIN * 2, false);
     this.holeCos = Float64Array.from({ length: holes.count }, (_, i) =>
@@ -451,7 +535,9 @@ export class HoledDish implements Collider {
 
   /** 盤に固定した角度での面の高さ（穴は無視）。メッシュを同じ形で作るのに使う */
   heightAt(r: number, thetaLocal: number): number {
-    return this.heightLocal(r, thetaLocal - this.holePhase);
+    const pitch = TAU / this.holeCount;
+    const delta = thetaLocal - this.holePhase;
+    return this.heightLocal(r, delta - Math.round(delta / pitch) * pitch);
   }
 
   /** ワールド座標から見て一番近い穴の番号 */
@@ -521,8 +607,16 @@ export class HoledDish implements Collider {
       }
     }
 
+    const solved =
+      this.sinkRadius > 0 && r > this.fieldFrom - reach && r < this.fieldTo + reach
+        ? this.queryField(r * cd, y, r * sd, reach, sink, hc, hs, cos, sin, omega)
+        : false;
     for (let i = 0; i < count; i++) {
       const rc = index.hitU[i];
+      // 座ぐりの底では球の中心が折れ線より下に来て法線が裏返るので、向きは絶対値で見る
+      if (solved && rc > this.fieldFrom - 1e-4 && rc < this.fieldTo + 1e-4 && Math.abs(index.normalV[i]) > 0.1) {
+        continue;
+      }
       const du = rc * cd - ring;
       const ds = rc * sd;
       if (du * du + ds * ds < holeSq) {
@@ -552,6 +646,81 @@ export class HoledDish implements Collider {
     if (overHole) {
       this.queryRim(r * cd, y, r * sd, reach, sink, hc, hs, cos, sin, omega);
     }
+  }
+
+  /**
+   * 座ぐりのある範囲の面との接触。面上の最近点 Q は P - Q = (y - h)(-∇h, 1) を満たすので、ニュートン法で解く。
+   * 最近点が範囲の中にあれば true（折れ線の側では調べない）
+   */
+  private queryField(
+    u: number,
+    y: number,
+    s: number,
+    reach: number,
+    sink: ContactSink,
+    hc: number,
+    hs: number,
+    cos: number,
+    sin: number,
+    omega: number
+  ): boolean {
+    let a = u;
+    let b = s;
+    let gap = 0;
+    let gu = 0;
+    let gs = 0;
+    for (let it = 0; it < 12; it++) {
+      const r = Math.sqrt(a * a + b * b);
+      gap = y - this.heightLocal(r, Math.atan2(b, a));
+      const ca = a / r;
+      const cb = b / r;
+      const turn = this.slopeT / r;
+      gu = this.slopeR * ca - turn * cb;
+      gs = this.slopeR * cb + turn * ca;
+      if (it === 0 && gap > 3 * reach) {
+        // はるか上。届かないことだけわかればよい
+        return r > this.fieldFrom && r < this.fieldTo;
+      }
+      const fu = a - u - gap * gu;
+      const fs = b - s - gap * gs;
+      if (fu * fu + fs * fs < 1e-20) {
+        break;
+      }
+      // 曲がりは、大きい座ぐりと皿の断面の分だけを入れる（うねりの分は無視しても速く収束する）
+      const du = a - this.holeRingRadius;
+      const d = Math.sqrt(du * du + b * b);
+      const eu = d > 1e-9 ? du / d : 1;
+      const es = d > 1e-9 ? b / d : 0;
+      this.sinkAt(d);
+      const across = d > 1e-9 ? this.sinkSlope / d : this.sinkBend;
+      const along = this.sinkBend - across;
+      const bend = this.index.bendAt(r);
+      const juu = 1 + gu * gu - gap * (across + along * eu * eu + bend * ca * ca);
+      const jus = gu * gs - gap * (along * eu * es + bend * ca * cb);
+      const jss = 1 + gs * gs - gap * (across + along * es * es + bend * cb * cb);
+      const det = juu * jss - jus * jus;
+      if (det > 0.05) {
+        a -= (jss * fu - jus * fs) / det;
+        b -= (juu * fs - jus * fu) / det;
+      } else {
+        a -= 0.5 * fu;
+        b -= 0.5 * fs;
+      }
+    }
+    const foot = Math.sqrt(a * a + b * b);
+    if (foot <= this.fieldFrom || foot >= this.fieldTo) {
+      return false;
+    }
+    const du = a - this.holeRingRadius;
+    if (du * du + b * b < this.holeRadius * this.holeRadius) {
+      this.queryRim(u, y, s, reach, sink, hc, hs, cos, sin, omega);
+      return true;
+    }
+    const size = Math.sqrt(1 + gu * gu + gs * gs);
+    if (gap * size < reach) {
+      this.emitLocal(sink, gap * size, -gu / size, 1 / size, -gs / size, a, b, hc, hs, cos, sin, omega);
+    }
+    return true;
   }
 
   /** 穴の上にいる球と、縁の曲線との最近点。面の最近点が縁を越えた瞬間と連続につながる */
@@ -653,10 +822,47 @@ export class HoledDish implements Collider {
     sink.add(dist, nu * wc - ns * ws, ny, nu * ws + ns * wc, -omega * pz, 0, omega * px, 0, -omega, 0);
   }
 
+  /** delta は一番近い穴からの角度 */
   private heightLocal(r: number, delta: number): number {
     const lift = this.rippleAt(r, delta);
+    if (this.sinkRadius > 0 && r > this.fieldFrom && r < this.fieldTo) {
+      const c = Math.cos(delta);
+      const n = Math.sin(delta);
+      const du = r * c - this.holeRingRadius;
+      const ds = r * n;
+      const d = Math.sqrt(du * du + ds * ds);
+      const sunk = this.sinkAt(d);
+      if (d > 1e-9) {
+        const gu = (this.sinkSlope * du) / d;
+        const gs = (this.sinkSlope * ds) / d;
+        this.slopeR += gu * c + gs * n;
+        this.slopeT += r * (gs * c - gu * n);
+      }
+      this.slopeR += this.index.smoothSlopeAt(r);
+      return this.index.smoothHeightAt(r) + lift + sunk;
+    }
     this.slopeR += this.index.slopeAt(r);
     return this.index.heightAt(r) + lift;
+  }
+
+  /** 穴の中心から d だけ離れた所の座ぐりの高さ（0 以下）。穴の中は、縁となめらかにつながる放物面とみなす */
+  private sinkAt(d: number): number {
+    const { sinkRadius, sinkDepth, sinkFlatness: m, holeRadius } = this;
+    if (d >= sinkRadius) {
+      this.sinkSlope = 0;
+      this.sinkBend = 0;
+      return 0;
+    }
+    const width = sinkRadius - holeRadius;
+    if (d < holeRadius) {
+      this.sinkBend = (2 * (1 - m) * sinkDepth) / (width * holeRadius);
+      this.sinkSlope = this.sinkBend * d;
+      return -sinkDepth - 0.5 * this.sinkBend * (holeRadius * holeRadius - d * d);
+    }
+    const t = (sinkRadius - d) / width;
+    this.sinkSlope = (sinkDepth * t * (2 + 4 * m - 6 * m * t)) / width;
+    this.sinkBend = (-sinkDepth * (2 + 4 * m - 12 * m * t)) / (width * width);
+    return -sinkDepth * t * t * (1 + 2 * m - 2 * m * t);
   }
 
   private rippleAt(r: number, delta: number): number {

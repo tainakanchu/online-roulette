@@ -99,13 +99,17 @@
   },
   "pachinko": {
     "launch": "發射",
-    "again": "再嚟一球！",
     "jackpot": "中大獎",
     "streak": "連中 {{count}} 次！",
     "near": "波子附近",
     "survivors": "仲喺場上",
     "group": "第 {{number}} 組",
-    "power": "發射力度"
+    "power": "發射力度",
+    "shuffleNails": "重新撥釘",
+    "ball": "第 {{count}} 粒波子",
+    "boosted": "窿多一倍",
+    "more": "仲有 {{count}} 個",
+    "even": "機會均等"
   },
   "race": {
     "distance": "距離",

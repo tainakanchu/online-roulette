@@ -1,4 +1,4 @@
-// 球 1 個専用のソルバー。
+// 球 1 個専用のソルバー（何個も同時に動かすときは ballGroup.ts で束ねる）。
 //
 // 1 サブステップの流れ:
 //   A) いまの接触に対する衝突（反発・摩擦）を解く
@@ -21,6 +21,8 @@ export interface BallWorldOptions {
   colliders: readonly Collider[];
   /** コライダーに結び付いていない動くもの（通常は不要） */
   movers?: readonly Mover[];
+  /** 動くものを他の球と共有していて、減衰は BallGroup がまとめてかけるなら true */
+  sharedMovers?: boolean;
   /** サブステップの上限（秒） */
   maxStep?: number;
   /** 1 サブステップで進む距離の上限（m）。省略すると半径の 1/10 */
@@ -69,6 +71,7 @@ export class BallWorld implements ContactSink {
 
   private readonly colliders: readonly Collider[];
   private readonly movers: readonly Mover[];
+  private readonly sharedMovers: boolean;
   private readonly maxStep: number;
   private readonly maxTravel: number;
   private readonly impactThreshold: number;
@@ -114,6 +117,7 @@ export class BallWorld implements ContactSink {
     drag = 0,
     colliders,
     movers = [],
+    sharedMovers = false,
     maxStep = 1 / 4000,
     maxTravel = radius * 0.1,
     impactThreshold = 0.05,
@@ -125,6 +129,7 @@ export class BallWorld implements ContactSink {
     this.drag = drag;
     this.colliders = colliders;
     this.movers = [...new Set([...movers, ...colliders.flatMap(c => (c.mover ? [c.mover] : []))])];
+    this.sharedMovers = sharedMovers;
     this.maxStep = maxStep;
     this.maxTravel = maxTravel;
     this.impactThreshold = impactThreshold;
@@ -265,8 +270,10 @@ export class BallWorld implements ContactSink {
       if (this.count > 0) {
         this.support(touch);
       }
-      for (let i = 0; i < movers.length; i++) {
-        movers[i].damp?.(h);
+      if (!this.sharedMovers) {
+        for (let i = 0; i < movers.length; i++) {
+          movers[i].damp?.(h);
+        }
       }
       this.markTouched(touch);
 
@@ -685,7 +692,8 @@ export class BallWorld implements ContactSink {
     }
     const lift = this.gravity * dy;
     const v = this.vx * this.vx + this.vy * this.vy + this.vz * this.vz;
-    if (Math.abs(lift) <= 0.25 * v) {
+    // 真横への押し出しで止まっている球は 0/0 になるので除く
+    if (lift !== 0 && Math.abs(lift) <= 0.25 * v) {
       const f = Math.sqrt(1 - (2 * lift) / v);
       this.vx *= f;
       this.vy *= f;
@@ -716,7 +724,8 @@ export class BallWorld implements ContactSink {
     this.qw = qw - ax * qx - ay * qy - az * qz;
   }
 
-  private emitImpact(surface: SurfaceKind, speed: number): void {
+  /** 衝突をイベントに残す。近い時刻の同じ種類は 1 つにまとめる */
+  emitImpact(surface: SurfaceKind, speed: number): void {
     const { events, time } = this;
     for (let i = events.length - 1; i >= 0 && time - events[i].time < IMPACT_MERGE; i--) {
       const event = events[i];

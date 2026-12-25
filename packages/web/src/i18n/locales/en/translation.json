@@ -99,13 +99,17 @@
   },
   "pachinko": {
     "launch": "Launch",
-    "again": "One more ball!",
     "jackpot": "JACKPOT",
     "streak": "{{count}} in a row!",
     "near": "Near the ball",
     "survivors": "Still in it",
     "group": "Group {{number}}",
-    "power": "Launch power"
+    "power": "Launch power",
+    "shuffleNails": "Shuffle the pins",
+    "ball": "Ball {{count}}",
+    "boosted": "2× holes",
+    "more": "+{{count}} more",
+    "even": "Even odds"
   },
   "race": {
     "distance": "Distance",
