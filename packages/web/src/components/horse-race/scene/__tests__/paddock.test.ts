@@ -165,3 +165,21 @@ describe("出ていく途中の馬", () => {
     expect(leaver.dispose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("騎乗合図の間に出走馬が変わる", () => {
+  it.each([
+    ["増えた", ["A", "B", "C", "D"]],
+    ["最後が抜けた", ["A", "B"]],
+    ["先頭が抜けて番号が繰り上がった", ["B", "C"]],
+  ])("%sら、止まっていた馬がまた歩き出す", (_, entrants) => {
+    const { race, setEntrants, horses, walk, walked } = paddockWith("A", "B", "C");
+    walk(1);
+    race.callToMount();
+    for (const distance of walked(horses(), 2)) expect(distance).toBe(0);
+
+    setEntrants(...entrants);
+    const stayers = horses().filter(h => ["A", "B", "C"].includes(h.spec.name));
+
+    for (const distance of walked(stayers, 3)) expect(distance).toBeGreaterThan(3);
+  });
+});

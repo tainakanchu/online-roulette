@@ -161,10 +161,11 @@ export class Paddock {
   ) {
     const current = new Set(horses);
     for (const walker of this.walkers) {
+      // 出走馬が変わると出走は取りやめになる。合図で止まっていた馬も、また歩き出す
+      if (walker.state === "stopped") walker.state = "circling";
       if (current.has(walker.horse) || walker.onLeft) continue;
       const isReplaced = [...options.replaced.values()].includes(walker.horse);
       if (isReplaced) continue;
-      if (walker.state === "stopped") walker.state = "circling";
       walker.onLeft = () => options.onLeft(walker.horse);
     }
     const known = new Map(this.walkers.map(walker => [walker.horse, walker]));
