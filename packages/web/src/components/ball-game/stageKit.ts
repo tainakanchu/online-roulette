@@ -318,20 +318,22 @@ const makeCanvas = (width: number, height: number) => {
   return { canvas, ctx };
 };
 
-/**
- * 球のメッシュ。steel は鏡のような鋼球（パチンコ）、ivory は白い樹脂の球（ルーレット）。
- * 完全に一様だと転がっても回って見えないので、どちらも表面にごく薄い擦り傷を入れる。
- */
-export const createBall = (radius: number, finish: "steel" | "ivory" = "steel", segments = 40) => {
-  const { canvas, ctx } = makeCanvas(512, 256);
-  ctx.fillStyle = finish === "steel" ? "#1c1c1c" : "#fbf5e6";
+/** steel: 鏡のような鋼球 / ivory: 白い樹脂の球 / super: 色の混ざったゴムの球 / heavy: つやのない鉛色の球 */
+export type BallFinish = "steel" | "ivory" | "super" | "heavy";
+
+/** 地の色と、転がって見えるように付ける薄い擦り傷の色 */
+const SCRATCHES: Record<Exclude<BallFinish, "super">, { base: string; line: string; alpha: [number, number] }> = {
+  steel: { base: "#1c1c1c", line: "255,255,255", alpha: [0.12, 0.3] },
+  ivory: { base: "#fbf5e6", line: "120,88,48", alpha: [0.08, 0.2] },
+  heavy: { base: "#474d58", line: "12,13,17", alpha: [0.15, 0.35] },
+};
+
+const drawScratches = (ctx: CanvasRenderingContext2D, finish: keyof typeof SCRATCHES) => {
+  const { base, line, alpha } = SCRATCHES[finish];
+  ctx.fillStyle = base;
   ctx.fillRect(0, 0, 512, 256);
   for (let i = 0; i < 90; i++) {
-    const shade =
-      finish === "steel"
-        ? `rgba(255,255,255,${0.12 + Math.random() * 0.3})`
-        : `rgba(120,88,48,${0.08 + Math.random() * 0.2})`;
-    ctx.strokeStyle = shade;
+    ctx.strokeStyle = `rgba(${line},${alpha[0] + Math.random() * alpha[1]})`;
     ctx.lineWidth = 0.6 + Math.random() * 1.6;
     const x = Math.random() * 512;
     // 極の近くは経度方向に引き伸ばされるので、傷は赤道寄りに置く
@@ -343,17 +345,80 @@ export const createBall = (radius: number, finish: "steel" | "ivory" = "steel", 
     ctx.quadraticCurveTo(x + 6, y - 5, x + Math.cos(angle) * length, y + Math.sin(angle) * length * 0.5);
     ctx.stroke();
   }
+};
+
+/**
+ * 練り込んだ色の帯。小さく見えて色が混ざっても濁らないよう、地の黄緑に近い色を主にして、違う色は細く入れる。
+ * 横の端がつながるよう、整数周期の波で描く
+ */
+const drawMarble = (ctx: CanvasRenderingContext2D) => {
+  ctx.fillStyle = "#7dff00";
+  ctx.fillRect(0, 0, 512, 256);
+  for (const [color, y, width, phase] of [
+    ["#2fc400", 66, 24, 0.4],
+    ["#ff1f7d", 128, 10, 2.3],
+    ["#2fc400", 190, 24, 4.1],
+  ] as const) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (let x = -16; x <= 528; x += 8) ctx.lineTo(x, y + Math.sin((x / 256) * Math.PI * 2 + phase) * 30);
+    ctx.stroke();
+  }
+};
+
+const createBallMaterial = (finish: BallFinish) => {
+  const { canvas, ctx } = makeCanvas(512, 256);
+  if (finish === "super") drawMarble(ctx);
+  else drawScratches(ctx, finish);
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = THREE.RepeatWrapping;
   texture.anisotropy = 4;
-  const material =
-    finish === "steel"
-      ? new THREE.MeshStandardMaterial({ color: "#f2f5fa", metalness: 1, roughness: 0.55, roughnessMap: texture })
-      : new THREE.MeshPhysicalMaterial({ map: texture, roughness: 0.28, clearcoat: 0.9, clearcoatRoughness: 0.08 });
-  if (finish === "ivory") texture.colorSpace = THREE.SRGBColorSpace;
-  const ball = new THREE.Mesh(new THREE.SphereGeometry(radius, segments, Math.ceil(segments / 2)), material);
+  if (finish === "steel")
+    return new THREE.MeshStandardMaterial({ color: "#f2f5fa", metalness: 1, roughness: 0.55, roughnessMap: texture });
+  texture.colorSpace = THREE.SRGBColorSpace;
+  if (finish === "heavy") {
+    // 暗い所でも輪郭が消えないよう、縁だけを明るくする
+    return new THREE.MeshPhysicalMaterial({
+      map: texture,
+      roughness: 0.75,
+      metalness: 0.25,
+      sheen: 0.8,
+      sheenColor: "#dfe8ff",
+      sheenRoughness: 0.35,
+    });
+  }
+  const gloss = { map: texture, clearcoat: 0.9, clearcoatRoughness: 0.08 };
+  return finish === "ivory"
+    ? new THREE.MeshPhysicalMaterial({ ...gloss, roughness: 0.28 })
+    : new THREE.MeshPhysicalMaterial({
+        ...gloss,
+        roughness: 0.4,
+        emissive: "#ffffff",
+        emissiveMap: texture,
+        emissiveIntensity: 0.12,
+        envMapIntensity: 0.7,
+      });
+};
+
+export type BallMesh = THREE.Mesh<THREE.SphereGeometry, ReturnType<typeof createBallMaterial>>;
+
+export const createBall = (radius: number, finish: BallFinish = "steel", segments = 40): BallMesh => {
+  const ball = new THREE.Mesh(
+    new THREE.SphereGeometry(radius, segments, Math.ceil(segments / 2)),
+    createBallMaterial(finish)
+  );
   ball.castShadow = true;
   return ball;
+};
+
+/** 球の見た目だけを入れ替える */
+export const setBallFinish = (ball: BallMesh, finish: BallFinish) => {
+  const { map, roughnessMap } = ball.material;
+  map?.dispose();
+  roughnessMap?.dispose();
+  ball.material.dispose();
+  ball.material = createBallMaterial(finish);
 };
 
 // ----- 名前のラベル -----

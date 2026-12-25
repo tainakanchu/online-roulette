@@ -97,7 +97,7 @@ describe("assignment", () => {
     for (const nails of [BIASED_NAILS, leanNails(createSeededRng(6))]) {
       for (const power of [0, 1]) {
         for (const quick of [true, false]) {
-          const run = simulatePachinko({ table, nails, power, quick, rng: createSeededRng(5) });
+          const run = simulatePachinko({ table, nails, power, quick, ball: "steel", rng: createSeededRng(5) });
           expect(run.assignment).toEqual(expected);
           expect(run.winner).toBe(expected[run.position]);
         }
@@ -117,6 +117,7 @@ describe("equivariance", () => {
           nails: BIASED_NAILS,
           power: BIASED_POWER,
           quick: true,
+          ball: "steel",
           rng: spliceRng(assignmentSeed, n, createSeededRng(91)),
         });
       // 選択肢を知らない計算だけを走らせても、まったく同じ球になる
@@ -125,6 +126,7 @@ describe("equivariance", () => {
         nails: BIASED_NAILS,
         power: BIASED_POWER,
         quick: true,
+        ball: "steel",
         rng: createSeededRng(91),
       });
       const winners = new Set<number>();
@@ -150,13 +152,14 @@ describe("discarded games", () => {
       nails: BIASED_NAILS,
       power: 0.5,
       quick: true,
+      ball: "steel",
       rng: createSeededRng(71),
     });
     const discards = [0, 1, 2, 3].map(seed => {
       const clean = createSeededRng(71);
       let broken = 0;
       const rng = spliceRng(seed, n, () => (broken++ < 6 ? NaN : clean()));
-      const run = simulatePachinko({ table, nails: BIASED_NAILS, power: 0.5, quick: true, rng });
+      const run = simulatePachinko({ table, nails: BIASED_NAILS, power: 0.5, quick: true, ball: "steel", rng });
       // 残ったのは、失敗の影響を受けていない最初からの 1 回と完全に同じ
       expect(physicsOf(run)).toEqual({ ...physicsOf(reference), discarded: run.discarded });
       expect(run.assignment).toEqual(drawAssignment(n, createSeededRng(seed)));
@@ -166,7 +169,7 @@ describe("discarded games", () => {
   }, 60_000);
 
   it("gives up instead of inventing a winner", () => {
-    const input = { table: createTable(3), nails: BIASED_NAILS, power: 0.5, quick: true };
+    const input = { table: createTable(3), nails: BIASED_NAILS, power: 0.5, quick: true, ball: "steel" as const };
     expect(() => simulatePachinko({ ...input, rng: () => NaN })).toThrow();
   });
 
@@ -182,7 +185,7 @@ describe("dish", () => {
   it("has identical geometry around every hole", () => {
     const rng = createSeededRng(41);
     for (const holes of HOLES) {
-      const { dish, cups } = createDishColliders(holes, new RotorFrame({ angle: 0.37, omega: -1.5 }));
+      const { dish, cups } = createDishColliders(holes, new RotorFrame({ angle: 0.37, omega: -1.5 }), "steel");
       for (let probe = 0; probe < 150; probe++) {
         // すり鉢と受け皿の中を重点的に、皿全体から選ぶ
         const near = probe % 3 > 0;
@@ -206,7 +209,7 @@ describe("dish", () => {
     const rng = createSeededRng(42);
     for (const holes of HOLES) {
       for (let i = 0; i < 8; i++) {
-        const input = drawDishInput(holes, 0.5, rng);
+        const input = drawDishInput(holes, 0.5, "steel", rng);
         const slots = Array.from({ length: holes }, (_, shift) => {
           const segment = simulateDish({ ...input, phase: input.phase + (shift * TAU) / holes });
           expect(segment).not.toBeNull();
@@ -220,7 +223,7 @@ describe("dish", () => {
   it("draws the starting angle on its own, so it cannot depend on the launch", () => {
     // 位相は乱数 1 個だけで決まり、樋から来る速さを変えても変わらない
     for (const entrySpeed of [0, 0.4, 1.2]) {
-      expect(drawDishInput(7, entrySpeed, createSeededRng(43)).phase).toBe(createSeededRng(43)() * TAU);
+      expect(drawDishInput(7, entrySpeed, "steel", createSeededRng(43)).phase).toBe(createSeededRng(43)() * TAU);
     }
   });
 
@@ -229,7 +232,7 @@ describe("dish", () => {
     const rng = createSeededRng(62);
     const first = { fixed: [0, 0, 0, 0, 0], random: [0, 0, 0, 0, 0] };
     for (let i = 0; i < 100; i++) {
-      const input = drawDishInput(5, 0.5, rng);
+      const input = drawDishInput(5, 0.5, "steel", rng);
       const fixed = simulateDish({ ...input, phase: 0 });
       const random = simulateDish(input);
       if (fixed) first.fixed[fixed.encounters[0].slot]++;

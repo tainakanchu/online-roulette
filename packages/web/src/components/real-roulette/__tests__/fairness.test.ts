@@ -9,8 +9,9 @@ import { createSeededRng } from "../../../physics/rng";
 import { SAMPLE_STRIDE } from "../../../physics/types";
 import { createWheelColliders, createWheelGeometry, POCKET_INNER, POCKET_OUTER, RING_OUTER } from "../geometry";
 import { createWheelLayout, MAX_REAL_OPTIONS } from "../layout";
+import { BALL_KINDS } from "../../ball-game/tuning";
 import { drawSpinStart, pocketUnder, runSpin } from "../simulate";
-import { chiSquare, criticalValue, optionNames, runSlots } from "./fairnessTools";
+import { chiSquare, criticalValue, optionNames, runSlots, STANDARD } from "./fairnessTools";
 
 const TAU = Math.PI * 2;
 
@@ -28,7 +29,7 @@ describe("structure", () => {
     pockets => {
       const geometry = createWheelGeometry(pockets);
       const frame = new RotorFrame({ angle: 0.3, omega: -3 });
-      const rotating = createWheelColliders(geometry, frame).colliders.filter(c => c.mover === frame);
+      const rotating = createWheelColliders(geometry, frame, "steel").colliders.filter(c => c.mover === frame);
       expect(rotating).toHaveLength(2);
       const reach = geometry.ballRadius + 1e-5;
       // 1 つのポケットの上に格子状に置いた球の、接触の距離と法線（盤と一緒に回した座標で）
@@ -71,6 +72,21 @@ describe("structure", () => {
   );
 });
 
+describe("materials", () => {
+  // 当たり判定は回転盤全体で 1 つ、仕切り全体で 1 つ。素材もそれぞれ 1 つだけなので、ポケットごとの差は作れない
+  it.each(BALL_KINDS)("gives every pocket and every fret one shared material that never adds energy (%s)", ball => {
+    const geometry = createWheelGeometry(36);
+    const frame = new RotorFrame({ angle: 0, omega: -3 });
+    const { colliders } = createWheelColliders(geometry, frame, ball);
+    expect(colliders.filter(c => c.mover === frame).map(c => c.surface)).toEqual(["rotor", "fret"]);
+    for (const { material } of colliders) {
+      expect(material.restitution).toBeGreaterThan(0);
+      expect(material.restitution).toBeLessThanOrEqual(0.95);
+      expect(Math.min(material.friction, material.rolling, material.spin)).toBeGreaterThan(0);
+    }
+  });
+});
+
 describe("symmetry", () => {
   // 盤をポケット k 個分ずらすと、球はまったく同じ動きをして、当たるポケットの番号だけが k ずれる。
   // 跳ねるたびに丸め誤差が何倍にもなるので、最後の番号ではなく、回転盤に触れてから 0.35 秒間の動きで比べる。
@@ -81,8 +97,8 @@ describe("symmetry", () => {
     for (let seed = 0; seed < 25; seed++) {
       const start = drawSpinStart({ power: 0.5, quickMode: true, rng: createSeededRng(seed) });
       const k = 1 + (seed % 36);
-      const base = runSpin(geometry, start);
-      const shifted = runSpin(geometry, { ...start, rotorAngle: start.rotorAngle + k * geometry.pitch });
+      const base = runSpin(geometry, start, STANDARD);
+      const shifted = runSpin(geometry, { ...start, rotorAngle: start.rotorAngle + k * geometry.pitch }, STANDARD);
       expect(base && shifted).toBeTruthy();
       if (!base || !shifted) continue;
       const a = base.trajectory;
@@ -182,15 +198,18 @@ describe("statistics", { timeout: 60_000 }, () => {
     const slots = Array.from({ length: 200 }, () => {
       const start = drawSpinStart({ power: 0, quickMode: true, rng });
       const fixed = { rotorAngle: 1, rotorOmega: -3.9, ballAngle: 0, ballSpeed: 1.5 + start.ballAngle * 0.01 };
-      return runSpin(geometry, fixed)?.slot ?? 0;
+      return runSpin(geometry, fixed, STANDARD)?.slot ?? 0;
     });
     expect(chiSquare(slots, 36)).toBeGreaterThan(criticalValue(35));
     // 同じ狭い投げ方でも、位相さえ一様に引けば公平になる
     const fair = Array.from({ length: 200 }, () => {
       const start = drawSpinStart({ power: 0, quickMode: true, rng });
       return (
-        runSpin(geometry, { ...start, rotorOmega: -3.9, ballAngle: 0, ballSpeed: 1.5 + start.ballAngle * 0.01 })
-          ?.slot ?? 0
+        runSpin(
+          geometry,
+          { ...start, rotorOmega: -3.9, ballAngle: 0, ballSpeed: 1.5 + start.ballAngle * 0.01 },
+          STANDARD
+        )?.slot ?? 0
       );
     });
     expect(chiSquare(fair, 36)).toBeLessThan(criticalValue(35));

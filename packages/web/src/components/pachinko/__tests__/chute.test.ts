@@ -22,7 +22,14 @@ const runs = [5, 8, 20, 40].flatMap(options =>
     const quick = i % 3 === 0;
     return {
       quick,
-      run: simulatePachinko({ table: createTable(options), nails: leanNails(rng), power: rng(), quick, rng }),
+      run: simulatePachinko({
+        table: createTable(options),
+        nails: leanNails(rng),
+        power: rng(),
+        quick,
+        ball: "steel",
+        rng,
+      }),
     };
   })
 );

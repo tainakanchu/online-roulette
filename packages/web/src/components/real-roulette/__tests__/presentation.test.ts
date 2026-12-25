@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { createSeededRng } from "../../../physics/rng";
 import type { SimEvent } from "../../../physics/types";
+import { createPlayback } from "../../ball-game/director";
+import { GRAVITY_KINDS } from "../../ball-game/tuning";
 import { createWheelGeometry } from "../geometry";
 import { planSpin } from "../presentation";
 import { simulateSpin } from "../simulate";
+import { STANDARD } from "./fairnessTools";
 
 const spinWith = (events: SimEvent[], captureTime: number) => ({
   trajectory: { sampleDt: 1 / 240, samples: new Float32Array(8), sampleCount: 1, duration: captureTime + 1, events },
@@ -11,6 +14,7 @@ const spinWith = (events: SimEvent[], captureTime: number) => ({
   captureTime,
   dropTime: 6,
   rotorTime: 7,
+  ...STANDARD,
 });
 
 describe("planSpin", () => {
@@ -64,7 +68,13 @@ describe("planSpin", () => {
     let spills = 0;
     for (let seed = 0; seed < 60; seed++) {
       const quickMode = seed % 2 === 0;
-      const spin = simulateSpin({ geometry, power: (seed % 5) / 4, quickMode, rng: createSeededRng(seed) });
+      const spin = simulateSpin({
+        geometry,
+        power: (seed % 5) / 4,
+        quickMode,
+        rng: createSeededRng(seed),
+        ...STANDARD,
+      });
       const { cues } = planSpin(spin);
       const visits = spin.trajectory.events.flatMap(e => (e.type === "enter" ? [e] : []));
       const reach = cues.find(c => c.kind === "reach");
@@ -96,10 +106,39 @@ describe("planSpin", () => {
   it("starts the replay before the ball settles", () => {
     const geometry = createWheelGeometry(37);
     for (let i = 0; i < 20; i++) {
-      const spin = simulateSpin({ geometry, power: 0.5, quickMode: i % 2 === 0, rng: createSeededRng(i) });
+      const spin = simulateSpin({ geometry, power: 0.5, quickMode: i % 2 === 0, rng: createSeededRng(i), ...STANDARD });
       const { replayFrom } = planSpin(spin);
       expect(replayFrom).toBeLessThan(spin.captureTime);
       expect(spin.captureTime - replayFrom).toBeLessThanOrEqual(4);
     }
+  });
+
+  it("shows about the same part of the fall in the replay under every gravity", () => {
+    const geometry = createWheelGeometry(37);
+    const windows = GRAVITY_KINDS.map(gravity =>
+      Array.from({ length: 8 }, (_, i) => {
+        const spin = simulateSpin({
+          geometry,
+          power: 0.5,
+          quickMode: true,
+          rng: createSeededRng(i),
+          ball: "super",
+          gravity,
+        });
+        const { replayFrom, slowUntil } = planSpin(spin);
+        // 回転盤に触れる前から見せる。長く跳ねた回だけは、途中から見せる
+        const length = spin.captureTime - replayFrom;
+        expect(replayFrom <= Math.max(0, spin.rotorTime - 0.4) || length >= 4 - 1e-9).toBe(true);
+        // 当選のポケットに入るところは必ず見せる
+        const entry = spin.trajectory.events.filter(e => e.type === "leave" && e.slot !== spin.slot).at(-1)?.time ?? 0;
+        const enter = spin.trajectory.events.find(e => e.type === "enter" && e.slot === spin.slot && e.time >= entry);
+        expect(replayFrom).toBeLessThan(enter?.time ?? 0);
+        const { wallTimeAt } = createPlayback(spin.trajectory.duration, [
+          { from: 0, to: slowUntil, scale: 0.45, ramp: 0.4 },
+        ]);
+        return wallTimeAt(spin.captureTime) - wallTimeAt(replayFrom);
+      })
+    );
+    expect(Math.max(...windows.flat())).toBeLessThanOrEqual(13);
   });
 });

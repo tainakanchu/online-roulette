@@ -86,7 +86,19 @@
     "loading": "機台準備中…",
     "webglError": "你的瀏覽器不支援 3D 顯示，無法玩這個遊戲。",
     "simulationError": "今次唔成功，請再試一次",
-    "rebuilt": "畫面顯示中斷，已重新準備機台"
+    "rebuilt": "畫面顯示中斷，已重新準備機台",
+    "ball": {
+      "label": "波",
+      "steel": "鋼波",
+      "super": "彈力波",
+      "heavy": "重波"
+    },
+    "gravity": {
+      "label": "重力",
+      "mars": "火星",
+      "earth": "地球",
+      "jupiter": "木星"
+    }
   },
   "realRoulette": {
     "title": "擬真輪盤",

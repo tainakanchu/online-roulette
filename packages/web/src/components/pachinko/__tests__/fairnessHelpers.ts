@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSeededRng } from "../../../physics/rng";
 import type { Rng } from "../../../physics/types";
+import type { BallKind } from "../../ball-game/tuning";
 import { leanNails, NAIL_RADIUS, type NailLayout, NAILS, POCKETS } from "../geometry";
 import { createTable } from "../layout";
 import { type PachinkoRun, simulatePachinko } from "../simulate";
@@ -49,6 +50,7 @@ export const playMany = ({
   nails,
   power,
   quick = true,
+  ball = "steel",
   seed,
   onRun,
 }: {
@@ -59,6 +61,7 @@ export const playMany = ({
   /** 打ち出しの強さ。mixed は毎回 0〜1 の一様乱数 */
   power: number | "mixed";
   quick?: boolean;
+  ball?: BallKind;
   seed: number;
   onRun?: (run: PachinkoRun) => void;
 }): Tally => {
@@ -72,6 +75,7 @@ export const playMany = ({
       nails: nails === "shuffled" ? leanNails(rng) : nails,
       power: power === "mixed" ? rng() : power,
       quick,
+      ball,
       rng,
     });
     tally.wins[run.winner]++;
@@ -90,8 +94,11 @@ export const playMany = ({
  * 同じ試行を「席」で数えたものは、席順をいつも同じにした台の結果にあたる。
  * これが同じ検定で必ず落ちることが、検定に偏りを見つける力があることの証拠になる。
  */
-export const describeBiased = (cases: readonly { options: number; runs: number; seed: number }[]) =>
-  describe("statistics (fixed biased nails and power)", () => {
+export const describeBiased = (
+  cases: readonly { options: number; runs: number; seed: number }[],
+  ball: BallKind = "steel"
+) =>
+  describe(`statistics (fixed biased nails and power, ${ball} ball)`, () => {
     it.each(cases)(
       "is uniform for $options options although the seats are not",
       ({ options, runs, seed }) => {
@@ -100,6 +107,7 @@ export const describeBiased = (cases: readonly { options: number; runs: number; 
           runs,
           nails: BIASED_NAILS,
           power: BIASED_POWER,
+          ball,
           seed,
           onRun: ({ table, volley, dishes }) =>
             expect(dishes.map(dish => dish.holes)).toEqual(table.pockets[volley.entry.pocket].stages),
@@ -107,7 +115,7 @@ export const describeBiased = (cases: readonly { options: number; runs: number; 
         expect(pockets[0] / runs).toBeGreaterThan(0.95);
         expect(chiSquare(wins)).toBeLessThan(chiLimit(options - 1));
         expect(chiSquare(positions)).toBeGreaterThan(chiLimit(options - 1));
-        expect(discarded / runs).toBeLessThan(0.05);
+        expect(discarded / runs).toBeLessThan(0.01);
       },
       60_000
     );

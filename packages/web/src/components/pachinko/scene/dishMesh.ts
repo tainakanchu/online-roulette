@@ -345,7 +345,7 @@ export class DishView {
     /** setClear で透かすか */
     glass = false
   ) {
-    const { dish } = createDishColliders(holes, new RotorFrame({ angle: 0, omega: 0 }));
+    const { dish } = createDishColliders(holes, new RotorFrame({ angle: 0, omega: 0 }), "steel");
     const heightAt: HeightAt = (r, theta) => dish.heightAt(r, theta);
     this.bowlPaint = createCanvasTexture(compact ? 1024 : 2048);
     this.ringPaint = createCanvasTexture(1024);

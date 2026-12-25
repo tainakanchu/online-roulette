@@ -2,8 +2,10 @@ import { type FC, useCallback, useEffect, useMemo, useRef, useState } from "reac
 import { useTranslation } from "react-i18next";
 import { cryptoRandom, getColorBrightness } from "@tainakanchu/roulette-core";
 import { canvasToBlob } from "../../utils/imageUtils";
+import { ChoiceToggle } from "../ball-game/ChoiceToggle";
 import { BallGameSound } from "../ball-game/sound";
 import { preloadTelopFont } from "../ball-game/telopFont";
+import { BALL_KINDS, useBallKind } from "../ball-game/tuning";
 import type { BallGameProps } from "../ball-game/types";
 import { useMuted } from "../ball-game/useMuted";
 import { useSettledOptions } from "../ball-game/useSettledOptions";
@@ -74,6 +76,8 @@ export const PachinkoMode: FC<BallGameProps> = ({
   const decisiveRef = useRef<{ dish: DishSegment; stage: number } | null>(null);
   const [muted, setMuted] = useMuted();
   const mutedRef = useRef(muted);
+  const [ball, setBall] = useBallKind();
+  const [isCharging, setIsCharging] = useState(false);
   const [sceneVersion, setSceneVersion] = useState(0);
   // 描画コンテキストが戻らなかったときに増やすと、シーンを作り直す
   const [sceneAttempt, setSceneAttempt] = useState(0);
@@ -196,9 +200,10 @@ export const PachinkoMode: FC<BallGameProps> = ({
   const nailsRef = useRef(nails);
   useEffect(() => {
     nailsRef.current = nails;
-    prepareNails(nails);
-  }, [nails]);
+    prepareNails(nails, ball);
+  }, [nails, ball]);
   useEffect(() => sceneRef.current?.setNails(nailsRef.current), [sceneVersion]);
+  useEffect(() => sceneRef.current?.setBall(ball), [ball, sceneVersion]);
 
   const shuffleNails = () => {
     const scene = sceneRef.current;
@@ -226,7 +231,7 @@ export const PachinkoMode: FC<BallGameProps> = ({
     onBusyChange(true);
 
     const begin = () => {
-      const run = simulatePachinko({ table, nails, power, quick: quickMode, rng: cryptoRandom });
+      const run = simulatePachinko({ table, nails, power, quick: quickMode, ball, rng: cryptoRandom });
       const { pocket } = run.volley.entry;
       const { stages } = table.pockets[pocket];
       const leaves = pocketLeaves(table, run.assignment, pocket);
@@ -353,7 +358,10 @@ export const PachinkoMode: FC<BallGameProps> = ({
     return canvasToBlob(scene.captureResult({ title: t("pachinko.jackpot"), name: win.name, color: win.color }));
   };
 
-  const handleCharge = useCallback((power: number) => sceneRef.current?.setCharge(power), []);
+  const handleCharge = useCallback((power: number) => {
+    setIsCharging(power > 0);
+    sceneRef.current?.setCharge(power);
+  }, []);
   const handlePress = useCallback(() => soundRef.current?.unlock(), []);
 
   if (failed) {
@@ -486,6 +494,16 @@ export const PachinkoMode: FC<BallGameProps> = ({
             ↻ {t("ballGame.replay")}
           </button>
         )}
+      </div>
+      <div className="choice-toggles">
+        <ChoiceToggle
+          label={t("ballGame.ball.label")}
+          choices={BALL_KINDS}
+          value={ball}
+          textOf={choice => t(`ballGame.ball.${choice}`)}
+          onChange={setBall}
+          disabled={isCharging || phase === "playing" || phase === "replaying"}
+        />
       </div>
       <p className="pachinko-hint">{t(field ? "ballGame.holdToLaunch" : "ballGame.needOptions")}</p>
       {excluded > 0 && (

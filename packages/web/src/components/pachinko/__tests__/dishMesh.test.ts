@@ -6,7 +6,7 @@ import { createDishColliders } from "../simulate";
 
 describe("bowl mesh", () => {
   it.each([4, 8])("follows the surface the ball rolls on with %s holes", holes => {
-    const { dish } = createDishColliders(holes, new RotorFrame({ angle: 0, omega: 0 }));
+    const { dish } = createDishColliders(holes, new RotorFrame({ angle: 0, omega: 0 }), "steel");
     const geometry = createBowlGeometry(holes, (r, theta) => dish.heightAt(r, theta));
     const position = geometry.getAttribute("position");
     const normal = geometry.getAttribute("normal");

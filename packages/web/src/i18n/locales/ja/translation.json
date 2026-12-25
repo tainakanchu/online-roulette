@@ -86,7 +86,19 @@
     "loading": "台を準備中…",
     "webglError": "3D 表示に対応していないブラウザのため、このゲームを表示できません。",
     "simulationError": "うまく動かせませんでした。もう一度お試しください",
-    "rebuilt": "表示が途切れたため、台を組み直しました"
+    "rebuilt": "表示が途切れたため、台を組み直しました",
+    "ball": {
+      "label": "ボール",
+      "steel": "鉄球",
+      "super": "スーパーボール",
+      "heavy": "重い球"
+    },
+    "gravity": {
+      "label": "重力",
+      "mars": "火星",
+      "earth": "地球",
+      "jupiter": "木星"
+    }
   },
   "realRoulette": {
     "title": "ガチルーレット",

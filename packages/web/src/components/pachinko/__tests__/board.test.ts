@@ -93,7 +93,7 @@ describe("volley", () => {
   beforeAll(() => {
     const rng = createSeededRng(11);
     for (let i = 0; i < ATTEMPTS; i++) {
-      const volley = simulateVolley({ nails: leanNails(rng), power: rng(), rng });
+      const volley = simulateVolley({ nails: leanNails(rng), power: rng(), ball: "steel", rng });
       if (volley) volleys.push(volley);
       else discarded++;
     }

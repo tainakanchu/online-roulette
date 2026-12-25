@@ -15,14 +15,16 @@ describe("dish", () => {
   const run = (holes: number, pace: keyof typeof ENTRY_SPEED, count: number, seed: number) => {
     const rng = createSeededRng(seed);
     const { from, to } = ENTRY_SPEED[pace];
-    return Array.from({ length: count }, () => simulateDish(drawDishInput(holes, randomRange(rng, from, to), rng)));
+    return Array.from({ length: count }, () =>
+      simulateDish(drawDishInput(holes, randomRange(rng, from, to), "steel", rng))
+    );
   };
 
   it("has no resting place other than the holes", () => {
     // 面の低いほうへ少しずつ進むと、どこから始めても穴に着く（穴の間のくぼみで止まらない）
     const rng = createSeededRng(21);
     for (const holes of [4, 5, 6, 7, 8]) {
-      const { dish } = createDishColliders(holes, new RotorFrame({ angle: 0, omega: 0 }));
+      const { dish } = createDishColliders(holes, new RotorFrame({ angle: 0, omega: 0 }), "steel");
       // 皿が回っているぶんの遠心力も入れる
       const height = (x: number, z: number) =>
         dish.heightAt(Math.hypot(x, z), Math.atan2(z, x)) - (DISH_OMEGA ** 2 * (x * x + z * z)) / (2 * 9.81);
@@ -74,7 +76,7 @@ describe("dish", () => {
   it("stays on the surface the scene draws", () => {
     // 記録した位置が、メッシュを作るのと同じ高さの式より下にもぐらない
     const segments = run(5, "final", 12, 32).filter((s): s is DishSegment => s !== null);
-    const { dish } = createDishColliders(5, new RotorFrame({ angle: 0, omega: 0 }));
+    const { dish } = createDishColliders(5, new RotorFrame({ angle: 0, omega: 0 }), "steel");
     for (const { trajectory, captureTime } of segments) {
       for (let k = 0; k * trajectory.sampleDt < captureTime; k++) {
         const o = k * 8;
@@ -147,7 +149,7 @@ describe("dish", () => {
     const rng = createSeededRng(35);
     for (let i = 0; i < 150; i++) {
       const frame = new RotorFrame({ angle: randomRange(rng, 0, Math.PI * 2), omega: DISH_OMEGA });
-      const { dish, cups } = createDishColliders(6, frame);
+      const { dish, cups } = createDishColliders(6, frame, "steel");
       const heading = randomRange(rng, 0, Math.PI * 2);
       const speed = randomRange(rng, 0, 0.5);
       const spin = () => randomRange(rng, -80, 80);

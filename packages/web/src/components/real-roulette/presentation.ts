@@ -1,5 +1,6 @@
 // 計算済みのスピンから、いつ何を鳴らすかを決める。演出はすべて軌跡の中で実際に起きた出来事に付ける。
 // 本番の球は計算どおりの速さで見せる（途中だけ遅くすると、物理がおかしく見える）。スローはリプレイだけ。
+import type { GravityKind } from "../ball-game/tuning";
 import type { SpinResult } from "./simulate";
 
 export type SpinCueKind =
@@ -23,12 +24,25 @@ export interface SpinPlan {
   cues: SpinCue[];
   /** リプレイを始める時刻 */
   replayFrom: number;
+  /** リプレイでここまではスロー。後は、当選のポケットの中で跳ね続けているだけなので等速に戻す */
+  slowUntil: number;
 }
 
 /** これより短い出入りは、目には跳ねただけに見えるので数えない（秒） */
 const VISIBLE_STAY = 0.04;
 /** 入る前に音を出し始める長さ（秒） */
 const CUE_LEAD = 0.34;
+/** リプレイを、回転盤に触れる何秒前から始めるかと、長くても確定の何秒前からにするか。重力が軽いほどゆっくり落ちる */
+const REPLAY_WINDOW: Record<GravityKind, { lead: number; longest: number }> = {
+  mars: { lead: 1.1, longest: 5 },
+  earth: { lead: 0.7, longest: 4 },
+  jupiter: { lead: 0.45, longest: 4 },
+};
+
+/** 当選のポケットに入る前を、少なくともこれだけは見せる（秒） */
+const ENTRY_LEAD = 0.5;
+/** 当選のポケットに入ってから、スローを続ける長さ（秒） */
+const ENTRY_SLOW = 1.5;
 
 interface Stay {
   slot: number;
@@ -61,7 +75,8 @@ const collectStays = ({ trajectory, captureTime, slot }: Omit<SpinResult, "attem
 };
 
 export const planSpin = (spin: Omit<SpinResult, "attempts">): SpinPlan => {
-  const { captureTime, dropTime, rotorTime } = spin;
+  const { captureTime, dropTime, rotorTime, gravity } = spin;
+  const { lead, longest } = REPLAY_WINDOW[gravity];
   const cues: SpinCue[] = [];
   const stays = collectStays(spin);
   stays.forEach(({ slot, from, to }, i) => {
@@ -70,8 +85,10 @@ export const planSpin = (spin: Omit<SpinResult, "attempts">): SpinPlan => {
     cues.push({ kind: i === stays.length - 1 ? "capture" : "spill", time: to, slot });
   });
 
+  const entry = stays[stays.length - 1].from;
   return {
     cues,
-    replayFrom: Math.max(0, rotorTime - 0.7, captureTime - 4),
+    replayFrom: Math.max(0, Math.min(entry - ENTRY_LEAD, Math.max(rotorTime - lead, captureTime - longest))),
+    slowUntil: entry + ENTRY_SLOW,
   };
 };

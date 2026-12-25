@@ -3,11 +3,12 @@ import { createSeededRng } from "../../../physics/rng";
 import { SAMPLE_STRIDE } from "../../../physics/types";
 import { createWheelGeometry } from "../geometry";
 import { drawSpinStart, pocketUnder, runSpin, simulateSpin, type SpinResult } from "../simulate";
+import { STANDARD } from "./fairnessTools";
 
 const spins = (pockets: number, count: number, quickMode: boolean, seed: number) => {
   const geometry = createWheelGeometry(pockets);
   return Array.from({ length: count }, (_, i) =>
-    simulateSpin({ geometry, power: i / (count - 1), quickMode, rng: createSeededRng(seed + i) })
+    simulateSpin({ geometry, power: i / (count - 1), quickMode, rng: createSeededRng(seed + i), ...STANDARD })
   );
 };
 
@@ -65,7 +66,7 @@ describe("simulateSpin", () => {
       median(
         Array.from(
           { length: 15 },
-          (_, i) => simulateSpin({ geometry, power, quickMode: false, rng: createSeededRng(i) }).dropTime
+          (_, i) => simulateSpin({ geometry, power, quickMode: false, rng: createSeededRng(i), ...STANDARD }).dropTime
         )
       );
     expect(dropAt(1) - dropAt(0)).toBeGreaterThan(1.5);
@@ -85,7 +86,7 @@ describe("simulateSpin", () => {
   it("replays exactly from the same start", () => {
     const geometry = createWheelGeometry(37);
     const start = drawSpinStart({ power: 0.5, quickMode: true, rng: createSeededRng(3) });
-    expect(runSpin(geometry, start)).toEqual(runSpin(geometry, start));
+    expect(runSpin(geometry, start, STANDARD)).toEqual(runSpin(geometry, start, STANDARD));
   });
 
   it("throws a discarded run away whole and draws every random number again", () => {
@@ -98,12 +99,12 @@ describe("simulateSpin", () => {
       drawn.push(value);
       return drawn.length === 2 ? Number.NaN : value;
     };
-    const result = simulateSpin({ geometry, power: 0.5, quickMode: true, rng });
+    const result = simulateSpin({ geometry, power: 0.5, quickMode: true, rng, ...STANDARD });
     expect(result.attempts).toBe(2);
     expect(drawn).toHaveLength(8);
     // 引き直した 4 つだけで決まっている
     let next = 4;
-    const again = simulateSpin({ geometry, power: 0.5, quickMode: true, rng: () => drawn[next++] });
+    const again = simulateSpin({ geometry, power: 0.5, quickMode: true, rng: () => drawn[next++], ...STANDARD });
     expect(again.slot).toBe(result.slot);
     expect(again.trajectory.duration).toBe(result.trajectory.duration);
   });

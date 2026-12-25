@@ -4,6 +4,7 @@ import type { ImpactEvent, SimEvent } from "../../../physics/types";
 import { createEventCursor, type EventCursor } from "../../ball-game/director";
 import type { BallGameSound } from "../../ball-game/sound";
 import {
+  type BallMesh,
   type CameraView,
   CameraRig,
   CoinShower,
@@ -13,9 +14,11 @@ import {
   drawLabel,
   loadLabelFont,
   prefersReducedMotion,
+  setBallFinish,
   SparkField,
   Stage,
 } from "../../ball-game/stageKit";
+import type { BallKind } from "../../ball-game/tuning";
 import { type BoardImpact, boardImpacts } from "../board";
 import { dropRoute, DROP_PORT, smoothPath } from "../chute";
 import {
@@ -25,6 +28,7 @@ import {
   DISH,
   DISH_CENTERS as DISHES_AT,
   dishEntry,
+  LAUNCH_POINT,
   lipHeight,
   type NailLayout,
   type Point3,
@@ -50,6 +54,13 @@ const FRONT = Math.PI / 2;
 const NAIL_SECONDS = 0.95;
 /** 穴の縁に当たる音と火花の、最短の間隔（秒） */
 const RIM_GAP = 0.085;
+const BALL_GLOW: Record<BallKind, number> = { steel: 0.22, super: 0.1, heavy: 0.1 };
+/** 球の通った跡。明るくすると光が球に重なって、色や暗さが分からなくなる */
+const TRAILS: Record<BallKind, { color: string; strength: number }> = {
+  steel: { color: "#ffd98a", strength: 1 },
+  super: { color: "#c4ff2e", strength: 0.5 },
+  heavy: { color: "#8fa6d8", strength: 0.08 },
+};
 
 /** hold: 穴に落ちてから名前を出すまでの、静かな間 */
 type Mood = "idle" | "play" | "reach" | "hot" | "hold" | "win";
@@ -97,6 +108,12 @@ interface NailMove {
   elapsed: number;
 }
 
+/** 暗い盤面で沈まないよう、球を少しだけ自分で光らせる */
+const lightBall = ({ material }: BallMesh, kind: BallKind) => {
+  if (kind !== "super") material.emissive.set("#c9d6f5");
+  material.emissiveIntensity = BALL_GLOW[kind];
+};
+
 const mod = (value: number, size: number) => ((value % size) + size) % size;
 
 /** 台の後ろ。ホールの照明がぼけて見える暗がり */
@@ -137,9 +154,14 @@ export class PachinkoScene {
   private readonly reducedMotion = prefersReducedMotion();
   private readonly board: BoardView;
   private readonly boardGroup = new THREE.Group();
-  private readonly ball: THREE.Mesh;
+  private readonly ball: BallMesh;
+  /** 今見せている球と、次に打つ球。結果とリプレイを見せている間は違うことがある */
+  private shownBall: BallKind = "steel";
+  private nextBall: BallKind = "steel";
   /** 盤面の球。入賞した球も、ほかの球と見分けがつかないようにここで描く */
-  private readonly boardBalls: THREE.Mesh[] = [];
+  private readonly boardBalls: BallMesh[] = [];
+  /** 発射位置で待っている、次に打つ球。結果を見せている間に選び直されることがあるので、素材を分けておく */
+  private readonly waitingBall: BallMesh;
   private readonly trail = new BallTrail();
   private readonly sparks = new SparkField(320, 0.9);
   private readonly coins: CoinShower;
@@ -215,14 +237,13 @@ export class PachinkoScene {
     this.board.setShutters(null, 0);
     scene.add(this.boardGroup);
 
-    const steel = createBall(BALL_RADIUS, "steel", 32);
-    // 鏡のような球は暗い盤面を映して沈むので、少しだけ自分で光らせる
-    if (steel.material instanceof THREE.MeshStandardMaterial) {
-      steel.material.emissive.set("#c9d6f5");
-      steel.material.emissiveIntensity = 0.22;
-    }
-    this.ball = steel;
+    this.ball = createBall(BALL_RADIUS, "steel", 32);
+    lightBall(this.ball, "steel");
     this.ball.visible = false;
+    this.waitingBall = createBall(BALL_RADIUS, "steel", 32);
+    lightBall(this.waitingBall, "steel");
+    this.waitingBall.position.set(...LAUNCH_POINT, 0);
+    this.boardGroup.add(this.waitingBall);
     this.coins = new CoinShower(compact ? 70 : 110, { radius: 0.009, gravity: 1.5, life: 3.4 });
     scene.add(this.ball, this.trail.points.object, this.sparks.object, this.coins.object);
 
@@ -417,6 +438,25 @@ export class PachinkoScene {
     this.board.setShutters(null, 0);
   }
 
+  /** 次に打つ球を選ぶ。結果を見せている間は、その回の球のままにしておく */
+  setBall(kind: BallKind) {
+    if (kind !== this.nextBall) {
+      this.nextBall = kind;
+      setBallFinish(this.waitingBall, kind);
+      lightBall(this.waitingBall, kind);
+    }
+    if (!this.playing && !this.replaying && !this.resting) this.showBall(kind);
+  }
+
+  private showBall(kind: BallKind) {
+    if (kind === this.shownBall) return;
+    this.shownBall = kind;
+    setBallFinish(this.ball, kind);
+    lightBall(this.ball, kind);
+    this.trail.setColor(TRAILS[kind].color);
+    for (const ball of this.boardBalls) ball.material = this.ball.material;
+  }
+
   /** 打ち出しのため具合 0〜1 */
   setCharge(charge: number) {
     this.charge = charge;
@@ -434,6 +474,7 @@ export class PachinkoScene {
 
   play(run: PachinkoRun, program: Program, handlers: PachinkoSceneHandlers) {
     this.reset();
+    this.showBall(run.ball);
     // 球は動き終わった釘に当たる。まだ動いている途中なら、当たる前に済ませる
     if (this.nailMove) {
       this.board.setNails(this.nailMove.to);
@@ -509,6 +550,7 @@ export class PachinkoScene {
     this.dishes.forEach(dish => dish.openHole(null));
     this.ball.visible = false;
     for (const ball of this.boardBalls) ball.visible = false;
+    this.showBall(this.nextBall);
     this.board.setShutters(null, 0);
     this.near = null;
     this.charge = 0;
@@ -584,6 +626,8 @@ export class PachinkoScene {
     if (this.playing) this.updatePlaying(this.playing, delta);
     else if (this.replaying) this.updateReplay(this.replaying, delta);
     else this.updateResting(delta);
+    // 結果を見せている間は出さず、次を打つために盤面へ戻ったら出す
+    this.waitingBall.visible = !this.playing && !this.replaying && (!this.resting || this.backToBoard);
 
     for (const dish of this.dishes) dish.update(delta);
     this.signs.update(delta);
@@ -591,7 +635,7 @@ export class PachinkoScene {
     if (this.ball.visible) {
       const moving = this.ballPosition.distanceTo(this.lastBall) < 0.05;
       if (!moving) this.trail.clear();
-      this.trail.push(this.ballPosition, delta, this.resting ? 0 : 1);
+      this.trail.push(this.ballPosition, delta, this.resting ? 0 : TRAILS[this.shownBall].strength);
       this.lastBall.copy(this.ballPosition);
     }
     this.sparks.update(delta);
@@ -784,7 +828,10 @@ export class PachinkoScene {
       if (this.time - this.lastRim < RIM_GAP) return;
       this.lastRim = this.time;
     }
-    this.sound.impact(surface, speed, { pan: Math.max(-1, Math.min(1, position.x / 0.25)) });
+    this.sound.impact(surface, speed, {
+      pan: Math.max(-1, Math.min(1, position.x / 0.25)),
+      ball: this.shownBall,
+    });
     if (surface === "nail" && speed > 0.35) {
       this.sparks.burst({ position, count: 3, speed: 0.12, color: "#ffe2a0", size: 0.004, life: 0.3 });
     } else if (surface === "windmill" && speed > 0.15) {
@@ -815,7 +862,7 @@ export class PachinkoScene {
         break;
       case "out":
         // 樋の底に落ちる鈍い音。何個も続くので控えめに
-        this.sound.impact("wall", 0.22);
+        this.sound.impact("wall", 0.22, { ball: this.shownBall });
         break;
       case "fire":
         this.sound.cue(cue.ball === 0 ? "launch" : "shot");

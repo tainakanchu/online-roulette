@@ -2,6 +2,7 @@ import { BallWorld, HoledDish, RevolutionSurface, RotorFrame } from "../../physi
 import { randomAngle } from "../../physics/rng";
 import { TrajectoryRecorder } from "../../physics/trajectory";
 import { type Rng, SAMPLE_STRIDE, type SimEvent, type Trajectory } from "../../physics/types";
+import type { BallKind } from "../ball-game/tuning";
 import { type BoardVolley, SAMPLE_DT, simulateVolley } from "./board";
 import { type BallState, type ChuteSegment, type DishPace, rollFromDish, rollFromPocket } from "./chute";
 import {
@@ -72,13 +73,15 @@ export interface DishInput {
   omega: number;
   /** 樋の終わりでの速さ */
   entrySpeed: number;
+  ball: BallKind;
 }
 
 /** 皿の当たり判定。どの穴も同じ形・同じ素材 */
-export const createDishColliders = (holes: number, frame: RotorFrame, spec: DishSpec = DISH) => {
+export const createDishColliders = (holes: number, frame: RotorFrame, ball: BallKind, spec: DishSpec = DISH) => {
+  const materials = MATERIALS[ball];
   const dish = new HoledDish({
     surface: "dish",
-    material: MATERIALS.dish,
+    material: materials.dish,
     ballRadius: BALL_RADIUS,
     profile: dishProfile(spec),
     frame,
@@ -88,7 +91,7 @@ export const createDishColliders = (holes: number, frame: RotorFrame, spec: Dish
   });
   const cups = new RevolutionSurface({
     surface: "dish",
-    material: MATERIALS.cup,
+    material: materials.cup,
     ballRadius: BALL_RADIUS,
     profile: [
       [spec.ringRadius - spec.holeRadius * 1.5, cupFloor(spec)],
@@ -102,11 +105,11 @@ export const createDishColliders = (holes: number, frame: RotorFrame, spec: Dish
 
 /** 入口から穴に落ちるまで。時間内に落ちなければ null */
 export const simulateDish = (
-  { holes, phase, omega, entrySpeed }: DishInput,
+  { holes, phase, omega, entrySpeed, ball }: DishInput,
   spec: DishSpec = DISH
 ): DishSegment | null => {
   const frame = new RotorFrame({ angle: phase, omega });
-  const { dish, cups } = createDishColliders(holes, frame, spec);
+  const { dish, cups } = createDishColliders(holes, frame, ball, spec);
   const { position, direction } = dishEntry(spec);
   const [vx, vy, vz] = direction.map(part => part * entrySpeed);
   const world = new BallWorld({ radius: BALL_RADIUS, colliders: [dish, cups], maxStep: DISH_STEP })
@@ -166,11 +169,12 @@ export const simulateDish = (
 export const DISH_OMEGA = -1.5;
 
 /** 皿へ入る条件。位相は、入る勢いとも他の何とも無関係に引く */
-export const drawDishInput = (holes: number, entrySpeed: number, rng: Rng): DishInput => ({
+export const drawDishInput = (holes: number, entrySpeed: number, ball: BallKind, rng: Rng): DishInput => ({
   holes,
   phase: randomAngle(rng),
   omega: DISH_OMEGA,
   entrySpeed,
+  ball,
 });
 
 /** 記録の最後（または index 番目）での、球の位置と速度 */
@@ -217,6 +221,8 @@ export interface PhysicsInput {
   /** 打ち出しの強さ 0〜1 */
   power: number;
   quick: boolean;
+  /** 球の種類。変わるのは弾み方だけで、どの釘・口・穴にも同じ値で当たる */
+  ball: BallKind;
   rng: Rng;
 }
 
@@ -237,14 +243,23 @@ export interface PachinkoPhysics {
 
 export interface PachinkoRun extends PachinkoPhysics {
   table: PachinkoTable;
+  /** このゲームで使った球 */
+  ball: BallKind;
   assignment: Assignment;
   /** 当たった選択肢 */
   winner: number;
 }
 
 /** どこかで止まらなければ null */
-const attempt = ({ table, nails, power, quick, rng }: PhysicsInput): Omit<PachinkoPhysics, "discarded"> | null => {
-  const volley = simulateVolley({ nails, power, rng });
+const attempt = ({
+  table,
+  nails,
+  power,
+  quick,
+  ball,
+  rng,
+}: PhysicsInput): Omit<PachinkoPhysics, "discarded"> | null => {
+  const volley = simulateVolley({ nails, power, ball, rng });
   if (!volley) return null;
   const { stages, leaves } = table.pockets[volley.entry.pocket];
   const dishes: DishSegment[] = [];
@@ -256,7 +271,7 @@ const attempt = ({ table, nails, power, quick, rng }: PhysicsInput): Omit<Pachin
       stage === 0
         ? rollFromPocket(volley.entry.pocket, pocketState(volley), pace, rng)
         : rollFromDish(dropState(dishes[stage - 1]), pace, rng);
-    const dish = simulateDish(drawDishInput(holes, chute.endSpeed, rng));
+    const dish = simulateDish(drawDishInput(holes, chute.endSpeed, ball, rng));
     if (!dish) return null;
     chutes.push(chute);
     dishes.push(dish);
@@ -275,8 +290,8 @@ export const simulatePhysics = (input: PhysicsInput): PachinkoPhysics => {
 
 /** 1 ゲーム。席順は球の動きより先に、球の動きとは無関係に引く */
 export const simulatePachinko = (input: PhysicsInput): PachinkoRun => {
-  const { table, rng } = input;
+  const { table, ball, rng } = input;
   const assignment = drawAssignment(table.optionCount, rng);
   const physics = simulatePhysics(input);
-  return { ...physics, table, assignment, winner: assignment[physics.position] };
+  return { ...physics, table, ball, assignment, winner: assignment[physics.position] };
 };

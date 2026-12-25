@@ -22,7 +22,8 @@ describe("meaning of nails and power", () => {
       const nails = leanNails(createSeededRng(6), [1, -1, -1]);
       const rng = createSeededRng(seed);
       let balls = 0;
-      for (let i = 0; i < 60; i++) balls += (simulateVolley({ nails, power, rng })?.entry.ball ?? 40) + 1;
+      for (let i = 0; i < 60; i++)
+        balls += (simulateVolley({ nails, power, ball: "steel", rng })?.entry.ball ?? 40) + 1;
       return balls / 60;
     };
     const good = needed(0.1, 26);

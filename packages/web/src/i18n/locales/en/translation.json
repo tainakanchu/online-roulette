@@ -86,7 +86,19 @@
     "loading": "Setting up the table…",
     "webglError": "Your browser does not support 3D graphics, so this game can't be shown.",
     "simulationError": "That didn't work. Please try again",
-    "rebuilt": "The display was interrupted, so the table was set up again"
+    "rebuilt": "The display was interrupted, so the table was set up again",
+    "ball": {
+      "label": "Ball",
+      "steel": "Steel",
+      "super": "Super ball",
+      "heavy": "Heavy"
+    },
+    "gravity": {
+      "label": "Gravity",
+      "mars": "Mars",
+      "earth": "Earth",
+      "jupiter": "Jupiter"
+    }
   },
   "realRoulette": {
     "title": "Real Roulette",

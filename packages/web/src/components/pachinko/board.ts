@@ -2,6 +2,7 @@ import {
   BallWorld,
   type Collider,
   type ContactSink,
+  type Material,
   type Mover,
   PinField,
   type SpinBody,
@@ -12,16 +13,17 @@ import { BallGroup } from "../../physics/ballGroup";
 import { randomAngle, randomRange } from "../../physics/rng";
 import { TrajectoryRecorder } from "../../physics/trajectory";
 import type { ImpactEvent, Rng, SurfaceKind, Trajectory } from "../../physics/types";
+import type { BallKind } from "../ball-game/tuning";
 import {
   BALL_RADIUS,
   BOARD_GRAVITY,
   BUMPER,
   EXIT_Y,
-  FIELD_RADIUS,
   GATE,
   GATE_ANGLE,
   INNER_WALL,
   LAUNCH_ANGLE,
+  LAUNCH_POINT,
   MATERIALS,
   type NailLayout,
   OUTER_WALL,
@@ -91,27 +93,45 @@ class ReturnGate extends WallChain {
   }
 }
 
-let roof: WallChain | null = null;
-const shutterRoof = (): WallChain =>
-  (roof ??= new WallChain({
-    material: MATERIALS.rail,
-    points: SHUTTER_ROOF,
-    ballRadius: BALL_RADIUS,
-    halfThickness: POCKET.wallHalf,
-  }));
+/** 前計算が重いものを、球の種類ごとに 1 度だけ作る */
+const oncePerBall = <T>(create: (ball: BallKind) => T) => {
+  const made = new Map<BallKind, T>();
+  return (ball: BallKind): T => {
+    const value = made.get(ball) ?? create(ball);
+    made.set(ball, value);
+    return value;
+  };
+};
+
+const shutterRoof = oncePerBall(
+  ball =>
+    new WallChain({
+      material: MATERIALS[ball].rail,
+      points: SHUTTER_ROOF,
+      ballRadius: BALL_RADIUS,
+      halfThickness: POCKET.wallHalf,
+    })
+);
 
 /** 入賞口のふた。せり上がる速さも球に伝える */
 class Shutter implements Collider, Mover, ContactSink {
   readonly surface: SurfaceKind = "wall";
-  readonly material = MATERIALS.rail;
+  readonly material: Material;
   readonly mover = this;
+  private readonly roof: WallChain;
   private closeTime = Infinity;
   private entered = false;
   private offset = 0;
   private speed = 0;
   private sink: ContactSink | null = null;
 
-  constructor(private readonly pocket: number) {}
+  constructor(
+    private readonly pocket: number,
+    ball: BallKind
+  ) {
+    this.material = MATERIALS[ball].rail;
+    this.roof = shutterRoof(ball);
+  }
 
   close(time: number, entered: boolean) {
     this.closeTime = time;
@@ -129,7 +149,7 @@ class Shutter implements Collider, Mover, ContactSink {
     if (this.closeTime === Infinity) return;
     this.sink = sink;
     const { x: px, y: py } = POCKETS[this.pocket];
-    shutterRoof().query(x - px, y - py - this.offset, z, reach, this);
+    this.roof.query(x - px, y - py - this.offset, z, reach, this);
   }
 
   add(dist: number, nx: number, ny: number, nz: number): void {
@@ -143,27 +163,28 @@ class Shutter implements Collider, Mover, ContactSink {
   }
 }
 
-/** 状態を持たない壁。前計算が重いので 1 度だけ作る */
-let walls: readonly Collider[] | null = null;
-const staticWalls = (): readonly Collider[] =>
-  (walls ??= [
-    new WallChain({ material: MATERIALS.rail, points: OUTER_WALL, ballRadius: BALL_RADIUS }),
-    new WallChain({ material: MATERIALS.rail, points: INNER_WALL, ballRadius: BALL_RADIUS, halfThickness: RAIL_HALF }),
+/** 状態を持たない壁 */
+const staticWalls = oncePerBall((ball): readonly Collider[] => {
+  const { rail, rubber } = MATERIALS[ball];
+  return [
+    new WallChain({ material: rail, points: OUTER_WALL, ballRadius: BALL_RADIUS }),
+    new WallChain({ material: rail, points: INNER_WALL, ballRadius: BALL_RADIUS, halfThickness: RAIL_HALF }),
     ...POCKET_CUPS.map(
-      points =>
-        new WallChain({ material: MATERIALS.rail, points, ballRadius: BALL_RADIUS, halfThickness: POCKET.wallHalf })
+      points => new WallChain({ material: rail, points, ballRadius: BALL_RADIUS, halfThickness: POCKET.wallHalf })
     ),
-    new PinField({ surface: "wall", material: MATERIALS.rubber, pins: [BUMPER], ballRadius: BALL_RADIUS }),
-  ]);
+    new PinField({ surface: "wall", material: rubber, pins: [BUMPER], ballRadius: BALL_RADIUS }),
+  ];
+});
 
-/** 釘の探索表は作るのに数 ms かかるので、レイアウトごとに 1 度だけ作る */
-const nailFields = new WeakMap<NailLayout, PinField>();
-/** 釘を動かした直後に呼んでおくと、打ち出しのときに待たせない（呼ばなくても動く） */
-export const prepareNails = (nails: NailLayout): PinField => {
-  let field = nailFields.get(nails);
+/** 釘の探索表は作るのに数 ms かかるので、レイアウトと球の種類ごとに 1 度だけ作る */
+const nailFields = oncePerBall(() => new WeakMap<NailLayout, PinField>());
+/** 釘を動かした直後や球を替えた直後に呼んでおくと、打ち出しのときに待たせない（呼ばなくても動く） */
+export const prepareNails = (nails: NailLayout, ball: BallKind): PinField => {
+  const fields = nailFields(ball);
+  let field = fields.get(nails);
   if (!field) {
-    field = new PinField({ material: MATERIALS.nail, pins: nails, ballRadius: BALL_RADIUS });
-    nailFields.set(nails, field);
+    field = new PinField({ material: MATERIALS[ball].nail, pins: nails, ballRadius: BALL_RADIUS });
+    fields.set(nails, field);
   }
   return field;
 };
@@ -194,6 +215,7 @@ export interface VolleyInput {
   nails: NailLayout;
   /** 打ち出しの強さ 0〜1 */
   power: number;
+  ball: BallKind;
   rng: Rng;
 }
 
@@ -201,21 +223,22 @@ export interface VolleyInput {
  * 1 個が入賞するまで打ち続け、残りの球が落ちきるまでを計算する。
  * 上限まで打っても入らない・引っかかった・発散したときは null（呼び出し側が、丸ごと捨てて打ち直す）
  */
-export const simulateVolley = ({ nails, power, rng }: VolleyInput): BoardVolley | null => {
+export const simulateVolley = ({ nails, power, ball: kind, rng }: VolleyInput): BoardVolley | null => {
+  const materials = MATERIALS[kind];
   const windmills = WINDMILLS.map(
     ({ x, y }) =>
       new Windmill({
         ...WINDMILL,
         center: [x, y],
-        material: MATERIALS.windmill,
+        material: materials.windmill,
         angle: randomAngle(rng),
         inertia: 5e-7,
         damping: 0.6,
       })
   );
-  const shutters = POCKETS.map((_, pocket) => new Shutter(pocket));
-  const shared: readonly Collider[] = [prepareNails(nails), ...staticWalls(), ...shutters, ...windmills];
-  const group = new BallGroup({ ...MATERIALS.ball, movers: [...windmills, ...shutters] });
+  const shutters = POCKETS.map((_, pocket) => new Shutter(pocket, kind));
+  const shared: readonly Collider[] = [prepareNails(nails, kind), ...staticWalls(kind), ...shutters, ...windmills];
+  const group = new BallGroup({ ...materials.ball, movers: [...windmills, ...shutters] });
   const angles: number[][] = windmills.map(windmill => [windmill.angle]);
 
   const live: LiveBall[] = [];
@@ -225,12 +248,11 @@ export const simulateVolley = ({ nails, power, rng }: VolleyInput): BoardVolley 
 
   const fire = (fireTime: number) => {
     const gate = new ReturnGate({
-      material: MATERIALS.rail,
+      material: materials.rail,
       points: GATE,
       ballRadius: BALL_RADIUS,
       halfThickness: RAIL_HALF,
     });
-    const middle = (FIELD_RADIUS + RAIL_RADIUS) / 2;
     const speed = launchSpeed(power, rng);
     const world = new BallWorld({
       radius: BALL_RADIUS,
@@ -239,7 +261,7 @@ export const simulateVolley = ({ nails, power, rng }: VolleyInput): BoardVolley 
       sharedMovers: true,
       maxStep: 1 / 2400,
     })
-      .setPosition(middle * Math.cos(LAUNCH_ANGLE), middle * Math.sin(LAUNCH_ANGLE), 0)
+      .setPosition(...LAUNCH_POINT, 0)
       .setVelocity(speed * Math.sin(LAUNCH_ANGLE), -speed * Math.cos(LAUNCH_ANGLE), 0);
     const recorder = new TrajectoryRecorder({ sampleDt: SAMPLE_DT, expectedDuration: 4 });
     recorder.push(world, 0);

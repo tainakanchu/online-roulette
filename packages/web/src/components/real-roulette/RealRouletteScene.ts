@@ -8,6 +8,8 @@ import type { ImpactEvent } from "../../physics/types";
 import { createEventCursor, createPlayback, type EventCursor, type Playback } from "../ball-game/director";
 import type { BallGameSound } from "../ball-game/sound";
 import {
+  type BallFinish,
+  type BallMesh,
   CameraRig,
   CoinShower,
   createBall,
@@ -17,9 +19,11 @@ import {
   distanceToFit,
   loadLabelFont,
   prefersReducedMotion,
+  setBallFinish,
   SparkField,
   Stage,
 } from "../ball-game/stageKit";
+import type { BallKind } from "../ball-game/tuning";
 import {
   createWheelGeometry,
   FRET_HALF_THICKNESS,
@@ -44,6 +48,8 @@ const IDLE_OMEGA = -0.35;
 const ALIGN_SECONDS = 1.8;
 /** 球受けから溝へ飛び出す時間（秒） */
 const HOP_SECONDS = 0.28;
+/** 発射から回転盤に触れるまでに、少なくともかける時間（秒）。重力が強いとすぐ落ちるので、足りない分は球受けで待つ */
+const MIN_APPROACH_SECONDS = 0.9;
 /** 確定してから盤が惰性で止まるまでの時定数（秒） */
 const COAST_SECONDS = 1.1;
 /** 球の下のポケット名を書き換える間隔（秒）。速すぎると読めない */
@@ -51,6 +57,9 @@ const POCKET_NOTICE_SECONDS = 0.085;
 const REPLAY_RATE = 0.45;
 
 const POCKET_COLORS = { red: "#b80f1f", black: "#141318", green: "#0b7d43" } as const;
+
+/** 標準の球は、本物のルーレットと同じ白い球で見せる */
+const BALL_FINISHES: Record<BallKind, BallFinish> = { steel: "ivory", super: "super", heavy: "heavy" };
 
 const BULBS = 48;
 const BULB_RING = RIM_OUTER - 0.0135;
@@ -83,6 +92,8 @@ interface Playing {
   alignFrom: number;
   alignSpeed: number;
   alignSeconds: number;
+  /** 軌跡が始まる前に球受けで待つ長さ（秒）。その間の time は負 */
+  wait: number;
   /** 球がもうポケットから出られない */
   settled: boolean;
   /** 確定してから結果を見せるまでの残り（秒）。球が落ち着くのを黙って見せる */
@@ -208,7 +219,10 @@ export class RealRouletteScene {
   /** 盤と球。台に対して 90° 刻みで回せる */
   private readonly play = new THREE.Group();
   private rotor: THREE.Group | null = null;
-  private ball: THREE.Mesh | null = null;
+  private ball: BallMesh | null = null;
+  /** 今見せている球と、次に投げる球。結果とリプレイを見せている間は違うことがある */
+  private shownBall: BallKind = "steel";
+  private nextBall: BallKind = "steel";
   private geometry: WheelGeometry | null = null;
   private highlight: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> | null = null;
   private readonly bulbs: THREE.InstancedMesh;
@@ -279,9 +293,22 @@ export class RealRouletteScene {
     const geometry = createWheelGeometry(layout?.pockets ?? 37);
     this.geometry = geometry;
     this.rotor = this.buildRotor(geometry, layout);
-    this.ball = createBall(geometry.ballRadius, "ivory", this.stage.compact ? 28 : 40);
+    this.ball = createBall(geometry.ballRadius, BALL_FINISHES[this.nextBall], this.stage.compact ? 28 : 40);
+    this.shownBall = this.nextBall;
     this.play.add(this.rotor, this.ball);
     this.parkBall();
+  }
+
+  /** 次に投げる球を選ぶ。結果を見せている間は、その回の球のままにしておく */
+  setBall(kind: BallKind) {
+    this.nextBall = kind;
+    if (!this.playing) this.showBall(kind);
+  }
+
+  private showBall(kind: BallKind) {
+    if (kind === this.shownBall) return;
+    this.shownBall = kind;
+    if (this.ball) setBallFinish(this.ball, BALL_FINISHES[kind]);
   }
 
   /** 長押し中の力 0〜1。0 より大きい間、球は球受けで待つ */
@@ -296,15 +323,18 @@ export class RealRouletteScene {
   start(spin: SpinResult, plan: SpinPlan, revealDelay: number) {
     this.charge = 0;
     this.leavePlaying();
-    const seconds = Math.min(ALIGN_SECONDS, spin.rotorTime * 0.8);
+    this.showBall(spin.ball);
+    const wait = Math.max(0, MIN_APPROACH_SECONDS - spin.rotorTime);
+    const seconds = Math.min(ALIGN_SECONDS, (wait + spin.rotorTime) * 0.8);
     const start = poseAt(spin.trajectory, 0, this.pose).rotorAngle;
     const next = poseAt(spin.trajectory, 0.05, createPose()).rotorAngle;
     // 角度のずれを、速さの差だけで自然に埋まる量に一番近くなるように、90° 刻みで選ぶ。
     // 台は 90° 回しても同じ形なので、見せる向きが変わるだけで、計算した動きは変わらない
-    const speed = IDLE_OMEGA - (next - start) / 0.05;
+    const omega = (next - start) / 0.05;
+    const speed = IDLE_OMEGA - omega;
     const natural = (-speed * seconds) / 3;
     const quarter = Math.PI / 2;
-    const raw = this.idleAngle - start - natural;
+    const raw = this.idleAngle - (start - omega * wait) - natural;
     const turn = Math.round(raw / quarter) * quarter;
     this.begin(spin, createPlayback(spin.trajectory.duration), plan, {
       from: 0,
@@ -313,6 +343,7 @@ export class RealRouletteScene {
       alignFrom: raw - turn + natural,
       alignSpeed: speed,
       alignSeconds: seconds,
+      wait,
       revealIn: revealDelay,
     });
     this.sparks.burst({ position: this.cupPosition(0.01), count: 26, speed: 0.7, size: 0.012, life: 0.45 });
@@ -324,13 +355,15 @@ export class RealRouletteScene {
     if (!current) return;
     this.coins.clear();
     const { duration } = current.spin.trajectory;
-    this.begin(current.spin, createPlayback(duration, [{ from: 0, to: duration, scale: REPLAY_RATE, ramp: 0 }]), plan, {
+    const slow = { from: 0, to: plan.slowUntil, scale: REPLAY_RATE, ramp: 0.4 };
+    this.begin(current.spin, createPlayback(duration, [slow]), plan, {
       from: plan.replayFrom,
       isReplay: true,
       turn: current.turn,
       alignFrom: 0,
       alignSpeed: 0,
       alignSeconds: 1,
+      wait: 0,
       revealIn: 0,
     });
     this.cutCamera();
@@ -354,7 +387,9 @@ export class RealRouletteScene {
     {
       from,
       ...rest
-    }: Pick<Playing, "isReplay" | "turn" | "alignFrom" | "alignSpeed" | "alignSeconds" | "revealIn"> & { from: number }
+    }: Pick<Playing, "isReplay" | "turn" | "alignFrom" | "alignSpeed" | "alignSeconds" | "wait" | "revealIn"> & {
+      from: number;
+    }
   ) {
     const impacts = createEventCursor(spin.trajectory.events.filter(e => e.type === "impact"));
     const cues = createEventCursor(plan.cues);
@@ -365,8 +400,8 @@ export class RealRouletteScene {
       playback,
       impacts,
       cues,
-      wall: playback.wallTimeAt(from),
-      time: from,
+      wall: playback.wallTimeAt(from) - rest.wait,
+      time: from - rest.wait,
       settled: false,
       revealed: false,
       coast: 0,
@@ -391,6 +426,7 @@ export class RealRouletteScene {
     this.play.rotation.y = 0;
     this.setSlot(-1);
     this.setSlow(false);
+    this.showBall(this.nextBall);
     this.parkBall();
   }
 
@@ -429,7 +465,7 @@ export class RealRouletteScene {
     const { spin, playback } = playing;
     const { trajectory } = spin;
     playing.wall += delta;
-    playing.time = playback.simTimeAt(playing.wall);
+    playing.time = playing.wall < 0 ? playing.wall : playback.simTimeAt(playing.wall);
     if (playing.time >= trajectory.duration) {
       if (playing.coastOmega === 0) {
         const { duration, sampleDt } = trajectory;
@@ -446,7 +482,7 @@ export class RealRouletteScene {
     this.playEvents(playing);
     this.playRolling(playing, delta);
 
-    this.setSlow(!playing.settled && playing.isReplay);
+    this.setSlow(!playing.settled && playback.scaleAt(playing.time) < 0.9);
     if (!playing.settled) {
       const slot = this.pocketNow();
       const onRotor = playing.time >= spin.rotorTime;
@@ -469,8 +505,14 @@ export class RealRouletteScene {
   private applyPose(playing: Playing) {
     if (!this.rotor || !this.ball) return;
     const { pose, ball } = this;
-    poseAt(playing.spin.trajectory, playing.time, pose);
-    const s = Math.min(1, playing.time / playing.alignSeconds);
+    const { trajectory } = playing.spin;
+    poseAt(trajectory, Math.max(0, playing.time), pose);
+    if (playing.time < 0) {
+      // まだ軌跡が始まっていない。盤だけを、始まりの速さで回しておく
+      const { rotorAngle } = pose;
+      pose.rotorAngle += ((poseAt(trajectory, 0.05, speedPoses[0]).rotorAngle - rotorAngle) / 0.05) * playing.time;
+    }
+    const s = Math.min(1, (playing.time + playing.wait) / playing.alignSeconds);
     const rest = 1 - s;
     const align =
       playing.alignFrom * rest * rest * (1 + 2 * s) + playing.alignSpeed * playing.alignSeconds * s * rest * rest;
@@ -485,8 +527,10 @@ export class RealRouletteScene {
       ball.quaternion.premultiply(this.turnQuaternion.setFromAxisAngle(THREE.Object3D.DEFAULT_UP, -playing.coast));
     }
     ball.position.set(pose.x, pose.y, pose.z);
-    if (!playing.isReplay && playing.time < HOP_SECONDS) {
-      const t = playing.time / HOP_SECONDS;
+    // 待った回は、軌跡が始まる瞬間に溝へ着くように飛び出す
+    const landing = playing.wait > 0 ? 0 : HOP_SECONDS;
+    if (!playing.isReplay && playing.time < landing) {
+      const t = Math.max(0, 1 + (playing.time - landing) / HOP_SECONDS);
       const cup = this.cupPosition().applyAxisAngle(THREE.Object3D.DEFAULT_UP, playing.turn);
       ball.position.lerpVectors(cup, ball.position, t * t * (3 - 2 * t));
       ball.position.y += Math.sin(t * Math.PI) * 0.03;
@@ -500,7 +544,7 @@ export class RealRouletteScene {
     const { sound, ballWorld } = this;
     const pan = THREE.MathUtils.clamp(ballWorld.x * 2.2, -1, 1);
     for (const { surface, speed } of playing.impacts.advance(playing.time)) {
-      sound?.impact(surface, speed, { pan });
+      sound?.impact(surface, speed, { pan, ball: this.shownBall });
       if (speed > 0.45 && surface !== "track") {
         const strength = Math.min(1, speed / 1.4);
         this.sparks.burst({

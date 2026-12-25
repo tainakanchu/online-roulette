@@ -3,13 +3,20 @@ import { BallWorld, RotorFrame } from "../../physics/ball";
 import { randomAngle, randomRange } from "../../physics/rng";
 import { TrajectoryRecorder } from "../../physics/trajectory";
 import type { Rng, Trajectory } from "../../physics/types";
-import { createWheelColliders, POCKET_INNER, POCKET_OUTER, trackBallPosition, type WheelGeometry } from "./geometry";
+import { type BallKind, GRAVITY, type GravityKind } from "../ball-game/tuning";
+import {
+  createWheelColliders,
+  POCKET_INNER,
+  POCKET_OUTER,
+  RIM_OUTER,
+  trackBallPosition,
+  type WheelGeometry,
+} from "./geometry";
 
 const TAU = Math.PI * 2;
-const GRAVITY = 9.81;
 const SAMPLE_DT = 1 / 240;
-/** これまでに決着しなければ、その回は丸ごと捨てて乱数から引き直す */
-const TIME_LIMIT = 26;
+/** これまでに決着しなければ、その回は丸ごと捨てて乱数から引き直す。落ちる速さに合わせ、重力の平方根に反比例させる */
+const TIME_LIMIT: Record<GravityKind, number> = { mars: 42, earth: 26, jupiter: 16 };
 /** 盤から見てこの速さ（m/s）を下回ったまま REST_SAMPLES 続けば、球は止まったとみなす */
 const REST_SPEED = 0.01;
 const REST_SAMPLES = 36;
@@ -22,7 +29,13 @@ const LAUNCH_SPEED = { normal: [2.3, 3.4], quick: [1.5, 1.75] } as const;
 /** 同じ強さでも投げるたびに変わる割合 */
 const LAUNCH_JITTER = 0.05;
 
-export interface SpinInput {
+/** 遊ぶ人が選ぶ物理の設定。盤全体に同じようにかかり、初期条件の引き方は変えない */
+export interface SpinPhysics {
+  ball: BallKind;
+  gravity: GravityKind;
+}
+
+export interface SpinInput extends SpinPhysics {
   geometry: WheelGeometry;
   /** 打ち出しの強さ 0〜1 */
   power: number;
@@ -39,7 +52,8 @@ export interface SpinStart {
   ballSpeed: number;
 }
 
-export interface SpinResult {
+/** どの設定で計算した回かも持つ（後から設定を変えても、見せている回とリプレイは変わらない） */
+export interface SpinResult extends SpinPhysics {
   trajectory: Trajectory;
   /** 球が止まったポケット（盤に固定した番号） */
   slot: number;
@@ -54,7 +68,7 @@ export interface SpinResult {
 }
 
 /** 初期条件を引く。位相は最初に単独で引く */
-export const drawSpinStart = ({ power, quickMode, rng }: Omit<SpinInput, "geometry">): SpinStart => {
+export const drawSpinStart = ({ power, quickMode, rng }: Pick<SpinInput, "power" | "quickMode" | "rng">): SpinStart => {
   const rotorAngle = randomAngle(rng);
   const [weak, strong] = quickMode ? LAUNCH_SPEED.quick : LAUNCH_SPEED.normal;
   const speed = weak + (strong - weak) * Math.min(1, Math.max(0, power));
@@ -68,12 +82,18 @@ export const drawSpinStart = ({ power, quickMode, rng }: Omit<SpinInput, "geomet
 };
 
 /** 初期条件から決着まで計算する。時間内に決着しない・計算が壊れたときは null */
-export const runSpin = (geometry: WheelGeometry, start: SpinStart): Omit<SpinResult, "attempts"> | null => {
+export const runSpin = (
+  geometry: WheelGeometry,
+  start: SpinStart,
+  { ball, gravity }: SpinPhysics
+): Omit<SpinResult, "attempts"> | null => {
   const { ballRadius: radius } = geometry;
+  const g = GRAVITY[gravity];
   const frame = new RotorFrame({ angle: start.rotorAngle, omega: start.rotorOmega, omegaEnd: 0, decay: 0.05 });
-  const { colliders, frets } = createWheelColliders(geometry, frame);
+  const { colliders, frets } = createWheelColliders(geometry, frame, ball);
   const world = new BallWorld({
     radius,
+    gravity: g,
     drag: 0.03,
     colliders,
     maxStep: 1 / 3000,
@@ -108,6 +128,10 @@ export const runSpin = (geometry: WheelGeometry, start: SpinStart): Omit<SpinRes
     recorder.push(world, frame.angle);
     const { time, x, y, z } = world;
     const r = Math.hypot(x, z);
+    // 弾みすぎて台の外へ飛び出した。もう戻らないので、時間切れを待たずに捨てる
+    if (r > RIM_OUTER) {
+      return null;
+    }
     if (dropTime < 0 && r < r0 - 0.03) {
       dropTime = time;
     }
@@ -124,6 +148,8 @@ export const runSpin = (geometry: WheelGeometry, start: SpinStart): Omit<SpinRes
       still = relative < REST_SPEED * REST_SPEED ? still + 1 : 0;
       if (still >= REST_SAMPLES || time - captureTime > REST_LIMIT) {
         return {
+          ball,
+          gravity,
           trajectory: recorder.finish(world.events),
           slot,
           captureTime,
@@ -138,7 +164,7 @@ export const runSpin = (geometry: WheelGeometry, start: SpinStart): Omit<SpinRes
       }
       continue;
     }
-    if (time > TIME_LIMIT) {
+    if (time > TIME_LIMIT[gravity]) {
       return null;
     }
 
@@ -160,12 +186,9 @@ export const runSpin = (geometry: WheelGeometry, start: SpinStart): Omit<SpinRes
       const wy = world.wy + omega;
       const wz = world.wz;
       const energy =
-        0.5 * relative +
-        0.2 * radius * radius * (wx * wx + wy * wy + wz * wz) +
-        GRAVITY * y -
-        0.5 * omega * omega * r * r;
-      const barrier = GRAVITY * radius - 0.5 * omega * omega * POCKET_OUTER * POCKET_OUTER;
-      if (energy < barrier - GRAVITY * radius * 0.03) {
+        0.5 * relative + 0.2 * radius * radius * (wx * wx + wy * wy + wz * wz) + g * y - 0.5 * omega * omega * r * r;
+      const barrier = g * radius - 0.5 * omega * omega * POCKET_OUTER * POCKET_OUTER;
+      if (energy < barrier - g * radius * 0.03) {
         captureTime = time;
         world.events.push({ type: "capture", time, slot });
       }
@@ -173,10 +196,10 @@ export const runSpin = (geometry: WheelGeometry, start: SpinStart): Omit<SpinRes
   }
 };
 
-/** 決着するまで試す。失敗した回はどこにいたかを見ずに捨て、すべての乱数を引き直す */
+/** 決着するまで試す。失敗した回は、どのポケットの近くにいたかを見ずに捨て、すべての乱数を引き直す */
 export const simulateSpin = ({ geometry, ...input }: SpinInput): SpinResult => {
   for (let attempts = 1; attempts <= MAX_ATTEMPTS; attempts++) {
-    const result = runSpin(geometry, drawSpinStart(input));
+    const result = runSpin(geometry, drawSpinStart(input), input);
     if (result) {
       return { ...result, attempts };
     }

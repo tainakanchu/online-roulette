@@ -43,7 +43,7 @@ import "./styles/components/GroupControls.css";
 import "./styles/components/GroupResult.css";
 import "./styles/components/BattleMode.css";
 import "./styles/components/HorseRace.css";
-import "./styles/components/WheelStyleToggle.css";
+import "./styles/components/ChoiceToggle.css";
 import "./styles/components/RealRoulette.css";
 import "./styles/components/Pachinko.css";
 // レスポンシブは全コンポーネントCSSの後に読み込む

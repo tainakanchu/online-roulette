@@ -1,4 +1,5 @@
 import type { SurfaceKind } from "../../physics/types";
+import type { BallKind } from "./tuning";
 
 // 音源ファイルを持たず、すべて Web Audio で合成する。
 // 球の打音は素材ごとの固有振動を足し合わせた短いバッファを最初に作っておき、当たるたびに鳴らす
@@ -25,6 +26,7 @@ export type SoundCue =
 export interface ImpactOptions {
   /** 左右の位置 -1（左）〜 1（右） */
   pan?: number;
+  ball?: BallKind;
 }
 
 /** 打音の素材。partials は [周波数 Hz, 強さ, 減衰の時定数 秒] */
@@ -183,6 +185,33 @@ const STRIKES: Record<SurfaceKind | "tick", StrikeRecipe> = {
   },
 };
 
+/** 球の種類による打音の違い。素材の音を加工し、球そのものの鳴り（body）を重ねる */
+interface BallVoice {
+  /** 素材の音の高さと、音量・ローパスの倍率 */
+  rate: number;
+  gain: number;
+  cutoff: number;
+  /** 周波数が from から to（Hz）へ動く、短い音 */
+  body: { from: number; to: number; glide: number; decay: number; gain: number };
+}
+
+const BALL_VOICES: Record<Exclude<BallKind, "steel">, BallVoice> = {
+  // つぶれて戻るゴムの「ポヨッ」
+  super: {
+    rate: 1.12,
+    gain: 0.32,
+    cutoff: 0.3,
+    body: { from: 430, to: 980, glide: 0.045, decay: 0.045, gain: 0.7 },
+  },
+  // 響かずに沈む「ゴトッ」
+  heavy: {
+    rate: 0.6,
+    gain: 0.3,
+    cutoff: 0.22,
+    body: { from: 260, to: 120, glide: 0.02, decay: 0.03, gain: 0.95 },
+  },
+};
+
 /** 素材ごとに少しずつ違う打音をこの数だけ作り、同じ音の連打に聞こえないようにする */
 const STRIKE_VARIANTS = 2;
 /** 同時に鳴らす打音の上限。超えたら古い（ほぼ消えかけの）ものから止める */
@@ -274,6 +303,21 @@ const createThumpBuffer = (ctx: BaseAudioContext): AudioBuffer => {
     phase += (2 * Math.PI * (46 + 90 * Math.exp(-t / 0.022))) / ctx.sampleRate;
     const envelope = Math.min(1, t / 0.004) * Math.exp(-t / 0.055) * Math.min(1, (seconds - t) / 0.03);
     data[i] = Math.tanh(Math.sin(phase) * envelope * 3) * 0.9;
+  }
+  return buffer;
+};
+
+const createBodyBuffer = (ctx: BaseAudioContext, { from, to, glide, decay }: BallVoice["body"]): AudioBuffer => {
+  const seconds = decay * 6;
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * seconds), ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  let phase = 0;
+  for (let i = 0; i < data.length; i++) {
+    const t = i / ctx.sampleRate;
+    phase += (2 * Math.PI * (to + (from - to) * Math.exp(-t / glide))) / ctx.sampleRate;
+    const envelope = Math.min(1, t / 0.002) * Math.exp(-t / decay) * Math.min(1, (seconds - t) / 0.02);
+    // 倍音を少し足して、小さなスピーカーでも聞こえるようにする
+    data[i] = (Math.sin(phase) + 0.3 * Math.sin(phase * 2)) * envelope * 0.77;
   }
   return buffer;
 };
@@ -443,6 +487,7 @@ interface SoundGraph {
   cues: GainNode;
   tension: GainNode;
   strikes: Strikes;
+  bodies: Record<keyof typeof BALL_VOICES, AudioBuffer>;
   thump: AudioBuffer;
   noise: AudioBuffer;
   /** 音符の多い演出音を先に 1 本へ書き出したもの。できるまではその場で合成する */
@@ -458,7 +503,7 @@ interface SoundGraph {
 }
 
 interface ImpactVoice {
-  source: AudioBufferSourceNode;
+  sources: AudioBufferSourceNode[];
   level: GainNode;
 }
 
@@ -544,6 +589,10 @@ const createGraph = (ctx: AudioContext, muted: boolean): SoundGraph => {
     cues,
     tension,
     strikes,
+    bodies: {
+      super: createBodyBuffer(ctx, BALL_VOICES.super.body),
+      heavy: createBodyBuffer(ctx, BALL_VOICES.heavy.body),
+    },
     thump: createThumpBuffer(ctx),
     noise,
     rendered: {},
@@ -624,7 +673,7 @@ export class BallGameSound {
   }
 
   /** 球が何かに当たった音。speed は法線方向の衝突速度（m/s） */
-  impact(surface: SurfaceKind, speed: number, { pan = 0 }: ImpactOptions = {}) {
+  impact(surface: SurfaceKind, speed: number, { pan = 0, ball = "steel" }: ImpactOptions = {}) {
     const graph = this.audible();
     if (!graph || !(speed >= MIN_IMPACT_SPEED)) return;
     const { ctx } = graph;
@@ -638,31 +687,55 @@ export class BallGameSound {
     if (this.impactVoices.size >= MAX_IMPACTS) {
       const [oldest] = this.impactVoices;
       oldest.level.gain.setTargetAtTime(0, now, 0.004);
-      oldest.source.stop(now + 0.02);
+      for (const source of oldest.sources) source.stop(now + 0.02);
       this.impactVoices.delete(oldest);
     }
 
+    const kind = ball === "steel" ? null : BALL_VOICES[ball];
     const variants = graph.strikes[surface];
     const source = ctx.createBufferSource();
     source.buffer = variants[Math.floor(Math.random() * variants.length)];
     // スロー中は音も低く長くする
-    source.playbackRate.value = (0.97 + Math.random() * 0.06) * this.slowPitch;
+    source.playbackRate.value = (0.97 + Math.random() * 0.06) * this.slowPitch * (kind?.rate ?? 1);
     // 弱く当たった音は高い成分が出ない
     const tone = ctx.createBiquadFilter();
     tone.type = "lowpass";
-    tone.frequency.value = 2200 + 15000 * strength;
+    tone.frequency.value = (2200 + 15000 * strength) * (kind?.cutoff ?? 1);
     const level = ctx.createGain();
     level.gain.value = gain;
+    const sources = [source];
+    const chain: AudioNode[] = [tone, level];
+    if (kind && ball !== "steel") {
+      const surfaceLevel = ctx.createGain();
+      surfaceLevel.gain.value = kind.gain;
+      source.connect(tone).connect(surfaceLevel).connect(level);
+      const body = ctx.createBufferSource();
+      body.buffer = graph.bodies[ball];
+      // 速く当たるほど少し高く鳴る
+      body.playbackRate.value = (0.85 + 0.3 * strength + Math.random() * 0.06) * this.slowPitch;
+      const bodyLevel = ctx.createGain();
+      bodyLevel.gain.value = kind.body.gain;
+      body.connect(bodyLevel).connect(level);
+      sources.push(body);
+      chain.push(surfaceLevel, bodyLevel);
+    } else {
+      source.connect(tone).connect(level);
+    }
     const panner = ctx.createStereoPanner();
     panner.pan.value = Math.min(1, Math.max(-1, pan)) * 0.7;
-    source.connect(tone).connect(level).connect(panner).connect(graph.impacts);
-    const voice: ImpactVoice = { source, level };
+    level.connect(panner).connect(graph.impacts);
+    const voice: ImpactVoice = { sources, level };
     this.impactVoices.add(voice);
-    source.onended = () => {
-      for (const node of [source, tone, level, panner]) node.disconnect();
+    let sounding = sources.length;
+    const handleEnded = () => {
+      if (--sounding > 0) return;
+      for (const node of [...sources, ...chain, panner]) node.disconnect();
       this.impactVoices.delete(voice);
     };
-    source.start();
+    for (const each of sources) {
+      each.onended = handleEnded;
+      each.start();
+    }
   }
 
   /** 転がる音。level は音の大きさ（接触の強さ・速さ）、rollPitch は速さ。どちらも 0〜1 */

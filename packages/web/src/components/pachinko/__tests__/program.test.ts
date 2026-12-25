@@ -7,7 +7,14 @@ import { type PachinkoRun, simulatePachinko } from "../simulate";
 
 const play = (options: number, seed: number, quick = false): PachinkoRun => {
   const rng = createSeededRng(seed);
-  return simulatePachinko({ table: createTable(options), nails: leanNails(rng), power: 0.6, quick, rng });
+  return simulatePachinko({
+    table: createTable(options),
+    nails: leanNails(rng),
+    power: 0.6,
+    quick,
+    ball: "steel",
+    rng,
+  });
 };
 
 const single = Array.from({ length: 14 }, (_, i) => play(5, 100 + i));

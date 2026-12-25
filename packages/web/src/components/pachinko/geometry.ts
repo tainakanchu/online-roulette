@@ -1,6 +1,7 @@
 import type { Material, Pin, Point2 } from "../../physics/ball";
 import { randomAngle, randomRange } from "../../physics/rng";
 import type { Rng } from "../../physics/types";
+import type { BallKind } from "../ball-game/tuning";
 
 export type Point3 = readonly [x: number, y: number, z: number];
 
@@ -41,6 +42,8 @@ export const EXIT_Y = -0.172;
 const FUNNEL_BOTTOM = -0.158;
 
 const polar = (radius: number, angle: number): Point2 => [radius * Math.cos(angle), radius * Math.sin(angle)];
+/** 発射される球の中心 */
+export const LAUNCH_POINT = polar((FIELD_RADIUS + RAIL_RADIUS) / 2, LAUNCH_ANGLE);
 const arc = (radius: number, from: number, to: number, steps: number): Point2[] =>
   Array.from({ length: steps + 1 }, (_, i) => polar(radius, from + ((to - from) * i) / steps));
 
@@ -361,13 +364,40 @@ export const boardPoint = (point: Point3): Point3 => {
 // ---------------------------------------------------------------------------
 // 素材（同じ部品はどこでも同じ値。穴ごとに変えると公平でなくなる）
 
-export const MATERIALS = {
+type Part = "nail" | "rail" | "rubber" | "ball" | "windmill" | "dish" | "cup";
+
+const STEEL: Readonly<Record<Part, Material>> = {
   nail: { restitution: 0.62, friction: 0.12, rolling: 0, spin: 0 },
   rail: { restitution: 0.4, friction: 0.06, rolling: 0.002, spin: 0 },
   rubber: { restitution: 0.55, friction: 0.4, rolling: 0, spin: 0 },
-  /** 球どうし（鋼と鋼） */
+  /** 球どうし */
   ball: { restitution: 0.7, friction: 0.08, rolling: 0, spin: 0 },
   windmill: { restitution: 0.45, friction: 0.15, rolling: 0, spin: 0 },
   dish: { restitution: 0.75, friction: 0.3, rolling: 0.011, spin: 0.0002 },
   cup: { restitution: 0.25, friction: 0.35, rolling: 0.03, spin: 0.001 },
-} satisfies Record<string, Material>;
+};
+
+/** 鋼の球の素材から、弾み方だけを差し替える。跳ね返るたびに勢いが増えないよう、どれも 1 より小さくする */
+const withRestitution = (
+  values: Readonly<Record<Part, number>>,
+  { dishRolling = STEEL.dish.rolling } = {}
+): Readonly<Record<Part, Material>> => ({
+  nail: { ...STEEL.nail, restitution: values.nail },
+  rail: { ...STEEL.rail, restitution: values.rail },
+  rubber: { ...STEEL.rubber, restitution: values.rubber },
+  ball: { ...STEEL.ball, restitution: values.ball },
+  windmill: { ...STEEL.windmill, restitution: values.windmill },
+  dish: { ...STEEL.dish, restitution: values.dish, rolling: dishRolling },
+  cup: { ...STEEL.cup, restitution: values.cup },
+});
+
+/** 球の種類ごとの、台の各部との当たり方。球の大きさと台の形はどの種類でも同じ */
+export const MATERIALS: Readonly<Record<BallKind, Readonly<Record<Part, Material>>>> = {
+  steel: STEEL,
+  super: withRestitution({ nail: 0.85, rail: 0.65, rubber: 0.8, ball: 0.88, windmill: 0.7, dish: 0.95, cup: 0.45 }),
+  heavy: withRestitution(
+    { nail: 0.2, rail: 0.1, rubber: 0.2, ball: 0.2, windmill: 0.15, dish: 0.15, cup: 0.1 },
+    // これより重くすると、穴と穴の間の盛り上がりに止まる球が増える
+    { dishRolling: 0.013 }
+  ),
+};

@@ -86,7 +86,19 @@
     "loading": "Menyiapkan permainan…",
     "webglError": "Browser Anda tidak mendukung grafis 3D, jadi permainan ini tidak dapat ditampilkan.",
     "simulationError": "Terjadi kesalahan. Silakan coba lagi",
-    "rebuilt": "Tampilan terputus, jadi permainan disiapkan ulang"
+    "rebuilt": "Tampilan terputus, jadi permainan disiapkan ulang",
+    "ball": {
+      "label": "Bola",
+      "steel": "Baja",
+      "super": "Bola pantul",
+      "heavy": "Berat"
+    },
+    "gravity": {
+      "label": "Gravitasi",
+      "mars": "Mars",
+      "earth": "Bumi",
+      "jupiter": "Jupiter"
+    }
   },
   "realRoulette": {
     "title": "Roulette Realistis",

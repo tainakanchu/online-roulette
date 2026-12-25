@@ -11,6 +11,7 @@ import {
   type Spindle,
   Spindles,
 } from "../../physics/ball";
+import type { BallKind } from "../ball-game/tuning";
 
 const TAU = Math.PI * 2;
 
@@ -116,10 +117,31 @@ export const createWheelGeometry = (pockets: number): WheelGeometry => {
 export const trackBallPosition = (ballRadius: number, angle: number): Point2 =>
   trackPoint(angle, TRACK_RADIUS - ballRadius);
 
-const WOOD: Material = { restitution: 0.5, friction: 0.18, rolling: 0.012, spin: 0.002 };
-const DEFLECTOR: Material = { restitution: 0.62, friction: 0.15, rolling: 0.002, spin: 0.002 };
-const ROTOR: Material = { restitution: 0.8, friction: 0.1, rolling: 0.02, spin: 0.003 };
-const FRET: Material = { restitution: 0.9, friction: 0.12, rolling: 0.002, spin: 0.002 };
+type WheelSurface = "wood" | "deflector" | "rotor" | "fret";
+
+/** 球の種類ごとの、盤の各部に当たったときの性質。どのポケット・どの仕切りにも同じ値がかかる */
+const WHEEL_MATERIALS: Record<BallKind, Record<WheelSurface, Material>> = {
+  steel: {
+    wood: { restitution: 0.5, friction: 0.18, rolling: 0.012, spin: 0.002 },
+    deflector: { restitution: 0.62, friction: 0.15, rolling: 0.002, spin: 0.002 },
+    rotor: { restitution: 0.8, friction: 0.1, rolling: 0.02, spin: 0.003 },
+    fret: { restitution: 0.9, friction: 0.12, rolling: 0.002, spin: 0.002 },
+  },
+  // 盤で高く弾み、滑りやすくて勢いを失わないので、いくつもの仕切りを越える。
+  // 仕切りの反発だけは鉄球より弱くする。強いと、蹴り出された球が台の外へ飛び出す
+  super: {
+    wood: { restitution: 0.5, friction: 0.18, rolling: 0.012, spin: 0.002 },
+    deflector: { restitution: 0.7, friction: 0.15, rolling: 0.002, spin: 0.002 },
+    rotor: { restitution: 0.95, friction: 0.01, rolling: 0.02, spin: 0.003 },
+    fret: { restitution: 0.75, friction: 0.005, rolling: 0.002, spin: 0.002 },
+  },
+  heavy: {
+    wood: { restitution: 0.25, friction: 0.18, rolling: 0.012, spin: 0.002 },
+    deflector: { restitution: 0.3, friction: 0.15, rolling: 0.002, spin: 0.002 },
+    rotor: { restitution: 0.4, friction: 0.1, rolling: 0.02, spin: 0.003 },
+    fret: { restitution: 0.45, friction: 0.12, rolling: 0.002, spin: 0.002 },
+  },
+};
 
 export interface WheelColliders {
   colliders: Collider[];
@@ -127,10 +149,11 @@ export interface WheelColliders {
   frets: RadialFrets;
 }
 
-export const createWheelColliders = (geometry: WheelGeometry, frame: RotorFrame): WheelColliders => {
+export const createWheelColliders = (geometry: WheelGeometry, frame: RotorFrame, ball: BallKind): WheelColliders => {
+  const material = WHEEL_MATERIALS[ball];
   const { ballRadius, pockets } = geometry;
   const frets = new RadialFrets({
-    material: FRET,
+    material: material.fret,
     frame,
     count: pockets,
     inner: [POCKET_INNER, -FRET_HALF_THICKNESS],
@@ -140,9 +163,15 @@ export const createWheelColliders = (geometry: WheelGeometry, frame: RotorFrame)
   return {
     frets,
     colliders: [
-      new RevolutionSurface({ surface: "track", material: WOOD, ballRadius, profile: geometry.statorProfile }),
-      new Spindles({ material: DEFLECTOR, items: geometry.deflectors }),
-      new RevolutionSurface({ surface: "rotor", material: ROTOR, ballRadius, frame, profile: geometry.rotorProfile }),
+      new RevolutionSurface({ surface: "track", material: material.wood, ballRadius, profile: geometry.statorProfile }),
+      new Spindles({ material: material.deflector, items: geometry.deflectors }),
+      new RevolutionSurface({
+        surface: "rotor",
+        material: material.rotor,
+        ballRadius,
+        frame,
+        profile: geometry.rotorProfile,
+      }),
       frets,
     ],
   };

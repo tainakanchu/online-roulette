@@ -2,8 +2,10 @@ import { type FC, useCallback, useEffect, useMemo, useRef, useState } from "reac
 import { useTranslation } from "react-i18next";
 import { cryptoRandom } from "@tainakanchu/roulette-core";
 import { canvasToBlob } from "../../utils/imageUtils";
+import { ChoiceToggle } from "../ball-game/ChoiceToggle";
 import { BallGameSound } from "../ball-game/sound";
 import { preloadTelopFont } from "../ball-game/telopFont";
+import { BALL_KINDS, GRAVITY_KINDS, useBallKind, useGravityKind } from "../ball-game/tuning";
 import type { BallGameProps } from "../ball-game/types";
 import { useLaunchCharge } from "../ball-game/useLaunchCharge";
 import { useMuted } from "../ball-game/useMuted";
@@ -34,6 +36,8 @@ export const RealRoulette: FC<BallGameProps> = ({
   const { t } = useTranslation();
   const options = useSettledOptions(latestOptions, isUnsettled);
   const [muted, setMuted] = useMuted();
+  const [ball, setBall] = useBallKind();
+  const [gravity, setGravity] = useGravityKind();
   const [phase, setPhase] = useState<Phase>("idle");
   const [winner, setWinner] = useState<{ name: string; color: PocketColor } | null>(null);
   const [isRevealing, setIsRevealing] = useState(false);
@@ -182,6 +186,8 @@ export const RealRoulette: FC<BallGameProps> = ({
     onBusyChange(false);
   }, [layout, onBusyChange, sceneVersion]);
 
+  useEffect(() => sceneRef.current?.setBall(ball), [ball, sceneVersion]);
+
   useEffect(() => {
     if (!isRevealing) return;
     const id = window.setTimeout(() => setIsRevealing(false), REVEAL_MS);
@@ -209,6 +215,8 @@ export const RealRoulette: FC<BallGameProps> = ({
           power,
           quickMode,
           rng: cryptoRandom,
+          ball,
+          gravity,
         });
         const plan = planSpin(spin);
         planRef.current = plan;
@@ -354,6 +362,24 @@ export const RealRoulette: FC<BallGameProps> = ({
             {t("ballGame.replay")}
           </button>
         )}
+      </div>
+      <div className="choice-toggles">
+        <ChoiceToggle
+          label={t("ballGame.ball.label")}
+          choices={BALL_KINDS}
+          value={ball}
+          textOf={choice => t(`ballGame.ball.${choice}`)}
+          onChange={setBall}
+          disabled={isRolling || isCharging}
+        />
+        <ChoiceToggle
+          label={t("ballGame.gravity.label")}
+          choices={GRAVITY_KINDS}
+          value={gravity}
+          textOf={choice => t(`ballGame.gravity.${choice}`)}
+          onChange={setGravity}
+          disabled={isRolling || isCharging}
+        />
       </div>
     </div>
   );
