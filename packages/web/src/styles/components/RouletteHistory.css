@@ -15,6 +15,13 @@
   box-shadow: 0 6px 18px rgba(102, 126, 234, 0.45);
 }
 
+/* 言語の切り替えと同じ理由（LanguageSwitcher.css）で、横に余地のない幅ではページと一緒に流す */
+@media screen and (max-width: 940px) {
+  .history-toggle-button {
+    position: absolute;
+  }
+}
+
 .history-modal-overlay {
   position: fixed;
   inset: 0;

@@ -1,0 +1,100 @@
+.choice-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  align-items: center;
+  justify-content: center;
+  margin-top: 16px;
+}
+
+.choice-toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice-toggle-label {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.75);
+  white-space: nowrap;
+}
+
+/* 読み上げにだけ使う */
+.choice-toggle--large .choice-toggle-label,
+.choice-toggle-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.choice-toggle-options {
+  display: flex;
+  padding: 3px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+}
+
+.choice-toggle-option {
+  position: relative;
+  cursor: pointer;
+}
+
+.choice-toggle-text {
+  display: block;
+  padding: 7px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: center;
+  white-space: nowrap;
+  color: rgba(255, 255, 255, 0.65);
+  border-radius: 999px;
+  transition:
+    color 0.25s,
+    background 0.25s;
+}
+
+.choice-toggle-option:hover .choice-toggle-input:not(:checked):enabled + .choice-toggle-text {
+  color: rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.choice-toggle-input:checked + .choice-toggle-text {
+  color: #1d0f3d;
+  background: #ffd23f;
+}
+
+.choice-toggle-input:focus-visible + .choice-toggle-text {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.choice-toggle:disabled {
+  opacity: 0.5;
+}
+
+.choice-toggle:disabled .choice-toggle-option {
+  cursor: not-allowed;
+}
+
+.choice-toggle--large {
+  width: fit-content;
+  margin: 0 auto 18px;
+}
+
+.choice-toggle--large .choice-toggle-options {
+  padding: 4px;
+}
+
+.choice-toggle--large .choice-toggle-text {
+  min-width: 96px;
+  padding: 8px 18px;
+  font-size: 14px;
+}

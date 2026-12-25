@@ -6,6 +6,9 @@ import { OptionEditor } from "./components/OptionEditor";
 import { ImageActions } from "./components/ImageActions";
 import { BattleMode } from "./components/BattleMode";
 import { LazyHorseRaceMode } from "./components/horse-race/LazyHorseRaceMode";
+import { PachinkoMode } from "./components/pachinko/PachinkoMode";
+import { RealRoulette } from "./components/real-roulette/RealRoulette";
+import { WheelStyleToggle } from "./components/WheelStyleToggle";
 import { useRouletteOptions } from "./hooks/useRouletteOptions";
 import { useRouletteAnimation } from "./hooks/useRouletteAnimation";
 import { useSnackbar } from "./hooks/useSnackbar";
@@ -24,6 +27,7 @@ import { readLocalStorage, writeLocalStorage } from "./utils/localStorage";
 import { QUERY_KEYS, readQueryParam, writeQueryParams } from "./utils/urlQuery";
 import { canvasToBlob } from "./utils/imageUtils";
 import { preloadHorseRace } from "./utils/preloadHorseRace";
+import { readInitialWheelStyle, WHEEL_STYLE_STORAGE_KEY, wheelStyleQuery, type WheelStyle } from "./utils/wheelStyle";
 
 // スタイルのインポート
 import "./styles/base.css";
@@ -39,12 +43,15 @@ import "./styles/components/GroupControls.css";
 import "./styles/components/GroupResult.css";
 import "./styles/components/BattleMode.css";
 import "./styles/components/HorseRace.css";
+import "./styles/components/ChoiceToggle.css";
+import "./styles/components/RealRoulette.css";
+import "./styles/components/Pachinko.css";
 // レスポンシブは全コンポーネントCSSの後に読み込む
 import "./styles/responsive.css";
 
 const MODE_STORAGE_KEY = "roulette-mode";
 
-const APP_MODES: readonly AppMode[] = ["roulette", "grouping", "battle", "horseRace"];
+const APP_MODES: readonly AppMode[] = ["roulette", "grouping", "battle", "horseRace", "pachinko"];
 
 const parseMode = (value: string | null): AppMode | null => APP_MODES.find(mode => mode === value) ?? null;
 
@@ -58,13 +65,20 @@ if (readInitialMode() === "horseRace") preloadHorseRace();
 function App() {
   const { t } = useTranslation();
   const [mode, setMode] = useState<AppMode>(readInitialMode);
+  const [wheelStyle, setWheelStyle] = useState<WheelStyle>(readInitialWheelStyle);
+  // 球が動いている間（ガチルーレット・パチンコ）
+  const [isBallInPlay, setIsBallInPlay] = useState(false);
   const canvasRef = useRef<RouletteCanvasRef>(null);
   const { canvasRef: confettiRef, fire: fireConfetti } = useConfetti();
 
   useEffect(() => {
     writeLocalStorage(MODE_STORAGE_KEY, mode);
-    writeQueryParams({ [QUERY_KEYS.mode]: mode });
-  }, [mode]);
+    writeLocalStorage(WHEEL_STYLE_STORAGE_KEY, wheelStyle);
+    writeQueryParams({
+      [QUERY_KEYS.mode]: mode,
+      [QUERY_KEYS.wheel]: wheelStyleQuery(mode === "roulette", wheelStyle),
+    });
+  }, [mode, wheelStyle]);
 
   // 選択肢が変化したときに古い結果（ルーレット当選・グループ）をリセットする
   const resetResultsRef = useRef<() => void>(() => {});
@@ -83,6 +97,7 @@ function App() {
     clearOptions,
     toggleBulkEdit,
     shuffleOptions,
+    isShuffling,
     shuffleCount,
     handleShuffleCountChange,
     quickMode,
@@ -136,6 +151,15 @@ function App() {
     [addHistoryEntry, fireConfetti]
   );
 
+  // 台の中央に当選の名前が大きく出るので、紙吹雪は両脇から上げる
+  const handleBallGameFinish = useCallback(
+    (winner: string) => {
+      addHistoryEntry(winner);
+      fireConfetti("sides");
+    },
+    [addHistoryEntry, fireConfetti]
+  );
+
   const handleModeChange = useCallback(
     (newMode: AppMode) => {
       setMode(newMode);
@@ -150,8 +174,21 @@ function App() {
     return canvasToBlob(canvas);
   }, []);
 
-  const isBusy = isSpinning || isDividing;
+  const isBusy = isSpinning || isDividing || isBallInPlay;
   const canSpin = hasOptions && !isSpinning;
+
+  const quickModeToggle = (
+    <label className="quick-mode-label">
+      <input
+        type="checkbox"
+        checked={quickMode}
+        onChange={handleQuickModeChange}
+        disabled={isBusy}
+        className="quick-mode-checkbox"
+      />
+      ⚡ {t("app.quickMode")}
+    </label>
+  );
 
   return (
     <>
@@ -188,7 +225,23 @@ function App() {
           canShuffle={options.length > 1 && !isBusy}
         />
 
-        {mode === "roulette" && (
+        {mode === "roulette" && <WheelStyleToggle value={wheelStyle} onChange={setWheelStyle} disabled={isBusy} />}
+
+        {mode === "roulette" && wheelStyle === "real" && (
+          <div className="roulette-section">
+            <RealRoulette
+              options={options}
+              quickMode={quickMode}
+              isUnsettled={isShuffling}
+              onFinish={handleBallGameFinish}
+              onBusyChange={setIsBallInPlay}
+              onNotify={showSnackbar}
+            />
+            <div className="spin-controls">{quickModeToggle}</div>
+          </div>
+        )}
+
+        {mode === "roulette" && wheelStyle === "simple" && (
           <div className="roulette-section">
             <div className="wheel-wrap">
               <div className="wheel-glow" aria-hidden="true" />
@@ -211,16 +264,7 @@ function App() {
               <button onClick={spin} disabled={!canSpin} className="spin-button">
                 {t("app.spin")} 🎲
               </button>
-              <label className="quick-mode-label">
-                <input
-                  type="checkbox"
-                  checked={quickMode}
-                  onChange={handleQuickModeChange}
-                  disabled={isSpinning}
-                  className="quick-mode-checkbox"
-                />
-                ⚡ {t("app.quickMode")}
-              </label>
+              {quickModeToggle}
             </div>
           </div>
         )}
@@ -243,16 +287,7 @@ function App() {
             >
               ✨ {t("grouping.divide")}
             </button>
-            <label className="quick-mode-label">
-              <input
-                type="checkbox"
-                checked={quickMode}
-                onChange={handleQuickModeChange}
-                disabled={isDividing}
-                className="quick-mode-checkbox"
-              />
-              ⚡ {t("app.quickMode")}
-            </label>
+            {quickModeToggle}
 
             {isDividing && (
               <GroupAnimation items={animationItems} step={animationStep} totalSteps={totalAnimationSteps} />
@@ -266,6 +301,20 @@ function App() {
 
         {mode === "horseRace" && (
           <LazyHorseRaceMode options={options} onFinish={handleBattleFinish} onNotify={showSnackbar} />
+        )}
+
+        {mode === "pachinko" && (
+          <div className="pachinko-section">
+            <PachinkoMode
+              options={options}
+              quickMode={quickMode}
+              isUnsettled={isShuffling}
+              onFinish={handleBallGameFinish}
+              onBusyChange={setIsBallInPlay}
+              onNotify={showSnackbar}
+            />
+            <div className="spin-controls">{quickModeToggle}</div>
+          </div>
         )}
 
         <Footer />

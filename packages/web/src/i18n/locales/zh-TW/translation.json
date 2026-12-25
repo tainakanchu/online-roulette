@@ -27,7 +27,8 @@
     "roulette": "輪盤",
     "grouping": "分組",
     "battle": "對戰",
-    "horseRace": "賽馬"
+    "horseRace": "賽馬",
+    "pachinko": "柏青哥"
   },
   "grouping": {
     "groupCount": "組數:",
@@ -69,6 +70,58 @@
     "clear": "清除",
     "leading": "領先",
     "go": "GO!"
+  },
+  "wheelStyle": {
+    "label": "輪盤類型",
+    "simple": "簡單",
+    "real": "擬真"
+  },
+  "ballGame": {
+    "mute": "靜音",
+    "unmute": "開啟聲音",
+    "replay": "觀看重播",
+    "holdToLaunch": "按住蓄力，放開即可發射",
+    "needOptions": "新增選項後即可開始遊玩",
+    "overflow": "最多可使用 {{max}} 個選項（已排除 {{count}} 個）",
+    "loading": "機台準備中…",
+    "webglError": "你的瀏覽器不支援 3D 顯示，無法遊玩這個遊戲。",
+    "simulationError": "這次沒有成功，請再試一次",
+    "rebuilt": "畫面顯示中斷，已重新準備機台",
+    "ball": {
+      "label": "球",
+      "steel": "鋼珠",
+      "super": "彈力球",
+      "heavy": "重球"
+    },
+    "gravity": {
+      "label": "重力",
+      "mars": "火星",
+      "earth": "地球",
+      "jupiter": "木星"
+    }
+  },
+  "realRoulette": {
+    "title": "擬真輪盤",
+    "launch": "開轉",
+    "release": "放開投球！",
+    "rolling": "轉動中…",
+    "under": "球的下方",
+    "win": "中了！",
+    "winner": "中選"
+  },
+  "pachinko": {
+    "launch": "發射",
+    "jackpot": "大獎",
+    "streak": "{{count}} 連中！",
+    "near": "球的附近",
+    "survivors": "仍在場上",
+    "group": "第 {{number}} 組",
+    "power": "發射力道",
+    "shuffleNails": "重新調整釘子",
+    "ball": "第 {{count}} 球",
+    "boosted": "洞數 2 倍",
+    "more": "另外 {{count}} 個",
+    "even": "機會均等"
   },
   "race": {
     "distance": "距離",

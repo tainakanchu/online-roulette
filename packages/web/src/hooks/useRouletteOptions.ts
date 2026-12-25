@@ -27,6 +27,7 @@ export const useRouletteOptions = ({ onOptionsMutated }: UseRouletteOptionsProps
   });
   const [newOption, setNewOption] = useState("");
   const [showBulkEdit, setShowBulkEdit] = useState(false);
+  const [isShuffling, setIsShuffling] = useState(false);
 
   const [shuffleCount, setShuffleCount] = useState(() => {
     const storedValue = readLocalStorage(SHUFFLE_COUNT_STORAGE_KEY);
@@ -145,9 +146,11 @@ export const useRouletteOptions = ({ onOptionsMutated }: UseRouletteOptionsProps
   const shuffleOptions = useCallback(() => {
     const optionsToShuffle = toOptions(optionsText);
 
-    if (optionsToShuffle.length <= 1) {
+    if (isShuffling || optionsToShuffle.length <= 1) {
       return;
     }
+
+    setIsShuffling(true);
 
     // おみくじを振るような「シャカシャカ」音を開始
     shakeSound.start();
@@ -155,6 +158,7 @@ export const useRouletteOptions = ({ onOptionsMutated }: UseRouletteOptionsProps
 
     const intervalId = setInterval(() => {
       count += 1;
+      const isLast = count >= shuffleCount;
 
       setOptionsText(currentText => {
         const currentOptions = toOptions(currentText);
@@ -162,17 +166,21 @@ export const useRouletteOptions = ({ onOptionsMutated }: UseRouletteOptionsProps
         const shuffled = shuffleArray(currentOptions);
         const nextText = shuffled.join("\n");
 
-        if (count >= shuffleCount) {
-          clearInterval(intervalId);
-          shakeSound.stop();
+        if (isLast) {
           // 最後にURLを更新
           updateURL(nextText);
         }
 
         return nextText;
       });
+
+      if (isLast) {
+        clearInterval(intervalId);
+        shakeSound.stop();
+        setIsShuffling(false);
+      }
     }, 5);
-  }, [optionsText, shuffleCount, updateURL, shakeSound]);
+  }, [isShuffling, optionsText, shuffleCount, updateURL, shakeSound]);
 
   return {
     optionsText,
@@ -188,6 +196,7 @@ export const useRouletteOptions = ({ onOptionsMutated }: UseRouletteOptionsProps
     clearOptions,
     toggleBulkEdit,
     shuffleOptions,
+    isShuffling,
     shuffleCount,
     handleShuffleCountChange,
     quickMode,

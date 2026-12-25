@@ -5,6 +5,13 @@
   z-index: 1000;
 }
 
+/* パネルの横に置く余地がない幅では、固定すると中身（ゲームの表示やボタン）に重なるので、ページと一緒に流す */
+@media screen and (max-width: 940px) {
+  .language-switcher {
+    position: absolute;
+  }
+}
+
 .language-switcher select {
   padding: 8px 14px;
   font-size: 14px;

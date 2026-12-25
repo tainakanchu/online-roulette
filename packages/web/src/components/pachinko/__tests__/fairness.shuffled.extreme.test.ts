@@ -1,0 +1,20 @@
+import { describe, expect, it } from "vitest";
+import { chiLimit, chiSquare, playMany } from "./fairnessHelpers";
+
+// 毎回釘を傾け直して通しで遊んだときの公平さ（考え方は fairness.test.ts の冒頭を参照）。強さはいちばん弱い・いちばん強い
+
+describe("statistics (shuffled nails, minimum and maximum power)", () => {
+  it.each([
+    { options: 2, power: 0, quick: true, seed: 51 },
+    { options: 5, power: 1, quick: false, seed: 52 },
+  ])(
+    "is uniform for $options options, power $power, quick $quick",
+    ({ options, power, quick, seed }) => {
+      const runs = 130;
+      const { wins, discarded } = playMany({ options, runs, nails: "shuffled", power, quick, seed });
+      expect(chiSquare(wins)).toBeLessThan(chiLimit(options - 1));
+      expect(discarded / runs).toBeLessThan(0.05);
+    },
+    60_000
+  );
+});

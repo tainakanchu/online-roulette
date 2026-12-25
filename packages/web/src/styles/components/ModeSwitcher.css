@@ -9,8 +9,14 @@
 }
 
 .mode-switcher-tab {
-  flex: 1;
-  padding: 11px 12px;
+  /* 幅は文字数に応じて分ける（均等割りだと、インドネシア語の長いラベルだけがはみ出す） */
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  padding: 11px 8px;
   border: none;
   border-radius: 999px;
   font-family: inherit;
