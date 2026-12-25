@@ -193,6 +193,21 @@ describe("パドックの入退場", () => {
     expect(queue.map(w => w.state)).toEqual(["circling", "circling"]);
   });
 
+  it("合流中の馬が足を止めたら、次の馬はその後ろで待つ", () => {
+    // 1 頭目が合流してすぐ、前に止まった馬につかえる位置
+    const gate = walker("stopped", route.entryS - wait + 5.2);
+    const queue = [walker("entering", 0, wait), walker("entering", 0, wait + 5)];
+    const field = [gate, ...queue];
+    for (let frame = 0; frame < 300; frame++) {
+      stepPaddock(field, route, wait, 1 / 30, options);
+      expect(queue[1].lane - queue[0].lane).toBeGreaterThanOrEqual(4.9999);
+    }
+    expect(queue.map(w => w.state)).toEqual(["joining", "entering"]);
+    gate.state = "circling";
+    for (let frame = 0; frame < 1200; frame++) stepPaddock(field, route, wait, 1 / 30, options);
+    expect(queue.map(w => w.state)).toEqual(["circling", "circling"]);
+  });
+
   it("入場中の退場要求では周回路経由で進み、分岐を越えた距離だけ出口に進む", () => {
     const w = walker("entering", 0, wait);
     w.onLeft = vi.fn();

@@ -152,25 +152,30 @@ export class Paddock {
   }
 
   /**
-   * 出走馬を合わせる。新しい馬は装鞍所からの入口を通って入ってきて列に加わり（animateEntry が false ならすぐ列に並ぶ）、
-   * いなくなった馬は地下馬道の出口から出ていく（出ていき終えたら onLeft を呼ぶ）。replaced は、馬番や色が変わって作り直した馬（古い馬の位置を引き継ぐ）
+   * 出走馬を合わせる。新しい馬は、パドックに馬がいれば、装鞍所からの入口を通って入ってきて列に加わる。
+   * 誰もいないときと映っていないときは、すぐ列に並べる（最初に開いたときに、全員がそろって入ってこない）。
+   * いなくなった馬は地下馬道の出口から出ていく（出ていき終えたら onLeft を呼ぶ。パドックが映っていなければすぐ呼ぶ）。
+   * replaced は、馬番や色が変わって作り直した馬（古い馬の位置を引き継ぐ）
    */
-  sync(
-    horses: HorseModel[],
-    options: { animateEntry: boolean; replaced: Map<HorseModel, HorseModel>; onLeft: (horse: HorseModel) => void }
-  ) {
+  sync(horses: HorseModel[], options: { replaced: Map<HorseModel, HorseModel>; onLeft: (horse: HorseModel) => void }) {
+    // 出ていく途中の馬がいる所へ直接並べると、同じ位置に重なる
+    const isOccupied = this.active && this.walkers.length > 0;
     const current = new Set(horses);
+    const gate = this.passages.entryLength(ENTRANCE_LENGTH);
     for (const walker of this.walkers) {
+      // 出走馬が変わると出走は取りやめになる。合図で止まっていた馬も、また歩き出す
+      if (walker.state === "stopped") walker.state = "circling";
       if (current.has(walker.horse) || walker.onLeft) continue;
       const isReplaced = [...options.replaced.values()].includes(walker.horse);
       if (isReplaced) continue;
-      if (walker.state === "stopped") walker.state = "circling";
       walker.onLeft = () => options.onLeft(walker.horse);
+      // まだ門をくぐっていなければ、入ってこない
+      if (walker.state === "entering" && walker.lane >= gate) this.release(walker);
     }
     const known = new Map(this.walkers.map(walker => [walker.horse, walker]));
     // まとめて増えたときは、馬番の順に通路に 1 列に並んで入ってくる（重ならないよう間隔をあけて、門の外から）
     let queueEnd = Math.max(
-      this.passages.entryLength(ENTRANCE_LENGTH) - MIN_GAP,
+      gate - MIN_GAP,
       ...this.walkers.filter(walker => walker.state === "entering").map(walker => walker.lane)
     );
     const ordered = horses.map((horse, i) => ({ horse, i })).sort((a, b) => a.horse.spec.number - b.horse.spec.number);
@@ -185,7 +190,7 @@ export class Paddock {
         return;
       }
       const walker = this.createWalker(horse, i);
-      if (options.animateEntry) {
+      if (isOccupied) {
         walker.state = "entering";
         queueEnd += MIN_GAP;
         walker.lane = queueEnd;
@@ -198,15 +203,16 @@ export class Paddock {
     // 作り直して使われなくなった古い馬の歩き手を消す（previous.horse を差し替え済み）
     this.walkers = this.walkers.filter(walker => walker.onLeft || current.has(walker.horse));
     if (this.active) this.placeAll(0);
+    else this.releaseLeaving();
   }
 
-  /** 騎乗合図（止まーれー）。全馬その場で止まる */
+  /** 騎乗合図（止まーれー）。出走馬はその場で止まる。出ていく途中の馬は、止まらずに出ていく */
   stopAll() {
-    for (const walker of this.walkers) if (walker.state === "circling") walker.state = "stopped";
+    for (const walker of this.walkers) if (walker.state === "circling" && !walker.onLeft) walker.state = "stopped";
   }
 
   /**
-   * パドックで周回させる / やめる。やめている間（レース中）は馬を動かさず、引き手と綱を隠す。
+   * パドックで周回させる / やめる。やめている間（レース中）は馬を動かさず、引き手と綱を隠し、出ていく途中の馬は片付ける。
    * 再開したら、馬を列の位置に並べ直す（ゲートやゴールの先から戻す）
    */
   setActive(active: boolean) {
@@ -214,7 +220,10 @@ export class Paddock {
     // The paddock is a separate outside-the-stand set. It must never appear
     // as a building in the infield of the race broadcast.
     this.group.visible = active;
-    if (!active) return;
+    if (!active) {
+      this.releaseLeaving();
+      return;
+    }
     if (this.pendingBoard) {
       this.board.draw(this.pendingBoard.entries, this.pendingBoard.labels);
       this.pendingBoard = null;
@@ -361,13 +370,21 @@ export class Paddock {
       if (walker.state === "exiting" && walker.lane >= route.exitLength(EXIT_LENGTH)) finished.push(walker);
     }
     this.shoeContacts.end();
-    for (const walker of finished) {
-      this.walkers = this.walkers.filter(w => w !== walker);
-      this.walkersGroup.remove(walker.groom.group, walker.rope);
-      walker.groom.dispose();
-      walker.rope.geometry.dispose();
-      walker.onLeft?.();
-    }
+    for (const walker of finished) this.release(walker);
+  }
+
+  /** 歩き手を列から外し、引き手と綱を片付ける。馬は onLeft で呼ぶ側に片付けてもらう */
+  private release(walker: Walker) {
+    this.walkers = this.walkers.filter(w => w !== walker);
+    this.walkersGroup.remove(walker.groom.group, walker.rope);
+    walker.groom.dispose();
+    walker.rope.geometry.dispose();
+    walker.onLeft?.();
+  }
+
+  /** 出ていく途中の馬をその場で片付ける。Why not: 残しておくと、レース後に列へ並べ直した馬と重なる */
+  private releaseLeaving() {
+    for (const walker of this.walkers.filter(w => w.onLeft)) this.release(walker);
   }
 
   /** 馬・引き手・綱を置く。local は周回路の座標（パドックの中心が原点） */

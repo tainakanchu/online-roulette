@@ -707,7 +707,6 @@ export class RaceScene {
       // Register inactive walkers without moving or dismounting those horses.
       this.paddock.setActive(this.inPaddock);
       this.paddock.sync(this.horses, {
-        animateEntry: false,
         replaced: new Map(),
         onLeft: horse => this.removeHorse(horse),
       });
@@ -840,7 +839,7 @@ export class RaceScene {
    * 馬番や色が変わった馬（前の参加者が抜けて番号が繰り上がった馬など）は作り直すが、パドックの位置は引き継ぐ
    */
   private takeField(specs: HorseSpec[], distanceMeters: number) {
-    const wasInPaddock = this.inPaddock && this.paddock?.isActive === true;
+    const wasInPaddock = this.isOnAir && this.isInPaddock();
     this.stopRace();
     this.distanceMeters = distanceMeters;
     this.path = racePathFor(this.surface, distanceMeters);
@@ -862,9 +861,6 @@ export class RaceScene {
     const removed = [...pool.values()].flat();
     // 組んでいる間に頼み直されて、出番の無くなった馬
     this.stable.splice(0).forEach(horse => this.removeHorse(horse));
-    // 入場の演出は、もともといた馬に新しい参加者の馬が加わるときだけ。
-    // 最初に開いたときや、全員が入れ替わったときは、入場させずに最初から周回させる（全員がそろって入ってこない）
-    const isAddingToField = next.some(horse => this.horses.includes(horse)) || replaced.size > 0;
     this.horses = next;
     this.fieldInterval = 0;
     this.previousField = next.map(() => ({ root: { position: new THREE.Vector3() } }));
@@ -873,17 +869,18 @@ export class RaceScene {
     this.setLanes(specs.length);
     this.placeAtGate();
     if (this.paddock) {
-      // パドックで周回中に増えた馬だけ、入口から入ってくる
+      // まだ映していない間に替わった馬は、出入りを見せずに並べる
+      if (!wasInPaddock) this.paddock.setActive(false);
+      // いなくなった馬はパドックが片付ける（映っている間は出ていき終えてから、映っていなければすぐ）
       this.paddock.sync(next, {
-        animateEntry: wasInPaddock && isAddingToField,
         replaced,
         onLeft: horse => this.removeHorse(horse),
       });
+    } else {
+      removed.forEach(horse => this.removeHorse(horse));
     }
     for (const horse of next) this.backstage.add(`rider ${horse.root.uuid}`, () => this.tailorRider(horse));
     for (const old of replaced.values()) this.removeHorse(old);
-    // パドックが無いとき・レースの後は、いなくなった馬はすぐ片付ける（パドックでは出ていき終えてから）
-    if (!this.paddock || !wasInPaddock) removed.forEach(horse => this.removeHorse(horse));
     this.buildCourse();
     if (this.visionInfo) this.setVision(this.visionInfo);
     this.enterPaddock(!wasInPaddock);
