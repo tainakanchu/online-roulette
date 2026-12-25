@@ -228,7 +228,8 @@ export function stepPaddock(
 
   // 合流点の手前に残りの道のりと同じ長さの仮想区間を置く。一度列に入ったら
   // 周回中の馬と同じ間隔制御で歩くので、後続が近づいても待機位置には戻らない。
-  let limit = waitLane;
+  // 合流中の馬は入口の円弧で足を止めることがあるので、次の馬はその後ろで待つ
+  let limit = Math.max(waitLane, ...walkers.filter(w => w.state === "joining").map(w => w.lane + minGap));
   for (const w of approach) {
     const distance = Math.min(walkSpeed * dt, Math.max(0, w.lane - limit));
     w.lane -= distance;
