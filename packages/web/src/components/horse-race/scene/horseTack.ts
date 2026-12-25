@@ -2,12 +2,14 @@ import * as THREE from "three";
 import { centroidColors } from "./centroidColors";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { barrel, contour, type headSurface, looseHem, piping, sweptForm } from "./horseAnatomy";
+import { createAxisProbe } from "./axisProbe";
 import type { CoatShade } from "./coatShade";
 import type { CoatUniforms } from "./horseCoat";
 import { boundPanel, saddleContact, shadeSaddle } from "./saddleFabric";
 import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
 import { BIT_RING } from "./horseReins";
 import { racingStirrup } from "./racingStirrup";
+import { computeVertexNormals } from "./vertexNormals";
 
 type MeshFactory = (geometry: THREE.BufferGeometry, material: THREE.Material) => THREE.Mesh;
 type Point = [x: number, y: number, z: number];
@@ -249,7 +251,7 @@ function headband(face: Face, brow: boolean, inset: boolean) {
     p.setXYZ(i, x, y + edge * Math.cos(a), z + edge * Math.sin(a));
     if (!inset) uv.setXY(i, 4 + (brow ? 0.45 : 0.68) * uv.getX(i), Math.sin(b));
   }
-  band.computeVertexNormals();
+  computeVertexNormals(band);
   return band;
 }
 
@@ -519,20 +521,12 @@ export function fitBridle(
 /** Cut one saddle pattern against the horse and number cloth. The left and
  * right fittings share it, and each horse owns the copies that get batched. */
 function cutSaddle() {
-  const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
   const left = boundPanel(-1),
     right = boundPanel(1);
-  const surface = [barrel(), right, left.clone().scale(1, 1, -1)].map(geometry => new THREE.Mesh(geometry, material));
-  const ray = new THREE.Raycaster();
-  const hits: THREE.Intersection[] = [];
-  const across = new THREE.Vector3(0, 0, -1);
-  function width(x: number, y: number) {
-    ray.ray.origin.set(x, y, 1);
-    ray.ray.direction.copy(across);
-    hits.length = 0;
-    ray.intersectObjects(surface, false, hits);
-    return hits.length ? hits[0].point.z : 0;
-  }
+  const surface = [barrel(), right, left.clone().scale(1, 1, -1)];
+  const across = createAxisProbe(surface, new THREE.Vector3(0, 0, -1)),
+    down = createAxisProbe(surface, new THREE.Vector3(0, -1, 0));
+  const width = (x: number, y: number) => across(x, y, 1)?.z ?? 0;
   // Only the top profile and half-width are specified. The underside
   // is fitted below, using the same cross-section on both sides.
   const quarter = 6,
@@ -555,13 +549,7 @@ function cutSaddle() {
   // the welt. The cantle turns up at the back, with a narrow channel
   // above the spine and weight on the panels to either side.
   const leather = seat.getAttribute("position");
-  ray.ray.direction.set(0, -1, 0);
-  function backHeight(x: number, z: number) {
-    ray.ray.origin.set(x, 2, Math.max(z, 0.0001));
-    hits.length = 0;
-    ray.intersectObjects(surface, false, hits);
-    return hits[0].point.y;
-  }
+  const backHeight = (x: number, z: number) => down(x, 2, Math.max(z, 0.0001))!.y;
   for (let row = 0; row < leather.count; row += sides) {
     const x = leather.getX(row);
     const cantle = 1 - THREE.MathUtils.smoothstep(x, -0.405, -0.35);
@@ -589,7 +577,7 @@ function cutSaddle() {
       }
     }
   }
-  seat.computeVertexNormals();
+  computeVertexNormals(seat);
   // Raised welt around the cantle. Sample the seat itself so both sides
   // continue to agree with its rolled rear edge.
   const seatEdge: Point[] = [];
@@ -638,7 +626,7 @@ function cutSaddle() {
     flap.attributes.uv.setXY(i, 8 + 0.31 * u, t * 0.23);
     p.setXYZ(i, x, y, z);
   }
-  flap.computeVertexNormals();
+  computeVertexNormals(flap);
   // The bound edge follows the cut of the skirt. Reuse the same sampled
   // edge for both sides so the thin leather reads edge-on in a pan.
   const rim: Point[] = [];
@@ -651,8 +639,7 @@ function cutSaddle() {
   const cloth = looseHem(mergeGeometries([left, right]));
   saddleContact(cloth, seat, flap);
   left.dispose();
-  surface.forEach(piece => piece.geometry.dispose());
-  material.dispose();
+  surface.forEach(piece => piece.dispose());
   return { seat, welt, flap, binding, cloth, ...racingStirrup() };
 }
 let saddlePattern: ReturnType<typeof cutSaddle> | undefined;

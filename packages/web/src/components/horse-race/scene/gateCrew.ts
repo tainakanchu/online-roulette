@@ -1,12 +1,13 @@
 import * as THREE from "three";
 import { retainStaffPortraits } from "./staffPortraits";
 import { GateAttendants } from "./gateAttendants";
+import { loadRacePhoto } from "./racePhotos";
 
 /** Four original views of racecourse staff. Scale is in metres, independent of
  * the legacy flag-pole asset. The same alpha mask cuts the sun shadow. */
 export function createGateCrew() {
   const portraits = retainStaffPortraits();
-  const atlas = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/race/gate-crew.webp`);
+  const atlas = loadRacePhoto("gate-crew");
   atlas.colorSpace = THREE.SRGBColorSpace;
   atlas.anisotropy = 4;
   const geometry = new THREE.PlaneGeometry(0.88, 1.77).translate(0, 0.885, 0);

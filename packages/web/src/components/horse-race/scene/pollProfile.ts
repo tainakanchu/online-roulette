@@ -12,9 +12,8 @@ const c = Math.cos(NECK_ANGLE),
   s = Math.sin(NECK_ANGLE);
 const profiles = new WeakMap<THREE.BufferGeometry, THREE.DataTexture>();
 
-export function pollProfile(geometry: THREE.BufferGeometry) {
-  const existing = profiles.get(geometry);
-  if (existing) return existing;
+/** The texels of the map. For the authored skin a worker samples them along with the sculpt. */
+export function samplePoll(geometry: THREE.BufferGeometry) {
   const n = geometry.getAttribute("normal");
   const uv = geometry.getAttribute("neckProjection");
   const data = new Uint8Array(SIZE * SIZE * 8);
@@ -56,14 +55,18 @@ export function pollProfile(geometry: THREE.BufferGeometry) {
     const sum = underside[x - 2] + underside[x - 1] + underside[x] + underside[x + 1] + underside[x + 2];
     data[(SIZE * SIZE + x) * 4 + 3] = Math.round((255 * sum) / 5);
   }
-  const map = new THREE.DataTexture(data, SIZE, SIZE * 2);
+  return data;
+}
+
+export function pollProfile(geometry: THREE.BufferGeometry, texels?: Uint8Array<ArrayBuffer>) {
+  const existing = profiles.get(geometry);
+  if (existing) return existing;
+  const map = new THREE.DataTexture(texels ?? samplePoll(geometry), SIZE, SIZE * 2);
   map.magFilter = map.minFilter = THREE.LinearFilter;
   map.needsUpdate = true;
   profiles.set(geometry, map);
-  geometry.addEventListener("dispose", () => {
-    profiles.delete(geometry);
-    map.dispose();
-  });
+  // The skins return with the next scene. Keep the map for it, instead of stopping to sample the neck once more.
+  geometry.addEventListener("dispose", () => map.dispose());
   return map;
 }
 

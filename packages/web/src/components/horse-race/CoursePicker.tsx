@@ -1,5 +1,6 @@
 import type { FC } from "react";
 import { useTranslation } from "react-i18next";
+import { parseQualityMode, QUALITY_MODES, type QualityMode } from "../../utils/raceQuality";
 import { parseWindPreset, WIND_PRESETS, type WindPreset } from "../../utils/raceWind";
 import { TRACK_GOINGS, TRACK_SURFACES, type TrackGoing, type TrackSurface } from "../../utils/raceCourse";
 
@@ -11,9 +12,13 @@ interface CoursePickerProps {
   onSurfaceChange: (surface: TrackSurface) => void;
   onGoingChange: (going: TrackGoing) => void;
   disabled: boolean;
+  qualityMode: QualityMode;
+  onQualityChange: (mode: QualityMode) => void;
+  /** 画質はレース中でも変えられるので、コースとは別に止める */
+  qualityDisabled: boolean;
 }
 
-/** コース（芝・ダート）と馬場状態（良〜不良）の選択 */
+/** コース（芝・ダート）・馬場状態（良〜不良）・風と、画質の選択 */
 export const CoursePicker: FC<CoursePickerProps> = ({
   surface,
   going,
@@ -22,6 +27,9 @@ export const CoursePicker: FC<CoursePickerProps> = ({
   onSurfaceChange,
   onGoingChange,
   disabled,
+  qualityMode,
+  onQualityChange,
+  qualityDisabled,
 }) => {
   const { t } = useTranslation();
 
@@ -60,7 +68,7 @@ export const CoursePicker: FC<CoursePickerProps> = ({
       <label className="race-course-group">
         <span className="race-course-label">{t("race.course.windLabel")}</span>
         <select
-          className="race-wind-select"
+          className="race-course-select race-wind-select"
           value={windPreset}
           disabled={disabled}
           onChange={event => onWindChange(parseWindPreset(event.target.value))}
@@ -68,6 +76,21 @@ export const CoursePicker: FC<CoursePickerProps> = ({
           {WIND_PRESETS.map(preset => (
             <option key={preset} value={preset}>
               {t(`race.course.windOptions.${preset}`)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="race-course-group">
+        <span className="race-course-label">{t("race.course.qualityLabel")}</span>
+        <select
+          className="race-course-select race-quality-select"
+          value={qualityMode}
+          disabled={qualityDisabled}
+          onChange={event => onQualityChange(parseQualityMode(event.target.value) ?? "auto")}
+        >
+          {QUALITY_MODES.map(mode => (
+            <option key={mode} value={mode}>
+              {t(`race.course.qualityOptions.${mode}`)}
             </option>
           ))}
         </select>

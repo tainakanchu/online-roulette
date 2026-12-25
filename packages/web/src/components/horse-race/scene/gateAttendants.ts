@@ -5,6 +5,7 @@ import { attendantUniform } from "./gateUniform";
 import { dressAttendant, elbowX } from "./gateGuide";
 import { portraitLandmarks } from "./portraitLandmarks";
 import { GateWalk } from "./gateWalk";
+import { computeVertexNormals } from "./vertexNormals";
 
 // Cross sections on each 256 x 512 tile, measured from the upper left.
 // The final coordinate is the half-depth in metres. Separate leg volumes
@@ -272,7 +273,7 @@ export class GateAttendants extends THREE.SkinnedMesh<THREE.BufferGeometry, THRE
       .setAttribute("color", new THREE.Float32BufferAttribute(colors, 3))
       .setAttribute("skinIndex", new THREE.Uint16BufferAttribute(boneIds, 4))
       .setAttribute("skinWeight", new THREE.Float32BufferAttribute(weights, 4));
-    this.geometry.computeVertexNormals();
+    computeVertexNormals(this.geometry);
     this.add(root);
     this.bind(new THREE.Skeleton(bones));
     this.castShadow = this.receiveShadow = true;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { FACE_SIDES } from "./jockeyFace";
 import type { JockeyPoseInput } from "./jockeyPose";
+import { computeVertexNormals } from "./vertexNormals";
 
 /** Jaw opening, cheek tension, lid closure and gaze. The race clock can seek
  * backwards in a replay so no part of the expression depends on the last frame. */
@@ -141,7 +142,7 @@ export function croppedHair(seed: number, face: THREE.Mesh) {
     meridians[i] = column;
     uv.setX(i, 2 + u);
   }
-  crop.computeVertexNormals();
+  computeVertexNormals(crop);
   // The ends lie flat against the scalp. A normal computed across the
   // submerged row would darken the entire hairline like a rigid rim.
   const normal = crop.attributes.normal;
@@ -194,7 +195,7 @@ export function helmetCover(seed = 0) {
       z * radius * (0.119 + 0.004 * rise)
     );
   }
-  shell.computeVertexNormals();
+  computeVertexNormals(shell);
   // SphereGeometry splits the UVs along the back and at the pole. Blend
   // the duplicate vertices so they do not cast a false line of specular.
   const n = shell.getAttribute("normal");
@@ -249,7 +250,7 @@ export function helmetElastic() {
   const band = new THREE.BufferGeometry().setIndex(index);
   band.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
   band.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  band.computeVertexNormals();
+  computeVertexNormals(band);
   return band;
 }
 
@@ -318,7 +319,7 @@ export function riderWebbing(cut: StrapCut[], elastic = false) {
   band.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   band.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   band.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  band.computeVertexNormals();
+  computeVertexNormals(band);
   return band;
 }
 
@@ -357,7 +358,7 @@ export function goggleStud(radius: number) {
     p.setXYZ(i, radius * x, radius * y, radius * z * (0.11 + 0.52 * seat));
   }
   stud.setAttribute("color", dye);
-  stud.computeVertexNormals();
+  computeVertexNormals(stud);
   return stud;
 }
 
@@ -401,7 +402,7 @@ export function racingGoggle(side: number, fit = 0) {
       const depth = g === gasket ? 0 : 0.002 + 0.011 * (1 - u * u - (y / 0.032) ** 2);
       p.setXYZ(i, p.getX(i) + depth - 0.008 * u * u, y * rim + 0.004 * u + bridge, p.getZ(i));
     }
-    g.computeVertexNormals();
+    computeVertexNormals(g);
   }
   return { lens, gasket, vent };
 }

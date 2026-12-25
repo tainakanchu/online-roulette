@@ -1,5 +1,6 @@
 import { type FC } from "react";
 import { useTranslation } from "react-i18next";
+import { preloadHorseRaceOnIntent } from "../utils/preloadHorseRace";
 
 export type AppMode = "roulette" | "grouping" | "battle" | "horseRace" | "pachinko";
 
@@ -28,6 +29,9 @@ export const ModeSwitcher: FC<ModeSwitcherProps> = ({ mode, onChange, disabled =
           type="button"
           className={`mode-switcher-tab ${mode === tab.mode ? "active" : ""}`}
           onClick={() => onChange(tab.mode)}
+          // 押せない間も、ポインターが通れば届く。ルーレットが回っている間に読み込むと、アニメーションが引っかかる
+          onPointerEnter={tab.mode === "horseRace" && !disabled ? preloadHorseRaceOnIntent : undefined}
+          onFocus={tab.mode === "horseRace" ? preloadHorseRaceOnIntent : undefined}
           disabled={disabled}
           aria-pressed={mode === tab.mode}
         >

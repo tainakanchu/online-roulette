@@ -19,6 +19,7 @@ vi.mock("../scene/RaceScene", () => ({
 }));
 
 const mockScene = {
+  opened: Promise.resolve(),
   setVision: vi.fn(),
   setPaddockEntries: vi.fn(),
   startRace: vi.fn(),

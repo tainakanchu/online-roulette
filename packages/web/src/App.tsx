@@ -5,7 +5,7 @@ import { RouletteResult } from "./components/RouletteResult";
 import { OptionEditor } from "./components/OptionEditor";
 import { ImageActions } from "./components/ImageActions";
 import { BattleMode } from "./components/BattleMode";
-import { HorseRaceMode } from "./components/horse-race/HorseRaceMode";
+import { LazyHorseRaceMode } from "./components/horse-race/LazyHorseRaceMode";
 import { PachinkoMode } from "./components/pachinko/PachinkoMode";
 import { RealRoulette } from "./components/real-roulette/RealRoulette";
 import { WheelStyleToggle } from "./components/WheelStyleToggle";
@@ -26,6 +26,7 @@ import { useGroupDivision } from "./hooks/useGroupDivision";
 import { readLocalStorage, writeLocalStorage } from "./utils/localStorage";
 import { QUERY_KEYS, readQueryParam, writeQueryParams } from "./utils/urlQuery";
 import { canvasToBlob } from "./utils/imageUtils";
+import { preloadHorseRace } from "./utils/preloadHorseRace";
 import { readInitialWheelStyle, WHEEL_STYLE_STORAGE_KEY, wheelStyleQuery, type WheelStyle } from "./utils/wheelStyle";
 
 // スタイルのインポート
@@ -57,6 +58,9 @@ const parseMode = (value: string | null): AppMode | null => APP_MODES.find(mode 
 // URL クエリを優先し、なければ前回のモードを使う
 const readInitialMode = (): AppMode =>
   parseMode(readQueryParam(QUERY_KEYS.mode)) ?? parseMode(readLocalStorage(MODE_STORAGE_KEY)) ?? "roulette";
+
+// 競馬モードで開くときは、描画を待たずに取りに行く
+if (readInitialMode() === "horseRace") preloadHorseRace();
 
 function App() {
   const { t } = useTranslation();
@@ -296,7 +300,7 @@ function App() {
         {mode === "battle" && <BattleMode options={options} onFinish={handleBattleFinish} onNotify={showSnackbar} />}
 
         {mode === "horseRace" && (
-          <HorseRaceMode options={options} onFinish={handleBattleFinish} onNotify={showSnackbar} />
+          <LazyHorseRaceMode options={options} onFinish={handleBattleFinish} onNotify={showSnackbar} />
         )}
 
         {mode === "pachinko" && (

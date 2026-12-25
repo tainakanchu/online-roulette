@@ -1,7 +1,5 @@
-import * as THREE from "three";
-
 /**
- * ドバト（灰色の鳩）の羽毛質感用 3D プロシージャルテクスチャ（Data3DTexture）。
+ * ドバト（灰色の鳩）の羽毛質感用 3D プロシージャルテクスチャの中身。Worker でも作るので three.js には触れない。
  *
  * 【用途】
  * 競馬ゲームのコース上にいるドバトの羽毛の微細な質感を表現するためのソリッドテクスチャ。
@@ -57,10 +55,10 @@ interface EvaluatedFeather {
 }
 
 /**
- * ドバトの羽毛ディテール用 3D テクスチャ（Data3DTexture）を生成する。
+ * ドバトの羽毛ディテール用 3D テクスチャのボクセルを生成する。
  * 48x48x48 ボクセル、RGBA8、3 軸完全周期（シームレス）。
  */
-export const createPigeonFeatherDetail = (): THREE.Data3DTexture => {
+export const createPigeonFeatherDetail = (): Uint8Array<ArrayBuffer> => {
   const rng = createSeededRandom(12345);
   const cellJitter = new Float32Array(CELLS * CELLS * CELLS);
   for (let i = 0; i < cellJitter.length; i += 1) {
@@ -202,18 +200,5 @@ export const createPigeonFeatherDetail = (): THREE.Data3DTexture => {
     }
   }
 
-  const texture = new THREE.Data3DTexture(data, SIZE, SIZE, SIZE);
-  texture.format = THREE.RGBAFormat;
-  texture.type = THREE.UnsignedByteType;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.wrapR = THREE.RepeatWrapping;
-  texture.magFilter = THREE.LinearFilter;
-  // 遠距離でのモアレ・ちらつきを防ぐため、WebGL2 の gl.generateMipmap(TEXTURE_3D) を利用したミップマップを有効化
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.colorSpace = THREE.NoColorSpace;
-  texture.needsUpdate = true;
-
-  return texture;
+  return data;
 };

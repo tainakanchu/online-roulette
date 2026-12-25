@@ -32,7 +32,7 @@ export class FinishRider {
       this.reinHands[i].z += (i === 0 ? -0.009 : 0.009) * handoff;
     }
     this.mane.pose(this.neck, this.rider.hands);
-    this.reins.pose(this.neck, this.horseHead, this.reinHands);
+    this.reins.hold(this.neck, this.horseHead, this.reinHands);
   }
 
   salute(seconds: number) {

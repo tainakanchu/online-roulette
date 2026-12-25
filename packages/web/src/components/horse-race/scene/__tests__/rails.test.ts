@@ -1,7 +1,7 @@
 import { expect, it, vi } from "vitest";
 import * as THREE from "three";
 import { takeNode } from "../models";
-import { createModelRails } from "../rails";
+import { createModelRails, releaseRailDetail } from "../rails";
 import { createCourseUniforms } from "../surfaceCommon";
 
 vi.mock("../models", () => ({ takeNode: vi.fn() }));
@@ -143,6 +143,27 @@ it("keeps the fittings centred on the inner and outer pipes and shares the weath
       }
     }
     expect(volumes.size).toBe(1);
+
+    // Changing the distance rebuilds the rails, but not their weathering.
+    const [volume] = volumes as Set<THREE.Data3DTexture>;
+    const released = vi.fn();
+    volume.addEventListener("dispose", released);
+    rails.dispose();
+    const rebuilt = createModelRails(
+      {} as Parameters<typeof createModelRails>[0],
+      uniforms,
+      { inner: [matrix], outer: [matrix] },
+      () => 0,
+      atlas
+    );
+    const paint = rebuilt.group.children.find(
+      mesh => mesh instanceof THREE.InstancedMesh && mesh.geometry.hasAttribute("aTube")
+    );
+    expect(inspectMaterial(paint as THREE.InstancedMesh).uRailDetail.value).toBe(volume);
+    rebuilt.dispose();
+    expect(released).not.toHaveBeenCalled();
+    releaseRailDetail();
+    expect(released).toHaveBeenCalledTimes(1);
   } finally {
     rails.dispose();
     atlas.dispose();

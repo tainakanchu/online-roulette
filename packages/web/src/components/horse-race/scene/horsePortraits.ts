@@ -4,6 +4,7 @@ import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
 import { EYE, maneTexture } from "./horseAnatomy";
 import type { CoatUniforms } from "./horseCoat";
 import { COURSE_REFLECTION } from "./courseReflection";
+import { loadRacePhoto } from "./racePhotos";
 
 /** All runners share the mane and portrait maps. The coat renders while the photographs load. */
 let users = 0;
@@ -12,9 +13,8 @@ let plates:
   | undefined;
 export function acquirePortraits() {
   if (!plates) {
-    const loader = new THREE.TextureLoader();
     const get = (name: string) => {
-      const map = loader.load(`${import.meta.env.BASE_URL}textures/race/${name}.webp`);
+      const map = loadRacePhoto(name);
       map.colorSpace = THREE.SRGBColorSpace;
       map.anisotropy = 8;
       return map;

@@ -752,6 +752,7 @@ class StampPool {
   private readonly launch: THREE.InstancedBufferAttribute;
   private readonly velocity: THREE.InstancedBufferAttribute;
   private readonly particle: THREE.InstancedBufferAttribute;
+  private readonly stamps: THREE.InstancedBufferAttribute[];
   private cursor = 0;
   private expiresAt = 0;
   private nextSweep = 0;
@@ -773,6 +774,7 @@ class StampPool {
     this.launch = attribute("launch", 4);
     this.velocity = attribute("velocity", 4);
     this.particle = attribute("particle", 4);
+    this.stamps = [this.launch, this.velocity, this.particle];
     this.mesh = new THREE.Mesh(geometry, material);
     this.mesh.frustumCulled = false;
     this.reset();
@@ -796,7 +798,14 @@ class StampPool {
     this.launch.setXYZW(i, x, y, z, t);
     this.velocity.setXYZW(i, vx, vy, vz, life);
     this.particle.setXYZW(i, seed, size, appearance, terrainRise);
-    this.launch.needsUpdate = this.velocity.needsUpdate = this.particle.needsUpdate = true;
+    for (const data of this.stamps) {
+      // A strike fills consecutive slots. Extend one range instead of keeping
+      // one per slot. While nothing is drawn, it can only grow by one per lap.
+      const last = data.updateRanges.at(-1);
+      if (last && last.start + last.count === 4 * i) last.count += 4;
+      else data.addUpdateRange(4 * i, 4);
+      data.needsUpdate = true;
+    }
     this.mesh.geometry.instanceCount = Math.max(this.mesh.geometry.instanceCount, i + 1);
     this.mesh.visible = true;
     this.expiresAt = Math.max(this.expiresAt, t + life);
@@ -824,7 +833,11 @@ class StampPool {
     }
     if (write < count) {
       this.mesh.geometry.instanceCount = this.cursor = write;
-      this.launch.needsUpdate = this.velocity.needsUpdate = this.particle.needsUpdate = true;
+      for (const data of this.stamps) {
+        data.clearUpdateRanges();
+        data.addUpdateRange(0, 4 * write);
+        data.needsUpdate = true;
+      }
     }
   }
 

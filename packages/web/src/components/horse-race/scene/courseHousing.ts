@@ -9,6 +9,7 @@ import {
   vergeGardens,
 } from "./courseBoundary";
 import { racePlantings } from "./infieldLayout";
+import { computeVertexNormals } from "./vertexNormals";
 
 // One sheet for the street seen through the trees behind the start. Each
 // cell covers a storey or one roof slope. The mip chain filters the seams
@@ -651,7 +652,7 @@ export function courseHousingGeometry() {
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  geometry.computeVertexNormals();
+  computeVertexNormals(geometry);
   return geometry;
 }
 

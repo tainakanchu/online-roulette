@@ -164,17 +164,20 @@ const SAND = /* glsl */ `
   puddle *= 1.0 - fringe;
 `;
 
-export function createDirtMaterial(
+/** Gives way between its textures, as each of them takes long. */
+export function* createDirtMaterial(
   uniforms: CourseUniforms,
   options: {
     detail: THREE.Texture;
     trackHalfWidth: number;
     wetMirror: WetMirror;
   }
-) {
+): Generator<void, THREE.MeshStandardMaterial> {
   const material = new THREE.MeshStandardMaterial({ map: options.detail, roughness: 0.95 });
   const grains = createSandRelief();
+  yield;
   const wear = createSandWear();
+  yield;
   const harrow = createSandHarrow();
   material.addEventListener("dispose", () => {
     grains.dispose();

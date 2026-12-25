@@ -30,6 +30,8 @@ export const useConfetti = () => {
   const fire = useCallback((from: "center" | "sides" = "center") => {
     const canvas = canvasRef.current;
     if (!canvas || !canvas.parentElement) return;
+    // 全画面の要素（競馬の中継など）に隠れて見えない間は、噴き上げない
+    if (document.fullscreenElement && !document.fullscreenElement.contains(canvas)) return;
 
     const width = canvas.parentElement.clientWidth;
     const height = canvas.parentElement.clientHeight;

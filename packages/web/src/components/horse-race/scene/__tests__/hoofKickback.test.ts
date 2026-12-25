@@ -479,3 +479,56 @@ it("recycles expired pieces during a continuous gallop without losing the next k
   }
   fx.dispose();
 });
+
+it("sends every stamp to the GPU, but only the slots that have changed", () => {
+  const fx = kickback();
+  const pools = fx.points.children as THREE.Mesh<THREE.InstancedBufferGeometry>[];
+  const lanes = pools.flatMap(({ geometry }) =>
+    ["launch", "velocity", "particle"].map(name => {
+      const data = geometry.getAttribute(name) as THREE.InstancedBufferAttribute;
+      return { geometry, data, gpu: data.array.slice(), version: data.version };
+    })
+  );
+  let sent = 0;
+  // What WebGLAttributes does with an attribute before it is drawn.
+  function draw() {
+    for (const lane of lanes) {
+      const { data, gpu, geometry } = lane;
+      if (data.version !== lane.version) {
+        expect(data.updateRanges.length).toBeGreaterThan(0);
+        for (const { start, count } of data.updateRanges) {
+          gpu.set(data.array.subarray(start, start + count), start);
+          sent += count;
+        }
+        data.clearUpdateRanges();
+        lane.version = data.version;
+      }
+      const live = 4 * geometry.instanceCount;
+      expect(gpu.subarray(0, live)).toEqual(data.array.subarray(0, live));
+    }
+  }
+  fx.setStyle("dirt", 1);
+  let strikes = 0;
+  const gallop = (frames: number, drawn: boolean) => {
+    for (let i = 0; i < frames; i++) {
+      for (let k = 0; k < 1 + (i % 3); k++, strikes++) {
+        fx.land(i, 0, k, 17, 1, 0, 0, "dirt");
+        fx.emit(i, 0, k, 17, 1, 0, "dirt");
+      }
+      fx.update(1 / 60);
+      if (drawn) draw();
+    }
+  };
+  // Long enough for every pool to wrap round several times.
+  gallop(400, true);
+  // 18 stamps per strike on wet sand, besides the periodic sweep of the settled grit.
+  expect(sent / strikes).toBeLessThan(3 * 4 * 18 * 8);
+  expect(sent / strikes).toBeLessThan(0.1 * 3 * 4 * (1152 + 384 + 384 + 80));
+  // The race goes on behind the news studio. Nothing is uploaded there, and nothing may pile up.
+  gallop(1200, false);
+  for (const { data } of lanes) expect(data.updateRanges.length).toBeLessThan(60);
+  draw();
+  fx.reset();
+  gallop(30, true);
+  fx.dispose();
+});

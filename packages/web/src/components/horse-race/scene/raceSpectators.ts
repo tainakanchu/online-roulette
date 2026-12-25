@@ -7,7 +7,7 @@ import { raceViewerShape, stance, viewerFoot } from "./raceViewerShape";
 import { createSceneryShade } from "./sceneryShade";
 import { STANDS, standShadeMargin } from "./standCanopy";
 import { CROWD_LIGHT_VERTEX } from "./crowdLight";
-import { cullStaticBatch } from "./staticBatch";
+import { cullInstances } from "./instanceCulling";
 import {
   assignRaceLooks,
   gestures,
@@ -19,6 +19,7 @@ import {
 } from "./spectatorMotion";
 import type { CrowdUniforms } from "./stands";
 import type { CourseUniforms } from "./surfaceCommon";
+import { loadRacePhoto } from "./racePhotos";
 
 const outerwear = [
   ...coats,
@@ -1092,28 +1093,30 @@ function makeViewerMaterial(
   return material;
 }
 
-export function createRaceViewers(
+/** Gives way after every gesture. `own` keeps what has to be disposed, even if the rest is never built. */
+export function* createRaceViewers(
   viewers: RaceViewer[],
   atlas: THREE.Texture,
   uniforms: RaceCrowd,
   apronY: number,
+  own: <T extends { dispose(): void }>(item: T) => T,
   infield: RaceViewer[] = []
 ) {
   const group = new THREE.Group();
-  const resources: { dispose(): void }[] = [];
-  const portraits = retainStaffPortraits();
-  const supporters = new THREE.TextureLoader().load(
-    `${import.meta.env.BASE_URL}textures/race/stand-supporter-faces.webp`
-  );
+  const portraits = own(retainStaffPortraits());
+  const supporters = own(loadRacePhoto("stand-supporter-faces"));
   supporters.colorSpace = THREE.SRGBColorSpace;
   supporters.anisotropy = 4;
-  resources.push(portraits, supporters);
-  const material = makeViewerMaterial(atlas, portraits.map, supporters, uniforms);
-  const shadow = createSceneryShade((viewers.length + infield.length) * 3, 0.78);
+  const material = own(makeViewerMaterial(atlas, portraits.map, supporters, uniforms));
+  const shadow = own(createSceneryShade((viewers.length + infield.length) * 3, 0.78));
   const shade = new THREE.Object3D();
   const shape = new THREE.Object3D(),
     tint = new THREE.Color();
-  const updates: (() => void)[] = [];
+  const motion: THREE.InstancedBufferAttribute[] = [];
+  // Only the viewers in the frame are posed, as a camera comes to draw them.
+  // Hold the moment of the update until then: the clock of the finish moves
+  // on in between, and a second camera must find everyone in the same pose.
+  const moment = { time: 0, leadX: 0, leadZ: 0, excitement: 0, finish: 0 };
   const batches: THREE.InstancedMesh[] = [];
   const infieldBatches: THREE.InstancedMesh[] = [];
   let seed = 1806,
@@ -1193,29 +1196,27 @@ export function createRaceViewers(
         shadow.setMatrixAt(count++, shade.matrix);
       }
     });
-    const field = uniforms.uField.value;
-    updates.push(() => {
-      for (let i = 0; i < people.length; i++) {
-        sampleRaceViewer(
-          people[i],
-          uniforms.uTime.value,
-          field.x,
-          field.y,
-          uniforms.uAmp.value * 8.9,
-          uniforms.uFinishSeconds.value,
-          pose.array as Float32Array,
-          mood.array as Float32Array,
-          i * 4
-        );
-      }
-      pose.needsUpdate = mood.needsUpdate = true;
-    });
+    motion.push(pose, mood);
     mesh.computeBoundingSphere();
     mesh.boundingSphere!.radius += 0.65;
-    cullStaticBatch(mesh, 0.8);
+    // A photographer's lens swings up to 0.59 m clear of the resting pose.
+    cullInstances(mesh, 0.8, i => {
+      sampleRaceViewer(
+        people[i],
+        moment.time,
+        moment.leadX,
+        moment.leadZ,
+        moment.excitement,
+        moment.finish,
+        pose.array as Float32Array,
+        mood.array as Float32Array,
+        i * 4
+      );
+    });
     group.add(mesh);
     (people[0].infield ? infieldBatches : batches).push(mesh);
-    resources.push(geometry, mesh);
+    own(geometry);
+    own(mesh);
   }
   // Share geometry and textures across the course. Keep the two sides'
   // bounds, nearest neighbours, and lighting grids independent.
@@ -1231,19 +1232,22 @@ export function createRaceViewers(
         else sections.set(slot, [viewer]);
       }
       for (const people of sections.values()) sector(people, style, looks);
+      yield;
     }
   }
   group.add(shadow);
-  resources.push(material, shadow);
   return {
     group,
     batches,
     infieldBatches,
     update() {
-      for (const update of updates) update();
-    },
-    dispose() {
-      for (const resource of resources) resource.dispose();
+      const { uTime, uField, uAmp, uFinishSeconds } = uniforms;
+      moment.time = uTime.value;
+      moment.leadX = uField.value.x;
+      moment.leadZ = uField.value.y;
+      moment.excitement = uAmp.value * 8.9;
+      moment.finish = uFinishSeconds.value;
+      for (const attribute of motion) attribute.needsUpdate = true;
     },
   };
 }

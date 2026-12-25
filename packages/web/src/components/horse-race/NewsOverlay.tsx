@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { drawNews, type RecorderNews } from "./recorderNews";
+import { drawNews, newsMotionKey, type RecorderNews } from "./recorderNews";
 
 export const NewsOverlay = ({ news, onSkip }: { news: RecorderNews; onSkip: () => void }) => {
   const { t } = useTranslation();
@@ -11,6 +11,7 @@ export const NewsOverlay = ({ news, onSkip }: { news: RecorderNews; onSkip: () =
     if (!canvas || !ctx) return;
     let frame = 0;
     let lastFrame = -Infinity;
+    let drawn = "";
     const draw = (now: number) => {
       frame = requestAnimationFrame(draw);
       if (now - lastFrame < 30) return;
@@ -19,6 +20,10 @@ export const NewsOverlay = ({ news, onSkip }: { news: RecorderNews; onSkip: () =
       const width = Math.round(canvas.clientWidth * ratio);
       const height = Math.round(canvas.clientHeight * ratio);
       if (!width || !height) return;
+      // 静止している間まで、画面いっぱいのキャンバスを描き直して送らない
+      const picture = `${width}x${height} ${newsMotionKey(news, now)}`;
+      if (picture === drawn) return;
+      drawn = picture;
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       ctx.clearRect(0, 0, width, height);

@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import type { GroundContact } from "./groundContact";
+import { PatchedMap } from "./patchedMap";
 
 // The translucent contact mesh shades the ground and the grass. Project
 // the same footprints into a 32 m patch to flatten stems under the hooves.
@@ -24,12 +25,9 @@ export class TurfContact {
   }));
   private nextPrint = 0;
   private lastTime = -Infinity;
-  readonly texture = new THREE.DataTexture(this.data, SIZE, SIZE, THREE.RedFormat);
+  private readonly map = new PatchedMap(this.data, SIZE, THREE.RedFormat);
+  readonly texture = this.map.texture;
   readonly transform = new THREE.Vector3(0, 0, SCALE / SIZE);
-
-  constructor() {
-    this.texture.minFilter = this.texture.magFilter = THREE.LinearFilter;
-  }
 
   update(contact: GroundContact, x: number, z: number, time: number) {
     const { mesh } = contact;
@@ -55,7 +53,7 @@ export class TurfContact {
     const oz = SIZE / 2 - Math.round(z * SCALE);
     this.transform.set(ox / SIZE, oz / SIZE, SCALE / SIZE);
     const strength = mesh.geometry.getAttribute("strength");
-    this.data.fill(0);
+    this.map.clear();
     if (!mesh.count || time < this.lastTime || time - this.lastTime >= RECOVERY_SECONDS) {
       for (const print of this.prints) print.time = -Infinity;
     }
@@ -94,7 +92,10 @@ export class TurfContact {
       // Barrel occlusion and airborne hooves never leave a lasting bend.
       if (pressure > 0.76) this.remember(px, pz, ax, az, bx, bz, pressure, time);
     }
-    this.texture.needsUpdate = true;
+  }
+
+  upload(renderer: THREE.WebGLRenderer) {
+    this.map.upload(renderer);
   }
 
   private remember(
@@ -146,6 +147,7 @@ export class TurfContact {
     // Fade the last two metres, leaving an empty texel at the clamped edge.
     const weight = pressure * THREE.MathUtils.smoothstep(Math.min(cx, cz, SIZE - cx, SIZE - cz), 0, SCALE * 2);
     if (weight <= 0) return;
+    this.map.cover(x0, z0, x1, z1);
     for (let v = z0; v <= z1; v++) {
       const xTerm = (v - cz) * bx,
         zTerm = (v - cz) * ax;

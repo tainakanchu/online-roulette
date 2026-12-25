@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { contour } from "./horseAnatomy";
 import { BREECHES_SIDES, JACKET_HEM } from "./jockeyBreeches";
+import { computeVertexNormals } from "./vertexNormals";
 
 // The torso and trousers share a hem. Leave that boundary alone and cut a
 // six-by-six patch in each upper side panel. Its perimeter is the armhole.
@@ -243,7 +244,7 @@ export function cutJacket(seed: number) {
       loose.setXYZ(j, position.getX(j), position.getY(j), position.getZ(j));
     }
   }
-  jacket.computeVertexNormals();
+  computeVertexNormals(jacket);
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i),
       y = position.getY(i),
@@ -263,11 +264,11 @@ export function cutJacket(seed: number) {
   jacket.morphAttributes.position = [loose, ...waves, leeward];
   jacket.morphAttributes.normal = jacket.morphAttributes.position.map(shape => {
     jacket.setAttribute("position", shape);
-    jacket.computeVertexNormals();
+    computeVertexNormals(jacket);
     return normal.clone();
   });
   jacket.setAttribute("position", position);
-  jacket.computeVertexNormals();
+  computeVertexNormals(jacket);
   layWarp(jacket, BREECHES_SIDES);
   return jacket;
 }
@@ -342,7 +343,7 @@ export function sewSleeve(torso: THREE.Mesh, sleeve: THREE.BufferGeometry, chest
       arm.setXYZ(row * SLEEVE_SIDES + i, p.x, p.y, p.z);
     }
   }
-  sleeve.computeVertexNormals();
+  computeVertexNormals(sleeve);
   // The sleeve head is cut slightly longer than the armhole. Take up
   // that length in shallow pleats opening towards the outer deltoid.
   // Keep the sewn edge and the more tightly cut underarm smooth.
@@ -365,7 +366,7 @@ export function sewSleeve(torso: THREE.Mesh, sleeve: THREE.BufferGeometry, chest
       arm.setXYZ(i, p.x, p.y, p.z);
     }
   }
-  sleeve.computeVertexNormals();
+  computeVertexNormals(sleeve);
 }
 
 /** Gather a little extra cloth on the outside of the upper arm as the
@@ -427,8 +428,8 @@ export function gatherSleeve(sleeve: THREE.BufferGeometry, side: number, seed: n
     p.addScaledVector(n, 0.01 * loose * Math.tanh(slack));
     target.setXYZ(i, p.x, p.y, p.z);
   }
-  sleeve.computeVertexNormals();
-  bent.computeVertexNormals();
+  computeVertexNormals(sleeve);
+  computeVertexNormals(bent);
   sleeve.morphAttributes.position = [target];
   sleeve.morphAttributes.normal = [bent.attributes.normal];
   bent.dispose();

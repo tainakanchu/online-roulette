@@ -49,9 +49,10 @@ import { loadModel, takeNode, type ModelNode, type ModelPart } from "./models";
 import { createConcreteMaterial } from "./props";
 import { createRustyMetalMaterial } from "./rust";
 import { BUMP_GLSL, COURSE_UNIFORMS_GLSL, SKY_GLSL, type CourseUniforms } from "./surfaceCommon";
+import { cullByFootprint, cullRow, cullStretches } from "./viewCulling";
 
 // コース全般の備品・車両・植栽・係員（JRA の競馬場で見かけるもの）。
-// Blender で作った public/models/course-extras.glb のノードを、シーン側のマテリアルに差し替えて置く。
+// Blender で作った course-extras.glb のノードを、シーン側のマテリアルに差し替えて置く。
 // 同じノードを何か所にも置くので、マテリアルごとに InstancedMesh にまとめる（置く数が増えても描画の呼び出しは増えない）。
 // glb のノードは +X が前（車両の進行方向・人の向き）、原点は接地面の中心。
 //
@@ -683,11 +684,6 @@ export class CourseExtras {
   /** 物理エンジンで布を動かす旗。物理エンジンを読み込むまでは null で、旗は頂点シェーダーでなびかせる */
   private clothFlags: ClothFlags | null = null;
 
-  /** 生垣の葉の 3D テクスチャ（パドックの植え込みでも同じものを使う） */
-  get foliage() {
-    return this.textures.foliage;
-  }
-
   private readonly crew = createGateCrew();
   private gateAttendants?: ReturnType<typeof this.crew.attendants>;
   private readonly flowers = [
@@ -711,9 +707,15 @@ export class CourseExtras {
       }
       this.radii.set(name, Math.hypot(Math.max(-bounds.min.x, bounds.max.x), Math.max(-bounds.min.z, bounds.max.z)));
     }
+  }
+
+  /** 発走地点によらないものを、1 歩ずつ組む */
+  *build() {
+    yield;
     const fixedGroup = new THREE.Group();
     this.disposables.push(...this.addInstances(this.fixedPlacements(), fixedGroup));
-    const infield = this.track(createInfield(sceneryGroundY, uniforms, this.flowers[0].material.map));
+    yield;
+    const infield = this.track(createInfield(sceneryGroundY, this.uniforms, this.flowers[0].material.map));
     this.group.add(infield.group, fixedGroup, this.layoutGroup);
   }
 
@@ -1004,6 +1006,7 @@ export class CourseExtras {
       const isCrew = name === "StaffPerson" || name === "FlagPerson";
       if (isCrew) {
         const mesh = this.crew.batch(matrices);
+        cullByFootprint(mesh, 0.5); // They turn to the lens.
         target.add(mesh);
         created.push(mesh);
       }
@@ -1016,6 +1019,7 @@ export class CourseExtras {
           flowers.matrix.copy(matrix);
           // 掲示板に寄ったとき、逆光側の縁石と芝に葉のシルエットを残す。
           flowers.castShadow = flowers.receiveShadow = true;
+          cullByFootprint(flowers);
           target.add(flowers);
         });
       }
@@ -1033,7 +1037,8 @@ export class CourseExtras {
             seededRandom(731)
           );
           for (const batch of batches) {
-            cullStaticBatch(batch, 0.8);
+            if (batch.castShadow) cullStaticBatch(batch, 0.8);
+            else cullRow(batch, 0.8);
             target.add(batch);
             created.push(batch);
             if (batch.geometry !== part.geometry) created.push(batch.geometry);
@@ -1045,7 +1050,7 @@ export class CourseExtras {
           const leaves = new THREE.InstancedMesh(tips.geometry, tips.material, matrices.length);
           matrices.forEach((matrix, i) => leaves.setMatrixAt(i, matrix));
           leaves.receiveShadow = true;
-          cullStaticBatch(leaves, 0.8);
+          cullRow(leaves, 0.8);
           target.add(leaves);
           created.push(leaves);
         }
@@ -1060,6 +1065,7 @@ export class CourseExtras {
         mesh.castShadow = name !== "TunnelEntrance" && part.materialName !== "CabGlass";
         mesh.receiveShadow = true;
         if (name === "ShrubCluster") cullStaticBatch(mesh, 0.8);
+        else cullByFootprint(mesh);
         target.add(mesh);
         created.push(mesh);
       }
@@ -1068,6 +1074,7 @@ export class CourseExtras {
     if (shadows) {
       target.add(shadows);
       created.push(shadows.geometry, shadows.material);
+      cullStretches(shadows);
     }
     return created;
   }

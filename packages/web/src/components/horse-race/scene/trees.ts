@@ -1,9 +1,11 @@
 import * as THREE from "three";
-import { createCourseWoods } from "./courseWoods";
+import { createCourseWoods, CROWN_BOUNDS } from "./courseWoods";
 import { vergeGardens } from "./courseBoundary";
+import { cullByFootprint } from "./viewCulling";
 import { canopyExposure, createSceneryShade } from "./sceneryShade";
 import { COURSE_UNIFORMS_GLSL, WIND_GLSL, type CourseUniforms } from "./surfaceCommon";
 import { LEAF_EDGE_GLSL, TREE_CROWN_GLSL } from "./treeCrown";
+import { loadRacePhoto } from "./racePhotos";
 
 interface Area {
   x: number;
@@ -32,7 +34,7 @@ export function createBoundaryTrees(
 ) {
   const perimeter = new THREE.Group(),
     grove = new THREE.Group();
-  const atlas = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/race/trees.webp`);
+  const atlas = loadRacePhoto("trees");
   atlas.colorSpace = THREE.SRGBColorSpace;
   atlas.anisotropy = 4;
   const material = new THREE.MeshBasicMaterial({
@@ -149,6 +151,9 @@ export function createBoundaryTrees(
       );
     });
     batch.computeBoundingSphere();
+    geometry.boundingBox = CROWN_BOUNDS;
+    cullByFootprint(batch, 0.5);
+    cullByFootprint(shade);
     resources.push(batch, geometry, shade);
     destination.add(batch, shade);
   };

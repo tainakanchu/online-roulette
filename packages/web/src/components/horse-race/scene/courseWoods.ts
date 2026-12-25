@@ -4,6 +4,13 @@ import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
 import { canopyExposure } from "./sceneryShade";
 import { COURSE_UNIFORMS_GLSL, WIND_GLSL, type CourseUniforms } from "./surfaceCommon";
 import { LEAF_EDGE_GLSL, TREE_CROWN_GLSL } from "./treeCrown";
+import { cullRow } from "./viewCulling";
+
+/**
+ * Limits of a crown one unit wide and high, here and in the skyline of trees.ts. The card turns to face
+ * the lens, bulges towards it and gets the relief of TREE_CROWN_GLSL. Only the gusts come on top.
+ */
+export const CROWN_BOUNDS = new THREE.Box3(new THREE.Vector3(-0.7, -0.1, -0.7), new THREE.Vector3(0.7, 1.3, 0.7));
 
 // Each branch has a fixed position on the tree. Only the leafy sprays turn
 // towards the lens, so the structure has parallax in a travelling shot.
@@ -437,6 +444,12 @@ export function createCourseWoods(
   sprays.count = leaf;
   stems.computeBoundingSphere();
   sprays.computeBoundingSphere();
+  // Neighbouring crowns run through one another, at the far end of the course
+  // often at the same depth. Leave out what is not in the view, but never
+  // change the order of the rest.
+  crown.boundingBox = CROWN_BOUNDS;
+  cullRow(stems, 0);
+  cullRow(sprays, 1.5);
   group.add(stems, sprays);
   return {
     group,

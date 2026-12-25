@@ -142,3 +142,22 @@ it.each([1, 2.1])("勾配上で反転した生け垣の輪郭と日当たりが�
     leaves.dispose();
   }
 });
+
+it("刈り込んだ生け垣は影に写る物を持たないので影を描かず、障害の生け垣だけが影を落とす", () => {
+  const row = [0, 6, 12].map(x => new THREE.Matrix4().setPosition(x, 0, 0));
+  const source = new THREE.PlaneGeometry(6, 1.37, 20, 1).translate(0, 0.685, 0.6);
+  const body = new THREE.MeshStandardMaterial(),
+    leaves = new THREE.MeshStandardMaterial();
+  for (const jump of [false, true]) {
+    const batches = hedgeBatches(source, row, body, leaves, jump, () => 0.5);
+    for (const mesh of batches) {
+      expect(mesh.castShadow).toBe(jump && mesh.material === body);
+      expect(mesh.receiveShadow).toBe(true);
+      mesh.dispose();
+      mesh.geometry.dispose();
+    }
+  }
+  source.dispose();
+  leaves.dispose();
+  body.dispose();
+});

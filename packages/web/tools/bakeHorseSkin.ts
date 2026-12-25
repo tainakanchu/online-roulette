@@ -1,5 +1,6 @@
 // Run "pnpm exec tsx packages/web/tools/bakeHorseSkin.ts" from the repository root
-// after changing the horse anatomy. Geometry for each LOD uses the same joint indices.
+// after changing the horse anatomy, then compressModels.ts: the game reads the compressed copy.
+// Geometry for each LOD uses the same joint indices.
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { bakeHorseSkin } from "../src/components/horse-race/scene/thoroughbredSkin";
