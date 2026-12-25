@@ -26,6 +26,7 @@ import { cutJacket, fillJacket, gatherSleeve, sewSleeve, SLEEVE_SIDES } from "./
 import { centroidColors } from "./centroidColors";
 import { markBootLeather } from "./horseTack";
 import { JockeyArticulation, type JockeyPoseInput, type JockeySide } from "./jockeyPose";
+import { computeVertexNormals } from "./vertexNormals";
 
 type Point = [x: number, y: number, z: number];
 type Materials = Record<"trim" | "cap" | "breeches" | "boot" | "shaft" | "skin" | "lens", THREE.Material> & {
@@ -156,7 +157,7 @@ function articulatedCloth(
     }
   }
   // Sleeve normals are computed after fitting the cap to the jacket.
-  if (cut !== "sleeve") g.computeVertexNormals();
+  if (cut !== "sleeve") computeVertexNormals(g);
   g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(indices, 4));
   g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(weights, 4));
   return g;
@@ -419,7 +420,7 @@ function makeJacket(rig: JockeyArticulation, mat: Materials, mesh: MeshFactory, 
     }
     piece.geometry.setAttribute("color", pigment);
   }
-  collar.geometry.computeVertexNormals();
+  computeVertexNormals(collar.geometry);
   return torso;
 }
 
@@ -450,7 +451,7 @@ function earShape(side: number, features: THREE.Vector3) {
       0.011 * z + side * out * (relief - 0.0025 * x + 0.0015 * y) - side * (0.002 + 0.002 * features.y) * lobe
     );
   }
-  ear.computeVertexNormals();
+  computeVertexNormals(ear);
   return ear;
 }
 
@@ -594,7 +595,7 @@ function fitHead(rig: JockeyArticulation, mat: Materials, mesh: MeshFactory, see
     const root = THREE.MathUtils.smoothstep(brim.getX(i), 0.09, 0.17);
     brim.setY(i, brim.getY(i) + 0.005 - 0.023 * edge * edge + root * (0.0017 - 0.0042 * edge * edge));
   }
-  visor.geometry.computeVertexNormals();
+  computeVertexNormals(visor.geometry);
   visor.rotation.z = -0.018 - 0.014 * ((seed >>> 7) % 4);
   cap.rotation.z = -0.015;
   cap.scale.y = 0.935 + 0.054 * profile;
@@ -752,8 +753,14 @@ function fitHead(rig: JockeyArticulation, mat: Materials, mesh: MeshFactory, see
 }
 
 /** Four continuous limbs, driven by one palette per rider. The boots, helmet
- * and rein contacts stay fixed at their joints. */
-export function dressJockey(jockey: THREE.Group, mat: Materials, mesh: MeshFactory, seed = 0): JockeyRig {
+ * and rein contacts stay fixed at their joints. Gives way between the garments,
+ * as nobody sees the rider before the call to mount. */
+export function* dressJockey(
+  jockey: THREE.Group,
+  mat: Materials,
+  mesh: MeshFactory,
+  seed = 0
+): Generator<void, JockeyRig> {
   const rig = new JockeyArticulation(jockey, seed);
   rig.bones.push(rig.sides[0].grip, rig.sides[1].grip);
   // Cut the garments on a flexed rider. This keeps the crotch and sleeve folds
@@ -762,13 +769,17 @@ export function dressJockey(jockey: THREE.Group, mat: Materials, mesh: MeshFacto
   rig.pose({ phase: 0, speed: 11, effort: 0.45, bodyLift: 0, bodyPitch: 0, neckPitch: 0.78 });
   const torso = makeJacket(rig, mat, mesh, seed);
   const knees = shadeClothes(rig, torso, mat.silk, mat.breeches, mat.silk.pack);
+  yield;
   const expression = fitHead(rig, mat, mesh, seed);
   const glove = gloveLeather(mat.silk, rig, jockey);
   const fingers: number[][] = [];
-  const clothes = rig.sides.map(limb => {
+  const clothes: ReturnType<typeof fitClothes>[] = [];
+  for (const limb of rig.sides) {
+    yield;
     fingers.push(fitBootAndGlove(limb, mat, mesh, seed, glove));
-    return fitClothes(rig, limb, seed, torso);
-  });
+    clothes.push(fitClothes(rig, limb, seed, torso));
+  }
+  yield;
   jockey.updateWorldMatrix(true, true);
   const skeleton = new THREE.Skeleton(rig.bones);
   let sleeveShape: number[], breechesShape: number[];

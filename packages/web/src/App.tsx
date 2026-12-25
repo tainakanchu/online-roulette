@@ -5,7 +5,7 @@ import { RouletteResult } from "./components/RouletteResult";
 import { OptionEditor } from "./components/OptionEditor";
 import { ImageActions } from "./components/ImageActions";
 import { BattleMode } from "./components/BattleMode";
-import { HorseRaceMode } from "./components/horse-race/HorseRaceMode";
+import { LazyHorseRaceMode } from "./components/horse-race/LazyHorseRaceMode";
 import { useRouletteOptions } from "./hooks/useRouletteOptions";
 import { useRouletteAnimation } from "./hooks/useRouletteAnimation";
 import { useSnackbar } from "./hooks/useSnackbar";
@@ -23,6 +23,7 @@ import { useGroupDivision } from "./hooks/useGroupDivision";
 import { readLocalStorage, writeLocalStorage } from "./utils/localStorage";
 import { QUERY_KEYS, readQueryParam, writeQueryParams } from "./utils/urlQuery";
 import { canvasToBlob } from "./utils/imageUtils";
+import { preloadHorseRace } from "./utils/preloadHorseRace";
 
 // スタイルのインポート
 import "./styles/base.css";
@@ -50,6 +51,9 @@ const parseMode = (value: string | null): AppMode | null => APP_MODES.find(mode 
 // URL クエリを優先し、なければ前回のモードを使う
 const readInitialMode = (): AppMode =>
   parseMode(readQueryParam(QUERY_KEYS.mode)) ?? parseMode(readLocalStorage(MODE_STORAGE_KEY)) ?? "roulette";
+
+// 競馬モードで開くときは、描画を待たずに取りに行く
+if (readInitialMode() === "horseRace") preloadHorseRace();
 
 function App() {
   const { t } = useTranslation();
@@ -261,7 +265,7 @@ function App() {
         {mode === "battle" && <BattleMode options={options} onFinish={handleBattleFinish} onNotify={showSnackbar} />}
 
         {mode === "horseRace" && (
-          <HorseRaceMode options={options} onFinish={handleBattleFinish} onNotify={showSnackbar} />
+          <LazyHorseRaceMode options={options} onFinish={handleBattleFinish} onNotify={showSnackbar} />
         )}
 
         <Footer />

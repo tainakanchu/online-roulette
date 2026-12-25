@@ -15,7 +15,7 @@ import { createTrackCamera } from "./trackCamera";
 import { fitCameraParasol } from "./cameraParasol";
 
 // コース上の標識・備品（ゴール板・パトロールタワー・発走委員の台と旗・中継カメラ台）。
-// Blender で作った public/models/course-props.glb のノードを、シーン側のマテリアルに差し替えて並べる。
+// Blender で作った course-props.glb のノードを、シーン側のマテリアルに差し替えて並べる。
 // glb のノードは「+Z が走路側」で作ってあるので、内馬場側（走路の +Z 側）に置くものは半回転させる。
 
 // Cast outline of a galloping horse and jockey above the blue arch.

@@ -1,10 +1,10 @@
 import * as THREE from "three";
+import { MAX_HORSES } from "@tainakanchu/roulette-core";
 import { centroidColors } from "./centroidColors";
 import { horseWeight } from "../../../utils/paddock";
 import { adjustWithers, horseBuild, ribExpansion } from "./horseBuild";
-import { earMaterial } from "./horseEar";
+import { earMaterial, earShell } from "./horseEar";
 import {
-  earShell,
   EYE,
   faceFringe,
   HEAD_SIDES,
@@ -49,6 +49,9 @@ import {
 import { acquireHorseFur } from "./horseFur";
 import { blinkerCups, raceGear } from "./raceGear";
 import { HorseTail } from "./horseTail";
+import { separateVertexLayouts } from "./vertexLayouts";
+import { RunnerDetail, type RunnerPart } from "./runnerDetail";
+import { RUNNER_HEIGHT } from "./runnerSight";
 import { footCycle, HomeStraight } from "./gallopLead";
 import type { LegPose, UpperBodyPose } from "./limbMotion";
 import { SOLE_CENTER, SOLE_DEPTH, supportHoof } from "./hoofSupport";
@@ -89,6 +92,17 @@ import {
 // 競走馬と騎手。馬体は +X 方向を向く。
 
 const MARKINGS: CoatMarking[] = ["none", "star", "blaze"];
+
+/** Places reserved for one runner in the list of opaque meshes, more than it has materials. */
+const DRAW_TURNS = 32;
+
+/** For the metal, which flashes in the sun as soon as its surface turns, and for the bridle. Its straps, their
+ * coloured inlays and the buckles lie so close together that a small error would bury an inlay in the leather. */
+const TACK_CARE = 8;
+/** For the face of the horse and the cap of its rider, by which a viewer tells the runners apart. */
+const HEAD_CARE = 2;
+/** Between two bones of a sleeve, a boot or the tail, which bend but do not fold like the skin of a leg. */
+const CLOTH_SWING = 0.1;
 
 export interface HorseSpec {
   number: number;
@@ -155,7 +169,8 @@ function launchPose(keys: LaunchPose[], time: number, out: THREE.Vector3) {
 }
 
 export class HorseModel {
-  readonly finishRider: FinishRider;
+  /** There once the rider is up. */
+  finishRider!: FinishRider;
   readonly silkBadge: HTMLCanvasElement;
   readonly root = new THREE.Group();
   readonly label: THREE.Sprite;
@@ -176,7 +191,9 @@ export class HorseModel {
   private readonly mane: HorseMane;
   private readonly maneContact = new ManeContact();
   private readonly jockey = new THREE.Group();
-  private readonly rider: JockeyRig;
+  private rider?: JockeyRig;
+  /** The rider in the making. Half of the work on a runner, for somebody who does not appear until the call to mount. */
+  private tailoring?: Iterator<void, THREE.Object3D[]>;
   private readonly riderFrame: JockeyPoseInput = {
     phase: 0,
     speed: 0,
@@ -185,7 +202,7 @@ export class HorseModel {
     bodyPitch: 0,
     neckPitch: 0.92,
   };
-  private readonly reins: Reins;
+  reins?: Reins;
   private readonly legs: Leg[] = [];
   private readonly skinDetail: ReturnType<typeof fitSkin>;
   private readonly localUp = new THREE.Vector3();
@@ -199,6 +216,8 @@ export class HorseModel {
   groundGrade = 0;
   /** Weight of the timing plane constraint as the horse passes the post. */
   finishAlignment = 0;
+  /** Whether a camera may show the runner in this frame. */
+  seen = true;
   readonly homeStraight = new HomeStraight();
   /** Seed for stride phase and cadence. RaceScene mixes in each race's draw. */
   gaitSeed: number;
@@ -217,6 +236,13 @@ export class HorseModel {
   readonly reflectionTrack = new THREE.Vector4(0, 0, 0, 0);
   readonly reflectionRing = new THREE.Vector4(0, 0, 0, 0);
   private readonly muzzle: THREE.Mesh;
+  /** Everything opaque that covers the skin: head, tack and rider, by material. */
+  private covers: THREE.Mesh[][] = [];
+  private readonly coverage = new Map<THREE.Material, THREE.Mesh[]>();
+  private readonly casters: THREE.Mesh[] = [];
+  /** How many of its triangles each camera gets to see. */
+  readonly detail: RunnerDetail;
+  private readonly middle = new THREE.Vector3();
   private disposed = false;
 
   constructor(readonly spec: HorseSpec) {
@@ -254,6 +280,8 @@ export class HorseModel {
         },
       })
     );
+    // The coat is drawn after the tack, but still yields to it at an equal depth.
+    bodyMat.depthFunc = THREE.LessDepth;
     // 顔の白斑（なし・星・流星）。流星のときは額の星もつける
     const marking = MARKINGS[(seed >>> 9) % MARKINGS.length];
     const faceMat = this.track(
@@ -408,45 +436,62 @@ export class HorseModel {
     this.hem = panel.morphTargetInfluences!;
     this.updateHemShade = this.coatUniforms.shade.bindHem(panel);
     this.body.add(panel);
+    this.jockey.visible = false;
     this.body.add(this.jockey);
-    this.rider = this.track(
-      dressJockey(
-        this.jockey,
-        {
-          silk: silkMat,
-          trim: this.track(new THREE.MeshStandardMaterial({ color: silks.trim, roughness: 0.68 })),
-          cap: capMat,
-          breeches: breechesMat,
-          boot: bootMat,
-          shaft: shaftMat,
-          skin: skinMat,
-          face: this.track(createRiderFace(portraits.rider, (seed >>> 10) % 2, this.coatUniforms)),
-          lens: this.track(
-            goggleMaterial(
-              ["#211a15", "#172629", "#311d0d", "#11141b"][(seed >>> 11) % 4],
-              this.coatUniforms,
-              this.reflectionTrack
-            )
-          ),
-        },
-        mesh,
-        seed
-      )
-    );
-    // Keep the jacket's back-face shader independent of the double-sided
-    // saddlecloth, even when their morph counts match at the edge of a cut.
-    this.rider.torso.customDepthMaterial = this.track(
-      new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })
-    );
-    this.coatUniforms.shade.bind(this.rider.sides);
-    this.reins = new Reins(leatherMat, skin, this.coatUniforms.shade.uReins.value);
-    this.body.add(this.reins.mesh);
-    this.finishRider = new FinishRider(this.rider, this.jockey, this.neck, this.head, this.reins, this.maneContact);
-    this.poseMountedRider();
-    batchRigidMeshes(this.root, new Set([this.rider.torso, this.reins.mesh]));
-    this.root.traverse(object => {
-      if (object instanceof THREE.Mesh && object !== skin) this.track(object.geometry);
-    });
+    batchRigidMeshes(this.root, new Set());
+    this.detail = new RunnerDetail(skin);
+    this.cover(this.root, faceMat);
+    this.track(separateVertexLayouts(this.root));
+
+    this.tailoring = function* (this: HorseModel) {
+      // The clothes are bound to the bones in world space. Tailor them at the
+      // origin, as they come out a rounding error different elsewhere.
+      this.body.remove(this.jockey);
+      const rider = this.track(
+        yield* dressJockey(
+          this.jockey,
+          {
+            silk: silkMat,
+            trim: this.track(new THREE.MeshStandardMaterial({ color: silks.trim, roughness: 0.68 })),
+            cap: capMat,
+            breeches: breechesMat,
+            boot: bootMat,
+            shaft: shaftMat,
+            skin: skinMat,
+            face: this.track(createRiderFace(portraits.rider, (seed >>> 10) % 2, this.coatUniforms)),
+            lens: this.track(
+              goggleMaterial(
+                ["#211a15", "#172629", "#311d0d", "#11141b"][(seed >>> 11) % 4],
+                this.coatUniforms,
+                this.reflectionTrack
+              )
+            ),
+          },
+          mesh,
+          seed
+        )
+      );
+      this.body.add(this.jockey);
+      this.rider = rider;
+      // Keep the jacket's back-face shader independent of the double-sided
+      // saddlecloth, even when their morph counts match at the edge of a cut.
+      rider.torso.customDepthMaterial = this.track(
+        new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })
+      );
+      this.coatUniforms.shade.bind(rider.sides);
+      this.reins = new Reins(leatherMat, skin, this.coatUniforms.shade.uReins.value);
+      this.body.add(this.reins.mesh);
+      this.finishRider = new FinishRider(rider, this.jockey, this.neck, this.head, this.reins, this.maneContact);
+      this.poseMountedRider();
+      this.reins.settle();
+      batchRigidMeshes(this.jockey, new Set([rider.torso]));
+      const parts = [this.jockey, this.reins.mesh];
+      for (const part of parts) {
+        this.cover(part, capMat);
+        this.track(separateVertexLayouts(part));
+      }
+      return parts;
+    }.call(this);
 
     // ----- 馬名ラベル -----
     const labelTex = this.track(createNameLabelTexture(spec.number, spec.name, spec.color));
@@ -459,7 +504,55 @@ export class HorseModel {
     this.label.layers.set(1);
     this.root.add(this.label);
 
-    if (spec.login) void this.applyAvatar(spec.login, this.rider.torso);
+    if (spec.login) void this.applyAvatar(spec.login);
+  }
+
+  /** One step towards a rider who waits out of sight. @returns what he has added to the scene, or null while there is more to do */
+  tailor(): THREE.Object3D[] | null {
+    if (!this.tailoring || this.disposed) return [];
+    const { done, value } = this.tailoring.next();
+    if (!done) return null;
+    this.tailoring = undefined;
+    const { login } = this.spec;
+    if (login && this.rider) void this.sewAvatar(login, this.rider.torso);
+    // Nobody is in the saddle yet, so nothing may shade the coat or part the mane.
+    this.setJockeyVisible(false);
+    return value ?? [];
+  }
+
+  /** All that is left of it at once. */
+  mount(): THREE.Object3D[] {
+    for (;;) {
+      const parts = this.tailor();
+      if (parts) return parts;
+    }
+  }
+
+  /**
+   * Own what is below `root`, give the opaque part of it a turn in setDrawOrder(), and let each camera choose its level.
+   * @param mark the material by which a viewer tells the runners apart: the face of the horse, or the cap of its rider
+   */
+  private cover(root: THREE.Object3D, mark: THREE.Material) {
+    const { skin } = this.skinDetail;
+    const parts: RunnerPart[] = [];
+    root.traverse(object => {
+      if (!(object instanceof THREE.Mesh)) return;
+      if (object.castShadow) this.casters.push(object);
+      if (object === skin) return;
+      this.track(object.geometry);
+      // An avatar is printed on the triangles of the jacket, and the reins are laid anew in every pose.
+      if (object !== this.rider?.torso && object !== this.reins?.mesh) {
+        const { transparent, metalness } = object.material;
+        const isBridle = object.parent === this.head && object !== this.muzzle && !transparent;
+        let care = object.material === mark ? HEAD_CARE : 1;
+        if (isBridle || metalness > 0) care = TACK_CARE;
+        parts.push({ mesh: object, care, swing: CLOTH_SWING });
+      }
+      if (object === this.hooves || Array.isArray(object.material) || object.material.transparent) return;
+      this.coverage.set(object.material, [...(this.coverage.get(object.material) ?? []), object]);
+    });
+    this.covers = [...this.coverage].sort(([a], [b]) => a.id - b.id).map(([, meshes]) => meshes);
+    this.detail.add(parts);
   }
 
   setWeight(weight: number) {
@@ -474,8 +567,8 @@ export class HorseModel {
     printZekken(this.cloth, this.spec.number, this.spec.name, design, this.avatar);
   }
 
-  /** アバターが読めたら、ゼッケンを描き直し、勝負服の背中に貼り、毛色に斑を足す。読めなければ今の見た目のまま */
-  private async applyAvatar(login: string, jockeyTorso: THREE.Mesh) {
+  /** アバターが読めたら、ゼッケンを描き直し、毛色に斑を足す。読めなければ今の見た目のまま */
+  private async applyAvatar(login: string) {
     let image: HTMLImageElement;
     try {
       image = await loadGitHubAvatar(login);
@@ -485,6 +578,19 @@ export class HorseModel {
     if (this.disposed) return;
     this.avatar = image;
     printZekken(this.cloth, this.spec.number, this.spec.name, this.design, image);
+    const colors = extractAvatarColors(image);
+    if (colors) setCoatAccent(this.coatUniforms, colors);
+  }
+
+  /** 勝負服の背中にもアバターを貼る。騎手はゼッケンより後に仕立てるので、別に待つ */
+  private async sewAvatar(login: string, jockeyTorso: THREE.Mesh) {
+    let image: HTMLImageElement;
+    try {
+      image = await loadGitHubAvatar(login);
+    } catch {
+      return;
+    }
+    if (this.disposed) return;
     // 背中（前傾した胴の -X 側）。上は頭の向き
     const material = this.track(createAvatarDecalMaterial());
     material.map = this.track(createAvatarBadgeTexture(image));
@@ -497,8 +603,6 @@ export class HorseModel {
       material
     );
     this.track(decal.geometry);
-    const colors = extractAvatarColors(image);
-    if (colors) setCoatAccent(this.coatUniforms, colors);
   }
 
   private track<T extends { dispose: () => void }>(item: T): T {
@@ -591,9 +695,11 @@ export class HorseModel {
   }
 
   private poseMountedRider() {
-    this.rider.pose(this.riderFrame);
-    this.maneContact.pose(this.neck, this.rider.hands);
-    this.reins.pose(this.neck, this.head, this.rider.hands, this.riderFrame);
+    const { rider, reins } = this;
+    if (!rider || !reins) return;
+    rider.pose(this.riderFrame);
+    this.maneContact.pose(this.neck, rider.hands);
+    reins.hold(this.neck, this.head, rider.hands, this.riderFrame);
   }
 
   private poseHorse(
@@ -911,8 +1017,10 @@ export class HorseModel {
       .applyQuaternion(this.head.quaternion)
       .applyQuaternion(this.neck.quaternion)
       .add(pose.poll);
-    pose.hips.copy(this.rider.hips);
-    pose.helmet.set(0.076, 0.314, 0).applyQuaternion(this.rider.head.quaternion).add(this.rider.head.position);
+    if (this.rider) {
+      pose.hips.copy(this.rider.hips);
+      pose.helmet.set(0.076, 0.314, 0).applyQuaternion(this.rider.head.quaternion).add(this.rider.head.position);
+    }
     this.tail.sampleSwitch(pose.switchMiddle, pose.switchEnd);
     for (const point of pose.points) point.applyQuaternion(this.body.quaternion).add(this.body.position);
   }
@@ -956,11 +1064,15 @@ export class HorseModel {
 
   /** 騎手を乗せる / 降ろす（パドックでは騎乗合図まで鞍だけ） */
   setJockeyVisible(visible: boolean) {
+    if (visible) this.mount();
     this.jockey.visible = visible;
     this.coatUniforms.shade.uMounted.value = visible;
-    this.reins.mesh.visible = visible;
-    if (visible) this.poseMountedRider();
-    else this.maneContact.pose(this.neck);
+    if (this.reins) this.reins.mesh.visible = visible;
+    if (visible) {
+      this.poseMountedRider();
+      // prepareRace() draws its warm-up shots before the next frame is synced.
+      this.reins?.settle();
+    } else this.maneContact.pose(this.neck);
   }
 
   /** 引き手が歩く左側（−Z）のハミ環。綱が口を横切らない位置へ結ぶ。 */
@@ -971,7 +1083,7 @@ export class HorseModel {
   setWind(world: THREE.Vector3) {
     this.tail.setWind(world, this.root.rotation.y);
     this.mane.setWind(world, this.root.rotation.y);
-    if (this.jockey.visible) this.rider.applyWind(this.riderFrame, world, this.root.rotation.y);
+    if (this.jockey.visible) this.rider?.applyWind(this.riderFrame, world, this.root.rotation.y);
   }
 
   private updateTail(dt: number, speed: number, cut = false) {
@@ -983,8 +1095,15 @@ export class HorseModel {
     this.updateTail(0, speed, true);
   }
 
-  /** 毛並みの模様を体に貼りつけるため、描画直前（行列の更新後）に呼ぶ */
-  syncCoatSpace(camera?: THREE.PerspectiveCamera, viewportHeight = 720) {
+  /**
+   * 毛並みの模様を体に貼りつけるため、描画直前（行列の更新後）に呼ぶ
+   * @param seen どのカメラにも映らない馬は false。手綱の変形を、次に映るフレームまで省く
+   */
+  syncCoatSpace(camera?: THREE.PerspectiveCamera, viewportHeight = 720, seen = true) {
+    this.seen = seen;
+    // The straps lie on the neck of the frame before. Settle them first, since
+    // the choice of the LOD below can change it.
+    if (seen) this.reins?.settle();
     this.coatUniforms.pack.place(this.body, this.head, this.jockey.visible ? this.rider : undefined);
     const distance = camera?.position.distanceTo(this.root.position) ?? 1;
     const pixels = camera
@@ -995,8 +1114,45 @@ export class HorseModel {
     this.coatUniforms.uRootInverse.value.copy(this.root.matrixWorld).invert();
   }
 
+  /** Draw what this camera can resolve, instead of every triangle, until the end of the frame. */
+  aimDetail(camera: THREE.Camera, viewportHeight: number, portrait = false) {
+    this.middle.copy(this.root.position).y += RUNNER_HEIGHT;
+    this.detail.aim(camera, viewportHeight, this.middle, portrait);
+  }
+
   shadeBeside(other: HorseModel) {
     this.coatUniforms.pack.block(other.coatUniforms.pack);
+  }
+
+  /** Leave the runner out of every pass, the shadow map included. The name above it stays.
+   * @param casting false to leave it out of the shadow map alone */
+  setDrawn(drawn: boolean, casting = drawn) {
+    // The renderer bounds the ears in the pose in which it first meets them, and
+    // blends them in the order of those bounds. Being skipped must not delay that.
+    if (!this.ears.boundingSphere) this.ears.computeBoundingSphere();
+    this.body.visible = drawn;
+    for (const mesh of this.casters) mesh.castShadow = casting;
+  }
+
+  /**
+   * Draw the nearest runner first (rank 0), and its coat after the tack and the
+   * rider covering it. The depth test then rejects the hidden part of the most
+   * expensive shaders. The course and the sky follow, for the same reason.
+   *
+   * At the far turns many layers a few millimetres apart share one depth value,
+   * and the last one drawn shows. So the tack and the clothes keep the order in
+   * which their materials were made, and the hooves their turn after the ground
+   * they stand on. Hair, ears and lenses blend, and are sorted on their own.
+   */
+  setDrawOrder(rank: number) {
+    const { skin } = this.skinDetail;
+    const first = (rank - MAX_HORSES) * DRAW_TURNS;
+    const last = first + this.covers.length;
+    if (skin.renderOrder === last) return;
+    skin.renderOrder = last;
+    this.covers.forEach((meshes, turn) => {
+      for (const mesh of meshes) mesh.renderOrder = first + turn;
+    });
   }
 
   /** 後脚の蹄のワールド座標（土煙用） */
@@ -1007,6 +1163,7 @@ export class HorseModel {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    this.detail.dispose();
     for (const item of this.disposables) item.dispose();
   }
 }

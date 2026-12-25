@@ -2,8 +2,10 @@ import * as THREE from "three";
 import { NAKAYAMA_OUTER, type CoursePath } from "../../../utils/trackPath";
 import type { TrackSurface } from "../../../utils/raceCourse";
 import { createFurlongNumberAtlas, type FurlongFace } from "./courseSignTextures";
+import { drawAsGround } from "./drawOrder";
 import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
 import { centroidColors } from "./centroidColors";
+import { computeVertexNormals } from "./vertexNormals";
 
 /** The outer course first has its own measurements at the eight pole.
  * The last 600 metres are shared. The dirt chute is blue even over turf. */
@@ -151,7 +153,7 @@ export function furlongGeometry(face: FurlongFace, cell: Cell) {
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(indices);
-  geometry.computeVertexNormals();
+  computeVertexNormals(geometry);
   return geometry;
 }
 
@@ -205,11 +207,16 @@ export class FurlongPoles {
     let geometry = this.geometries.get(key);
     if (!geometry) {
       geometry = furlongGeometry(face, this.atlas.cellUv(remaining, face));
+      // Of two triangles at equal depth drawAsGround keeps the first, not the last. Begin with the last triangle.
+      const { array } = geometry.index!;
+      geometry.setIndex(Array.from(array, (_, i) => array[array.length - 3 - i + 2 * (i % 3)]));
       this.geometries.set(key, geometry);
     }
     const pole = new THREE.Mesh(geometry, this.paint);
     pole.name = "Furlong " + key;
     pole.receiveShadow = pole.castShadow = true;
+    // The paint is older than the ground, so the verge used to win where the two meet.
+    drawAsGround(pole);
     return pole;
   }
 

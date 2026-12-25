@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { cullByFootprint } from "./viewCulling";
 
 // Three rejects the entire batch by its bounding sphere first. Along a
 // straight this sphere can extend hundreds of metres beyond a narrow row.
@@ -11,7 +12,7 @@ const frustum = new THREE.Frustum();
 export function cullStaticBatch(mesh: THREE.InstancedMesh, padding: number) {
   const count = mesh.count;
   // Test individual rail sections when possible, and cap the number of
-  // tests for the several thousand sprites in the upper stands.
+  // tests for a larger batch like the sprites in the infield.
   const step = Math.max(1, Math.ceil(count / 320));
   const sections: THREE.Box3[] = [];
   const matrix = new THREE.Matrix4();
@@ -24,6 +25,7 @@ export function cullStaticBatch(mesh: THREE.InstancedMesh, padding: number) {
     sections[sections.length - 1].union(box);
   }
   for (const section of sections) section.expandByScalar(padding);
+  cullByFootprint(mesh, padding);
 
   // A single instanced draw starts at index zero. Discard its invisible
   // suffix only, independently for the light and each broadcast camera.

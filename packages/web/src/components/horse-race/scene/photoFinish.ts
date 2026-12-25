@@ -80,6 +80,8 @@ export class PhotoFinish {
   static readonly pixelsPerMeter = PIXELS_PER_METER;
   private readonly mainCamera = new THREE.OrthographicCamera(-1, 0, VIEW_TOP, VIEW_BOTTOM, 0.1, 220);
   private readonly mirrorCamera = new THREE.OrthographicCamera(0, 1, VIEW_TOP, VIEW_BOTTOM, 0.1, 220);
+  /** スタンド側と内ラチ側のセンサー。どちらも PHOTO_VIEW_HEIGHT の高さに写す */
+  readonly cameras: readonly THREE.Camera[] = [this.mainCamera, this.mirrorCamera];
   private readonly mainStrip = new THREE.WebGLRenderTarget(STRIP_WIDTH, PHOTO_VIEW_HEIGHT, {
     type: THREE.HalfFloatType,
   });

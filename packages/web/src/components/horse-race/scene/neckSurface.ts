@@ -57,26 +57,29 @@ const size = 96,
   end = 0.86;
 const profiles = new WeakMap<THREE.BufferGeometry, ReinProfile>();
 
-class ReinProfile {
-  private readonly widths = new Float32Array(size * size * 3);
+/** The widths behind a rein profile. For the authored skin a worker measures them along with the sculpt. */
+export function measureNeck(geometry: THREE.BufferGeometry) {
+  const widths = new Float32Array(size * size * 3);
+  const n = geometry.getAttribute("normal");
+  const moves = geometry.morphAttributes.position!;
+  const volume = moves.find(attr => attr.name === "volume")!;
+  const frame = moves.find(attr => attr.name === "frame")!;
+  // A lateral ray meets the displaced tangent plane at dot(N, dP)/Nz.
+  // Limit the correction at grazing angles near the edge of the neck.
+  const shift = (move: typeof volume, i: number) =>
+    (n.getX(i) * move.getX(i) + n.getY(i) * move.getY(i) + n.getZ(i) * move.getZ(i)) / Math.max(0.45, n.getZ(i));
+  projectNeck(geometry, size, span, end, (i, z, a, b, d, u, v, w) => {
+    const j = i * 3;
+    if (z <= widths[j]) return;
+    widths[j] = z;
+    widths[j + 1] = u * shift(volume, a) + v * shift(volume, b) + w * shift(volume, d);
+    widths[j + 2] = u * shift(frame, a) + v * shift(frame, b) + w * shift(frame, d);
+  });
+  return widths;
+}
 
-  constructor(geometry: THREE.BufferGeometry) {
-    const n = geometry.getAttribute("normal");
-    const moves = geometry.morphAttributes.position!;
-    const volume = moves.find(attr => attr.name === "volume")!;
-    const frame = moves.find(attr => attr.name === "frame")!;
-    // A lateral ray meets the displaced tangent plane at dot(N, dP)/Nz.
-    // Limit the correction at grazing angles near the edge of the neck.
-    const shift = (move: typeof volume, i: number) =>
-      (n.getX(i) * move.getX(i) + n.getY(i) * move.getY(i) + n.getZ(i) * move.getZ(i)) / Math.max(0.45, n.getZ(i));
-    projectNeck(geometry, size, span, end, (i, z, a, b, d, u, v, w) => {
-      const j = i * 3;
-      if (z <= this.widths[j]) return;
-      this.widths[j] = z;
-      this.widths[j + 1] = u * shift(volume, a) + v * shift(volume, b) + w * shift(volume, d);
-      this.widths[j + 2] = u * shift(frame, a) + v * shift(frame, b) + w * shift(frame, d);
-    });
-  }
+class ReinProfile {
+  constructor(private readonly widths: Float32Array) {}
 
   private width(i: number, volume: number, frame: number) {
     const data = this.widths;
@@ -100,10 +103,10 @@ class ReinProfile {
   }
 }
 
-export function reinProfile(geometry: THREE.BufferGeometry) {
+export function reinProfile(geometry: THREE.BufferGeometry, widths?: Float32Array) {
   let profile = profiles.get(geometry);
   if (!profile) {
-    profile = new ReinProfile(geometry);
+    profile = new ReinProfile(widths ?? measureNeck(geometry));
     profiles.set(geometry, profile);
   }
   return profile;

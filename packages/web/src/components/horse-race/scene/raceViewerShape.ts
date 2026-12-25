@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { spectatorGeometry } from "./paddockSpectators";
 import type { Gesture } from "./spectatorMotion";
+import { computeVertexNormals } from "./vertexNormals";
 
 // Same offsets for the vertex shader and for the two contact patches
 // placed at setup. The feet stay put even while the hips follow the race.
@@ -202,13 +203,13 @@ export function raceViewerShape(gesture: Gesture, detailed: boolean) {
     if (surface.getW(i) === 7)
       position.setXYZ(i, rest.getX(i) + lift.getX(i), rest.getY(i) + lift.getY(i), rest.getZ(i) + lift.getZ(i));
   }
-  geometry.computeVertexNormals();
+  computeVertexNormals(geometry);
   const normal = geometry.getAttribute("normal");
   for (let i = 0; i < position.count; i++) {
     if (surface.getW(i) === 7) surface.setXYZ(i, normal.getX(i), normal.getY(i), normal.getZ(i));
   }
   geometry.setAttribute("position", rest);
-  geometry.computeVertexNormals();
+  computeVertexNormals(geometry);
   bakeCoatShade(geometry);
   return geometry;
 }

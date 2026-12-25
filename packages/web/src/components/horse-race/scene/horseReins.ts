@@ -89,6 +89,7 @@ export class Reins {
   private readonly centre = new THREE.Vector3();
   private readonly positions = new THREE.BufferAttribute(new Float32Array(2 * rows * n * 3), 3);
   private readonly normals = new THREE.BufferAttribute(new Float32Array(2 * rows * n * 3), 3);
+  private grip?: Parameters<Reins["pose"]>;
 
   constructor(
     material: THREE.Material,
@@ -126,56 +127,66 @@ export class Reins {
     g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(indices);
     this.mesh = new THREE.Mesh(g, material);
-    this.mesh.frustumCulled = false;
+    // The straps stay between the hands and the nodding poll. A fixed bound
+    // lets the renderer cull them without measuring every new pose.
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(1.3, 1.86, 0), 1.5);
   }
 
+  /** Remember the latest grip. The leather of a runner off camera can wait. */
+  hold(...grip: Parameters<Reins["pose"]>) {
+    this.grip = grip;
+  }
+
+  /** Deform the straps for the picture, if the grip has moved since the last one. */
+  settle() {
+    if (!this.grip) return;
+    this.pose(...this.grip);
+    this.grip = undefined;
+  }
+
+  // Every vertex moves in every pose. Write into the arrays directly, since
+  // setXYZ and a destructured section per vertex took half of the time.
   private writeSection(row: number, grip: number) {
-    const { centre, up, normal, positions, normals } = this;
-    for (let j = 0; j < n; j++) {
+    const { centre, up, normal } = this;
+    const positions = this.positions.array,
+      normals = this.normals.array;
+    const width = 0.008 + grip * 0.001,
+      depth = 0.0018 + grip * 0.0013;
+    for (let j = 0, k = 3 * row * n; j < n; j++, k += 3) {
       const s = section[j],
-        y = s[0] * (0.008 + grip * 0.001),
-        z = s[1] * (0.0018 + grip * 0.0013);
-      const index = row * n + j;
-      positions.setXYZ(
-        index,
-        centre.x + up.x * y + normal.x * z,
-        centre.y + up.y * y + normal.y * z,
-        centre.z + up.z * y + normal.z * z
-      );
-      normals.setXYZ(
-        index,
-        up.x * s[2] + normal.x * s[3],
-        up.y * s[2] + normal.y * s[3],
-        up.z * s[2] + normal.z * s[3]
-      );
+        y = s[0] * width,
+        z = s[1] * depth;
+      positions[k] = centre.x + up.x * y + normal.x * z;
+      positions[k + 1] = centre.y + up.y * y + normal.y * z;
+      positions[k + 2] = centre.z + up.z * y + normal.z * z;
+      normals[k] = up.x * s[2] + normal.x * s[3];
+      normals[k + 1] = up.y * s[2] + normal.y * s[3];
+      normals[k + 2] = up.z * s[2] + normal.z * s[3];
     }
   }
 
   private wrapKeeper(start: number, side: number) {
-    const { tangent, up, across, normal, centre, positions, normals } = this;
+    const { tangent, up, across, centre } = this;
+    const positions = this.positions.array,
+      normals = this.normals.array;
     for (let i = 0; i < keeper.length; i++) {
       const { offset, scale, sin, cos } = keeper[i];
       centre
         .copy(this.path[spans])
         .addScaledVector(tangent, offset - 0.055)
         .addScaledVector(across, side * 0.0017);
-      for (let j = 0; j < n; j++) {
-        const [y, z, ny, nz] = section[j];
-        const a = 0.00965 * scale * y,
-          b = 0.00685 * scale * z;
-        const k = (start + i) * n + j;
-        positions.setXYZ(
-          k,
-          centre.x + a * up.x + b * across.x,
-          centre.y + a * up.y + b * across.y,
-          centre.z + a * up.z + b * across.z
-        );
-        normal
-          .copy(up)
-          .multiplyScalar(cos * ny)
-          .addScaledVector(across, cos * nz)
-          .addScaledVector(tangent, sin);
-        normals.setXYZ(k, normal.x, normal.y, normal.z);
+      for (let j = 0, k = 3 * (start + i) * n; j < n; j++, k += 3) {
+        const s = section[j];
+        const a = 0.00965 * scale * s[0],
+          b = 0.00685 * scale * s[1];
+        positions[k] = centre.x + a * up.x + b * across.x;
+        positions[k + 1] = centre.y + a * up.y + b * across.y;
+        positions[k + 2] = centre.z + a * up.z + b * across.z;
+        const u = cos * s[2],
+          v = cos * s[3];
+        normals[k] = up.x * u + across.x * v + tangent.x * sin;
+        normals[k + 1] = up.y * u + across.y * v + tangent.y * sin;
+        normals[k + 2] = up.z * u + across.z * v + tangent.z * sin;
       }
     }
   }
@@ -305,7 +316,8 @@ export class Reins {
         for (let i = 0; i < shadowRows.length; ++i) this.shadow[k * shadowRows.length + i].copy(path[shadowRows[i]]);
       }
       for (let row = 0; row < strapRows; row++) {
-        const roll = fold[row - spans - 1];
+        // An index below zero would be looked up by name, not by position.
+        const roll = row > spans ? fold[row - spans - 1] : undefined;
         if (!roll) {
           const t = fraction[row];
           tangent.subVectors(path[Math.min(row + 1, spans)], path[Math.max(row - 1, 0)]).normalize();

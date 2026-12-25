@@ -91,6 +91,12 @@
         "outward": "Angin silang ke tribun · rata-rata 6 m/s",
         "satsuki2016": "Satsuki Sho 2016 · angin dari belakang · rata-rata 7,2 m/s"
       },
+      "qualityLabel": "Gambar",
+      "qualityOptions": {
+        "auto": "Otomatis (turun jika lambat)",
+        "high": "Gambar terbaik",
+        "light": "Ringan (kualitas lebih rendah)"
+      },
       "surface": "Lintasan",
       "going": "Kondisi",
       "surfaces": {
@@ -120,6 +126,7 @@
     "licenses": "Lisensi",
     "licenseCourse": "Latar 3D arena pacuan",
     "licenseTextures": "Tekstur penonton dan kuda",
+    "loadError": "Mode Pacuan tidak dapat dimuat. Periksa koneksi Anda lalu muat ulang halaman.",
     "webglError": "Browser Anda tidak mendukung grafis 3D, jadi mode Pacuan tidak dapat ditampilkan.",
     "needTwo": "Tambahkan minimal 2 kuda untuk balapan",
     "overflow": "Maksimal {{max}} kuda ({{count}} dikeluarkan)",
@@ -201,8 +208,11 @@
     "video": {
       "save": "Simpan video",
       "downloaded": "Video balapan berhasil diunduh!",
-      "indexingFailed": "Rekaman asli dapat disimpan. Beberapa pemutar mungkin tidak mendukung pencarian waktu.",
-      "recording": "Merekam sampai berita selesai…"
+      "indexingFailed": "Rekaman asli telah disimpan. Beberapa pemutar mungkin tidak mendukung pencarian waktu.",
+      "recording": "Merekam sampai berita selesai…",
+      "preparing": "Menyiapkan video…",
+      "record": "Rekam balapan",
+      "recordHint": "Matikan agar balapan lebih lancar. Video tidak akan dapat disimpan."
     },
     "vision": {
       "title": "Roulette Stakes",

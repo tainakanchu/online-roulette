@@ -11,7 +11,7 @@ const HEM_SAMPLES = 14;
 // leave a frame of shading at the previous pose.
 export class CoatShade {
   readonly uMounted = { value: false };
-  readonly uRider = { value: [] as Vector3[] };
+  readonly uRider = { value: Array.from({ length: 12 }, () => new Vector3()) };
   readonly uReins = { value: Array.from({ length: 12 }, () => new Vector3()) };
   // Each row holds the knee/hock, fetlock and hoof. The skin and instanced
   // shoes both use these body-local matrices before banking on a turn.

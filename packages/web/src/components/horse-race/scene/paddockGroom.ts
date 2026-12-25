@@ -4,6 +4,7 @@ import type { ModelNode } from "./models";
 import { contour, piping, sweptForm } from "./horseAnatomy";
 import { GroomGait } from "./paddockGait";
 import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
+import { computeVertexNormals } from "./vertexNormals";
 
 type Point = [number, number, number];
 const { clamp, lerp, smoothstep } = THREE.MathUtils;
@@ -204,7 +205,7 @@ function head(tailor: Tailor, node: ModelNode) {
         const nose = Math.exp(-(((h - 1.525) / 0.031) ** 2 + (z / 0.02) ** 2));
         p.setX(i, x - 0.016 * nose * smoothstep(x, 0.066, 0.093));
       }
-      g.computeVertexNormals();
+      computeVertexNormals(g);
     }
     add(g, materialName === "Skin" ? skin : materialName === "HairM" ? ["#211918", 0.64, -2] : ["#202631", 0.39]);
   }
@@ -412,7 +413,7 @@ function torso(tailor: Tailor) {
       0.002 * waist * Math.sin(76 * z + 19 * y);
     p.setXYZ(i, x * (1 + 7 * fold), y, z * (1 + 4 * fold));
   }
-  body.computeVertexNormals();
+  computeVertexNormals(body);
   tailor.add(body, rig.pelvis, shirt, [rig.chest, (_, y) => smoothstep(y, 0.955, 1.21)]);
   // Neck, folded collar, placket and an actual sewn breast pocket.
   tailor.add(
@@ -490,7 +491,7 @@ function torso(tailor: Tailor) {
       indices.push(j, i, i + 5, j, i + 5, j + 5);
     }
     lapel.setIndex(s > 0 ? indices : indices.reverse());
-    lapel.computeVertexNormals();
+    computeVertexNormals(lapel);
     add(lapel, trim);
   }
   add(
@@ -522,7 +523,7 @@ function torso(tailor: Tailor) {
     const x = (female ? 0.145 : 0.133) - (female ? 8 : 3) * (1.235 - y) ** 2;
     q.setXYZ(i, x * Math.sqrt(1 - (z / (0.19 * width)) ** 2), y, z);
   }
-  pocket.computeVertexNormals();
+  computeVertexNormals(pocket);
   add(pocket, shirt);
   const seam: Point[] = [];
   for (let i = 0; i < 8; i++) seam.push([q.getX(i), q.getY(i), q.getZ(i)]);
@@ -625,7 +626,7 @@ function trouserLeg(tailor: Tailor, side: number) {
     p.setXYZ(i, p.getX(i) + c * ripple, y, p.getZ(i) + s * side * ripple);
   }
   panel.setIndex(visible);
-  panel.computeVertexNormals();
+  computeVertexNormals(panel);
   const cuff = (y: number) => 0.44 * (1 - smoothstep(y - shoe.position.y, 0.018, 0.082));
   tailor.add(
     panel,
@@ -750,7 +751,7 @@ function limbs(tailor: Tailor, side: number) {
     const fold = 0.0024 * Math.sin(4 * a + 6 * t) * Math.sin(Math.PI * t);
     panel.setXYZ(i, x + fold * Math.cos(a), y - 0.005 * crown, z + fold * Math.sin(a) - side * 0.031 * crown);
   }
-  sleeveForm.computeVertexNormals();
+  computeVertexNormals(sleeveForm);
   tailor.add(sleeveForm, rig.chest, shirt, [sleeve, (_, __, ___, t) => smoothstep(t, 0.08, 0.63)]);
   tailor.add(
     sweptForm(
@@ -812,7 +813,7 @@ function limbs(tailor: Tailor, side: number) {
       armPos.getZ(i) + normal.getZ(i) * prominence
     );
   }
-  arm.computeVertexNormals();
+  computeVertexNormals(arm);
   tailor.add(arm, sleeve, skin, [forearm, (_, __, ___, t) => smoothstep(t * 12, 2, 8)]);
   tailor.add(
     sweptForm(

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { centroidColors } from "./centroidColors";
 import { lapLength, stadiumPoint, type StadiumShape } from "../../../utils/paddock";
+import { loadRacePhoto } from "./racePhotos";
 
 interface Plant {
   x: number;
@@ -19,7 +20,7 @@ let flowerMaterial: THREE.MeshStandardMaterial | undefined;
 let owners = 0;
 function acquireFlowerMaterial() {
   if (!flowerMaterial) {
-    const texture = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/race/paddock-flora.webp`);
+    const texture = loadRacePhoto("paddock-flora");
     texture.colorSpace = THREE.SRGBColorSpace;
     texture.anisotropy = 4;
     flowerMaterial = new THREE.MeshStandardMaterial({
@@ -156,13 +157,13 @@ export function createLeafTips(source: THREE.BufferGeometry, shrub: boolean, ran
   };
 }
 
-export function createPaddockFlowers(shape: StadiumShape, random: () => number, dense: boolean) {
+export function createPaddockFlowers(shape: StadiumShape, random: () => number) {
   const plants: Plant[] = [];
   for (let row = 0; row < 4; row++) {
     const hedge = row >= 2;
     const ring = { ...shape, radius: 12.88 + row * 0.51 };
     const perimeter = lapLength(ring);
-    for (let station = random(); station < perimeter; station += (dense ? 0.47 : 0.53) + random() * 0.26) {
+    for (let station = random(); station < perimeter; station += 0.47 + random() * 0.26) {
       const point = stadiumPoint(ring, station, (random() - 0.5) * 0.27);
       if (point.z > 11.5 && Math.abs(point.x) < 2.2) continue;
       const slot = hedge ? 7 : (Math.floor(station / 3.4) + row + (random() < 0.23 ? 1 : 0)) % 7;

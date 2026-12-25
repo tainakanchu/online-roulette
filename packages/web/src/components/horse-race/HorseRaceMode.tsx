@@ -12,14 +12,19 @@ import { formatRaceTime, winningTimeSeconds } from "../../utils/raceResult";
 import type { FieldDirection } from "./broadcastLayout";
 import { RaceBroadcastHud } from "./RaceBroadcastHud";
 import { courseGraphic, numberInk, type BroadcastFrame } from "./broadcastGraphics";
-import { isRaceRecordingSupported, RaceRecorder, type RaceVideo } from "./raceRecorder";
+import { indexRaceVideo, isRaceRecordingSupported, RaceRecorder, type RaceVideo } from "./raceRecorder";
 import { BLACKOUT_MS, type RecorderNews } from "./recorderNews";
 import { NewsOverlay } from "./NewsOverlay";
 import { PaddockTelop } from "./PaddockTelop";
 import { horseWeight, weightChange } from "../../utils/paddock";
 import { isValidLogin } from "../../utils/githubLogin";
+import { loadRecordingPreference, saveRecordingPreference } from "../../utils/recordingPreference";
+import { loadQualityMode, saveQualityMode, type QualityMode } from "../../utils/raceQuality";
 import { buildRaceNews, cueCardAt, type NewsSegment } from "../../utils/raceNews";
+import { sculptHorseSkin } from "./scene/horseSkinStore";
+import { orderRacePhotos, releaseRacePhotos } from "./scene/racePhotoStore";
 import { saddleclothFor } from "./scene/saddlecloth";
+import { orderVolumes, releaseVolumes, SCENE_VOLUMES, volumesReady } from "./scene/volumeStore";
 import type { NewsWallInfo, PaddockFocus, RaceScene, RaceTick } from "./scene/RaceScene";
 
 const COUNTDOWN_INTERVAL_MS = 720;
@@ -64,7 +69,12 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
   const timersRef = useRef<number[]>([]);
   const recorderRef = useRef<RaceRecorder | null>(null);
   const canRecord = useMemo(() => isRaceRecordingSupported(), []);
+  const [wantsRecording, setWantsRecording] = useState(loadRecordingPreference);
+  // 保存した選び方はシーンが自分で読むので、ここからは変えたときだけ渡す（開いただけで渡すと ?quality= が打ち消される）
+  const [qualityMode, setQualityMode] = useState(loadQualityMode);
   const [video, setVideo] = useState<RaceVideo | null>(null);
+  // 保存を押されて、書き直している最中の動画
+  const [indexingVideo, setIndexingVideo] = useState<RaceVideo | null>(null);
   // レースからニュースの終わりまで録画している間（動画の保存ボタンの代わりに「録画中」を出す）
   const [isRecording, setIsRecording] = useState(false);
   const [sceneError, setSceneError] = useState(false);
@@ -72,7 +82,8 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
   // 番号が変わるので出走馬・コース・ターフビジョンの設定を新しいシーンにやり直せる（真偽値だと true のまま変わらず、
   // 馬のいないシーンが残っていた）
   const [sceneVersion, setSceneVersion] = useState(0);
-  const sceneReady = sceneVersion > 0;
+  // 最初の画（パドック）が出たか。それまでは読み込み中の表示を残し、出走もできない
+  const [isOnAir, setIsOnAir] = useState(false);
   const [showingBoard, setShowingBoard] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [countdown, setCountdown] = useState<number | null>(null);
@@ -102,7 +113,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
   const [mountCall, setMountCall] = useState(false);
 
   const locked = phase === "countdown" || phase === "racing";
-  const canStart = entries.length >= 2 && !locked && sceneReady;
+  const canStart = entries.length >= 2 && !locked && isOnAir;
 
   const clearTimers = useCallback(() => {
     timersRef.current.forEach(id => window.clearTimeout(id));
@@ -131,16 +142,21 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
       recorderRef.current = null;
       setIsRecording(false);
       setVideo(result);
-      if (result?.indexingFailed) onNotify?.(t("race.video.indexingFailed"));
     });
-  }, [onNotify, t]);
+  }, []);
 
   // ----- three.js シーンの生成（遅延ロード） -----
   useEffect(() => {
     let disposed = false;
     let scene: RaceScene | null = null;
-    import("./scene/RaceScene")
-      .then(({ RaceScene }) => {
+    // シーンのコードを読み込んでいる間に、3D テクスチャの中身・写真・馬の体を用意する Worker を起動する。
+    // シーンの組み立てが始まると描画スレッドが塞がり、Worker を起動できないため、その前に頼む。
+    const sceneCode = import("./scene/RaceScene");
+    orderVolumes(SCENE_VOLUMES);
+    orderRacePhotos(sceneCode);
+    void sculptHorseSkin();
+    Promise.all([sceneCode, volumesReady(["noise"])])
+      .then(([{ RaceScene }]) => {
         if (disposed || !stageRef.current) return;
         try {
           scene = new RaceScene(stageRef.current);
@@ -148,10 +164,19 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
           setSceneVersion(version => version + 1);
         } catch (error) {
           console.error("Failed to initialize 3D scene", error);
+          // 映すシーンがないので、先に頼んだものはもう要らない（WebGL を使えない端末など）
+          releaseVolumes();
+          releaseRacePhotos();
           setSceneError(true);
+          return;
         }
+        // 出走馬を渡すと（下の setField）、シーンは最初の画に要るものをそろえ始める
+        return scene.opened.then(() => {
+          if (!disposed) setIsOnAir(true);
+        });
       })
       .catch(error => {
+        if (disposed) return;
         console.error("Failed to load 3D scene", error);
         setSceneError(true);
       });
@@ -162,6 +187,9 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
       recorderRef.current = null;
       scene?.dispose();
       sceneRef.current = null;
+      setIsOnAir(false);
+      releaseVolumes();
+      releaseRacePhotos();
     };
   }, [clearTimers]);
 
@@ -186,7 +214,6 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
       distance
     );
     setShowingBoard(false);
-    setSilks(scene.getRacingSilks());
     setPhase("idle");
     setCountdown(null);
     setOutcome(null);
@@ -418,17 +445,18 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
     function runRace() {
       if (!scene) return;
       // 録画はレース（実際の走破タイム）に、ゴール後の確定とニュースの分を足した長さを見込む
-      const recorder = canRecord
-        ? new RaceRecorder(winningTimeSeconds(distance, surface, going) + RECORDING_EXTRA_SECONDS)
-        : null;
-      if (recorder) {
-        recorderRef.current = recorder;
+      if (canRecord && wantsRecording) {
+        recorderRef.current = new RaceRecorder(winningTimeSeconds(distance, surface, going) + RECORDING_EXTRA_SECONDS);
         setIsRecording(true);
-        scene.setFrameListener(canvas => recorder.captureFrame(canvas));
+        // ref から引く。変数に取ると、シーンが次の出走まで持つレースの関数からもたどれてしまい、
+        // 保存で書き直した後も元の録画がメモリに残る
+        scene.setFrameListener(canvas => recorderRef.current?.captureFrame(canvas));
       }
 
       setShowingBoard(false);
       scene.resetToGate();
+      // 馬はパドックに出てから組むこともあるので、そろった後で受け取る
+      setSilks(scene.getRacingSilks());
       const upset = field[race.winner]?.mark === "";
       scene.prepareRace(race, upset);
       scene.showGate();
@@ -499,6 +527,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
     nextRaceNumber,
     onFinish,
     surface,
+    wantsRecording,
   ]);
 
   const reset = useCallback(() => {
@@ -700,11 +729,46 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
     t,
   ]);
 
-  const downloadVideo = useCallback(() => {
+  // 録画の書き直しは重いので、レースのたびではなく、保存するときに 1 度だけ行う。
+  // 待った後のダウンロードはクリックの操作と見なさないブラウザもあるので、書き直した動画を取っておき、
+  // もう一度押されたときは待たずにクリックの中でダウンロードを始める
+  const isIndexing = video !== null && indexingVideo === video;
+  const saveVideo = useCallback(async () => {
     if (!video) return;
-    downloadImage(video.blob, buildFilename("horse-race", video.extension));
-    onNotify?.(t("race.video.downloaded"));
+    let file = video;
+    if (video.indexing === "pending") {
+      setIndexingVideo(video);
+      file = await indexRaceVideo(video);
+      setIndexingVideo(current => (current === video ? null : current));
+      setVideo(current => (current === video ? file : current));
+    }
+    downloadImage(file.blob, buildFilename("horse-race", file.extension));
+    onNotify?.(t(file.indexing === "failed" ? "race.video.indexingFailed" : "race.video.downloaded"));
   }, [onNotify, t, video]);
+
+  const toggleRecording = () => {
+    setWantsRecording(!wantsRecording);
+    saveRecordingPreference(!wantsRecording);
+  };
+  const changeQuality = (mode: QualityMode) => {
+    setQualityMode(mode);
+    saveQualityMode(mode);
+    sceneRef.current?.setQualityMode(mode);
+  };
+  const recordingToggle = canRecord && (
+    <button
+      type="button"
+      className="race-record-toggle"
+      aria-pressed={wantsRecording}
+      aria-describedby="race-record-hint"
+      // 全画面では、ボタンの下に添えた説明が見えない
+      title={isFullscreen ? t("race.video.recordHint") : undefined}
+      onClick={toggleRecording}
+      disabled={locked}
+    >
+      {t("race.video.record")}
+    </button>
+  );
 
   return (
     <div className="horse-race">
@@ -718,6 +782,10 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
           windPreset={card.windPreset}
           onWindChange={card.setWindPreset}
           disabled={locked}
+          qualityMode={qualityMode}
+          onQualityChange={changeQuality}
+          // ニュースの間は自動調整も段を変えないので、手でも変えない
+          qualityDisabled={news !== null}
         />
         <div className="race-actions">
           <button type="button" className="race-start-button" onClick={start} disabled={!canStart}>
@@ -726,6 +794,12 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
           <button type="button" className="race-reset-button" onClick={reset} disabled={locked || phase === "idle"}>
             {t("race.reset")}
           </button>
+          {recordingToggle}
+          {canRecord && (
+            <p id="race-record-hint" className="race-record-hint">
+              {t("race.video.recordHint")}
+            </p>
+          )}
         </div>
       </div>
 
@@ -742,9 +816,9 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
         <div ref={stageRef} className="race-stage" />
 
         {sceneError && <div className="race-stage-error">{t("race.webglError")}</div>}
-        {!sceneReady && !sceneError && <div className="race-stage-loading">{t("race.loading")}</div>}
+        {!isOnAir && !sceneError && <div className="race-stage-loading">{t("race.loading")}</div>}
 
-        {entries.length < 2 && sceneReady && <div className="race-stage-message">{t("race.needTwo")}</div>}
+        {entries.length < 2 && isOnAir && <div className="race-stage-message">{t("race.needTwo")}</div>}
 
         {broadcast && <RaceBroadcastHud frame={broadcast} direction={fieldDirection} />}
 
@@ -774,6 +848,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
         {/* 全画面ではステージの外の操作パネルが見えないので、出走とゲートに戻すをステージの上に出す（走っている間は映像の邪魔なので隠す） */}
         {isFullscreen && !news && (
           <div className="race-stage-actions" style={{ visibility: locked ? "hidden" : "visible" }}>
+            {recordingToggle}
             {phase !== "idle" && (
               <button type="button" className="race-reset-button" onClick={reset} disabled={locked}>
                 {t("race.reset")}
@@ -797,7 +872,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
         {phase === "idle" && !news && paddockFocus && (
           <PaddockTelop
             key={`${paddockFocus.number}-${paddockFocus.entering}`}
-            entry={paddockEntries.find(e => e.number === paddockFocus.number)}
+            entry={paddockEntries.find(e => e.number === paddockFocus.number && e.name === paddockFocus.name)}
             entering={paddockFocus.entering}
           />
         )}
@@ -854,8 +929,8 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
           <div className="battle-winner-label">{t("race.result.winner")}</div>
           <div className="battle-winner-value">{winnerEntry.name}</div>
           {video && (
-            <button type="button" className="race-video-button" onClick={downloadVideo}>
-              🎬 {t("race.video.save")}
+            <button type="button" className="race-video-button" onClick={saveVideo} disabled={isIndexing}>
+              🎬 {isIndexing ? t("race.video.preparing") : t("race.video.save")}
             </button>
           )}
           {!video && isRecording && (

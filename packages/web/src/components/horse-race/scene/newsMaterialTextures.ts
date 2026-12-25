@@ -1,5 +1,3 @@
-import * as THREE from "three";
-
 /**
  * 夜のニュース番組スタジオおよびキャスター質感用 3D プロシージャルテクスチャ（Data3DTexture 群）。
  *
@@ -18,7 +16,7 @@ import * as THREE from "three";
  * 6. createSkinDetail(): 肌（寄りのカット用）。48^3。サンプリング: ローカル座標 / 0.04
  *
  * 【共通仕様】
- * - 形式: THREE.Data3DTexture (RGBA8, RGBAFormat, UnsignedByteType)
+ * - 形式: RGBA8 のボクセル。volumeTexture.ts が THREE.Data3DTexture にする（Worker でも作るので、ここでは three.js に触れない）
  * - ラップモード: wrapS / wrapT / wrapR = RepeatWrapping（3 軸すべてで完全シームレス・周期境界）
  * - フィルタ: minFilter = LinearMipmapLinearFilter, magFilter = LinearFilter, generateMipmaps = true, needsUpdate = true
  * - 決定性: mulberry32（固定シード）により環境やリロードに依存せず完全同一の結果を保証
@@ -132,26 +130,6 @@ const createPeriodicNoise3D = (
 };
 
 /**
- * Three.js の Data3DTexture を構築する。
- *
- * Why not: カラー空間（SRGBColorSpace）を適用するとシェーダー側で暗黙のガンマ補正が掛かり
- * 粗さや高さ、マスクなどの数値データが歪んでしまうため、既定の NoColorSpace（生データ）として設定する。
- */
-const createData3D = (data: Uint8Array, width: number, height: number, depth: number): THREE.Data3DTexture => {
-  const texture = new THREE.Data3DTexture(data, width, height, depth);
-  texture.format = THREE.RGBAFormat;
-  texture.type = THREE.UnsignedByteType;
-  texture.wrapS = THREE.RepeatWrapping;
-  texture.wrapT = THREE.RepeatWrapping;
-  texture.wrapR = THREE.RepeatWrapping;
-  texture.magFilter = THREE.LinearFilter;
-  texture.minFilter = THREE.LinearMipmapLinearFilter;
-  texture.generateMipmaps = true;
-  texture.needsUpdate = true;
-  return texture;
-};
-
-/**
  * 1. スタジオの床（濃紺の艶のある石材 / テラゾー）用 3D テクスチャ。
  *
  * 【サンプリング方法】
@@ -167,7 +145,7 @@ const createData3D = (data: Uint8Array, width: number, height: number, depth: nu
  * - B: 粗さの揺らぎ（研磨むら・拭き跡のような低周波。0 = 鏡面、1 = ざらつき。平均約 0.30）。
  * - A: 高さ（ほぼ平ら。粒の縁と石目のごくわずかな段差。平均約 0.50）。
  */
-export const createStudioFloorDetail = (): THREE.Data3DTexture => {
+export const createStudioFloorDetail = (): Uint8Array<ArrayBuffer> => {
   const SIZE = 96;
   const TOTAL = SIZE * SIZE * SIZE;
   const rng = createSeededRandom(987654321);
@@ -213,7 +191,7 @@ export const createStudioFloorDetail = (): THREE.Data3DTexture => {
     data[idx + 3] = Math.round(a * 255);
   }
 
-  return createData3D(data, SIZE, SIZE, SIZE);
+  return data;
 };
 
 /**
@@ -232,7 +210,7 @@ export const createStudioFloorDetail = (): THREE.Data3DTexture => {
  * - B: 粗さの揺らぎ（鏡面に近い滑らかな仕上げ。平均約 0.20）。
  * - A: 高さ（研磨されたほぼ平らな面。平均約 0.50）。
  */
-export const createDeskStoneDetail = (): THREE.Data3DTexture => {
+export const createDeskStoneDetail = (): Uint8Array<ArrayBuffer> => {
   const SIZE = 64;
   const TOTAL = SIZE * SIZE * SIZE;
   const rng = createSeededRandom(123456789);
@@ -277,7 +255,7 @@ export const createDeskStoneDetail = (): THREE.Data3DTexture => {
     data[idx + 3] = Math.round(a * 255);
   }
 
-  return createData3D(data, SIZE, SIZE, SIZE);
+  return data;
 };
 
 /**
@@ -297,7 +275,7 @@ export const createDeskStoneDetail = (): THREE.Data3DTexture => {
  * - B: 節や色むら（ごくまれに小さな節。大半は 0.0、節の中心で最大約 0.85）。
  * - A: 高さ（木目に沿ったわずかな凹凸。平均約 0.50）。
  */
-export const createHinokiGrain = (): THREE.Data3DTexture => {
+export const createHinokiGrain = (): Uint8Array<ArrayBuffer> => {
   const SIZE = 64;
   const TOTAL = SIZE * SIZE * SIZE;
   const rng = createSeededRandom(314159265);
@@ -433,7 +411,7 @@ export const createHinokiGrain = (): THREE.Data3DTexture => {
     }
   }
 
-  return createData3D(data, SIZE, SIZE, SIZE);
+  return data;
 };
 
 /**
@@ -452,7 +430,7 @@ export const createHinokiGrain = (): THREE.Data3DTexture => {
  * - B: 糸の色むら（低周波。平均約 0.50）。
  * - A: 高さ（綾線の凹凸。平均約 0.50）。
  */
-export const createWoolTwillDetail = (): THREE.Data3DTexture => {
+export const createWoolTwillDetail = (): Uint8Array<ArrayBuffer> => {
   const SIZE = 64;
   const TOTAL = SIZE * SIZE * SIZE;
   const rng = createSeededRandom(271828182);
@@ -515,7 +493,7 @@ export const createWoolTwillDetail = (): THREE.Data3DTexture => {
     }
   }
 
-  return createData3D(data, SIZE, SIZE, SIZE);
+  return data;
 };
 
 /**
@@ -535,7 +513,7 @@ export const createWoolTwillDetail = (): THREE.Data3DTexture => {
  * - B: 異方性ハイライトのずらし量（束ごとのランダムなオフセット。平均約 0.50）。
  * - A: 高さ（束の膨らみ。平均約 0.55）。
  */
-export const createHairStrandDetail = (): THREE.Data3DTexture => {
+export const createHairStrandDetail = (): Uint8Array<ArrayBuffer> => {
   const SIZE = 64;
   const TOTAL = SIZE * SIZE * SIZE;
   const rng = createSeededRandom(8675309);
@@ -677,7 +655,7 @@ export const createHairStrandDetail = (): THREE.Data3DTexture => {
     }
   }
 
-  return createData3D(data, SIZE, SIZE, SIZE);
+  return data;
 };
 
 /**
@@ -696,7 +674,7 @@ export const createHairStrandDetail = (): THREE.Data3DTexture => {
  * - B: 粗さの揺らぎ（皮脂やキメによるむら。平均約 0.50）。
  * - A: 高さ（毛穴のくぼみ。大半は 0.50、毛穴でわずかに凹む。平均約 0.50）。
  */
-export const createSkinDetail = (): THREE.Data3DTexture => {
+export const createSkinDetail = (): Uint8Array<ArrayBuffer> => {
   const SIZE = 48;
   const TOTAL = SIZE * SIZE * SIZE;
   const rng = createSeededRandom(99887766);
@@ -782,5 +760,5 @@ export const createSkinDetail = (): THREE.Data3DTexture => {
     data[idx + 3] = Math.round(a * 255);
   }
 
-  return createData3D(data, SIZE, SIZE, SIZE);
+  return data;
 };

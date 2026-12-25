@@ -146,10 +146,14 @@ export class GroundContact {
   }
 
   end() {
-    this.mesh.instanceMatrix.needsUpdate = true;
-    this.strength.needsUpdate = true;
-    this.shade.needsUpdate = true;
-    this.bearing.needsUpdate = true;
+    const { count, instanceMatrix } = this.mesh;
+    // WebGL takes a length of zero for the entire array.
+    if (!count) return;
+    for (const data of [instanceMatrix, this.strength, this.shade, this.bearing]) {
+      data.clearUpdateRanges();
+      data.addUpdateRange(0, count * data.itemSize);
+      data.needsUpdate = true;
+    }
   }
 
   // As a blocker rises, the same patch of sky is hidden over a larger

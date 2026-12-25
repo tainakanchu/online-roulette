@@ -14,7 +14,7 @@ import { createRustyMetalMaterial } from "./rust";
 import type { CourseUniforms } from "./surfaceCommon";
 
 // ターフビジョンの構造物（筐体・枠・柱・キャットウォーク・背面パネル）。
-// Blender で作った public/models/turf-vision.glb を、シーン側のマテリアルに差し替えて置く。
+// Blender で作った turf-vision.glb を、シーン側のマテリアルに差し替えて置く。
 // 柱・縁・開口を別々に合わせて、筐体の厚みや保守通路の奥行きを維持する。
 const half = VISION_WIDTH / 2;
 const sill = VISION_CENTER_Y - VISION_HEIGHT / 2;

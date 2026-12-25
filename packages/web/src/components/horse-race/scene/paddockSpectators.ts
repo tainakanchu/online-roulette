@@ -1,9 +1,11 @@
 import * as THREE from "three";
 import type { CrowdUniforms, LitCrowd } from "./stands";
 import { bakeCrowdLight, CROWD_LIGHT_VERTEX } from "./crowdLight";
+import { cullInstances } from "./instanceCulling";
 import type { PaddockViewer } from "./paddockGallery";
 import { createSceneryShade } from "./sceneryShade";
 import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
+import { computeVertexNormals } from "./vertexNormals";
 
 type Ring = [x: number, y: number, z: number, width: number, depth: number, shade?: number];
 const outfits = ["camera", "parka", "cap", "coat", "paper", "hood"] as const;
@@ -1033,7 +1035,7 @@ export function spectatorGeometry(
   geometry.setAttribute("surface", new THREE.Float32BufferAttribute(surface, 4));
   geometry.setAttribute("lift", new THREE.Float32BufferAttribute(lift, 3));
   geometry.setIndex(indices);
-  geometry.computeVertexNormals();
+  computeVertexNormals(geometry);
   return geometry;
 }
 
@@ -1375,19 +1377,13 @@ export function addTerraceSpectators(
     groups[style + (close ? outfits.length : 0)].push(viewer);
   }
   const shade = createSceneryShade(people.length, 0.49);
-  const projection = new THREE.Matrix4(),
-    frustum = new THREE.Frustum();
   const reactions: ReturnType<typeof followHorses>[] = [];
   let index = 0;
   groups.forEach((viewers, group) => {
     if (!viewers.length) return;
     const outfit = outfits[group % outfits.length];
     const geometry = spectatorGeometry(outfit, group >= outfits.length);
-    geometry.computeBoundingBox();
     const batch = new THREE.InstancedMesh(geometry, material, viewers.length);
-    const terrace = new THREE.Box3(),
-      balcony = new THREE.Box3(),
-      bounds = new THREE.Box3();
     const motion = new THREE.InstancedBufferAttribute(new Float32Array(viewers.length * 4), 4);
     const portrait = new THREE.InstancedBufferAttribute(new Float32Array(viewers.length * 4), 4);
     // Share a slot with the panel index to stay within WebGL2's attribute budget.
@@ -1403,8 +1399,6 @@ export function addTerraceSpectators(
       shape.scale.set(width, height, width);
       shape.updateMatrix();
       batch.setMatrixAt(i, shape.matrix);
-      bounds.copy(geometry.boundingBox!).applyMatrix4(shape.matrix);
-      (z < -35 ? balcony : terrace).union(bounds);
       batch.setColorAt(i, tint.set(coats[Math.floor(random() * coats.length)]));
       tint.set(pants[Math.floor(random() * pants.length)]);
       trousers.setXYZ(i, tint.r, tint.g, tint.b);
@@ -1419,21 +1413,10 @@ export function addTerraceSpectators(
     reactions.push(followHorses(outfit, viewers, motion, batch, uniforms));
     batch.receiveShadow = true;
     // A sphere around the long front row intersects almost every telephoto
-    // shot, even with all the people behind or below the lens. Test its actual
-    // boxes separately: the follow camera sits between the two banks.
-    terrace.expandByScalar(0.22);
-    balcony.expandByScalar(0.22);
-    batch.onBeforeRender = (_renderer, _scene, camera) => {
-      projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(batch.matrixWorld);
-      frustum.setFromProjectionMatrix(projection);
-      const visible =
-        (!terrace.isEmpty() && frustum.intersectsBox(terrace)) ||
-        (!balcony.isEmpty() && frustum.intersectsBox(balcony));
-      batch.count = visible ? viewers.length : 0;
-    };
-    batch.onAfterRender = () => {
-      batch.count = viewers.length;
-    };
+    // shot, even with all the people behind or below the lens. The follow
+    // camera stands between the two banks and sees a few metres of either.
+    // Turning shoulders and raised hands reach 0.31 m past the resting pose.
+    cullInstances(batch, 0.4);
     parent.add(batch);
     parent.addEventListener("dispose", () => batch.dispose());
   });

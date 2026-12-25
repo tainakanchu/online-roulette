@@ -3,6 +3,7 @@ import { centroidColors } from "./centroidColors";
 import { HEEL, TOE, SOLE_DEPTH } from "./hoofSupport";
 import { racingCoat } from "./horseCoat";
 import { NOISE3D_GLSL, noise3DUniform } from "./noise3d";
+import { computeVertexNormals } from "./vertexNormals";
 
 // +X is forward. Depth is measured downwards from the fetlock. Rings run
 // from the toe towards +Z. The skin covers the first ring at the coronet.
@@ -153,7 +154,7 @@ export function hoof() {
   geometry.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
   geometry.setAttribute("plate", new THREE.Uint8BufferAttribute(surface, 3, true));
   geometry.setIndex(indices);
-  geometry.computeVertexNormals();
+  computeVertexNormals(geometry);
   return geometry;
 }
 
