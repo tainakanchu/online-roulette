@@ -200,13 +200,13 @@ export class Paddock {
     if (this.active) this.placeAll(0);
   }
 
-  /** 騎乗合図（止まーれー）。全馬その場で止まる */
+  /** 騎乗合図（止まーれー）。出走馬はその場で止まる。出ていく途中の馬は、止まらずに出ていく */
   stopAll() {
-    for (const walker of this.walkers) if (walker.state === "circling") walker.state = "stopped";
+    for (const walker of this.walkers) if (walker.state === "circling" && !walker.onLeft) walker.state = "stopped";
   }
 
   /**
-   * パドックで周回させる / やめる。やめている間（レース中）は馬を動かさず、引き手と綱を隠す。
+   * パドックで周回させる / やめる。やめている間（レース中）は馬を動かさず、引き手と綱を隠し、出ていく途中の馬は片付ける。
    * 再開したら、馬を列の位置に並べ直す（ゲートやゴールの先から戻す）
    */
   setActive(active: boolean) {
@@ -214,7 +214,10 @@ export class Paddock {
     // The paddock is a separate outside-the-stand set. It must never appear
     // as a building in the infield of the race broadcast.
     this.group.visible = active;
-    if (!active) return;
+    if (!active) {
+      this.releaseLeaving();
+      return;
+    }
     if (this.pendingBoard) {
       this.board.draw(this.pendingBoard.entries, this.pendingBoard.labels);
       this.pendingBoard = null;
@@ -361,13 +364,21 @@ export class Paddock {
       if (walker.state === "exiting" && walker.lane >= route.exitLength(EXIT_LENGTH)) finished.push(walker);
     }
     this.shoeContacts.end();
-    for (const walker of finished) {
-      this.walkers = this.walkers.filter(w => w !== walker);
-      this.walkersGroup.remove(walker.groom.group, walker.rope);
-      walker.groom.dispose();
-      walker.rope.geometry.dispose();
-      walker.onLeft?.();
-    }
+    for (const walker of finished) this.release(walker);
+  }
+
+  /** 歩き手を列から外し、引き手と綱を片付ける。馬は onLeft で呼ぶ側に片付けてもらう */
+  private release(walker: Walker) {
+    this.walkers = this.walkers.filter(w => w !== walker);
+    this.walkersGroup.remove(walker.groom.group, walker.rope);
+    walker.groom.dispose();
+    walker.rope.geometry.dispose();
+    walker.onLeft?.();
+  }
+
+  /** 出ていく途中の馬をその場で片付ける。Why not: 残しておくと、レース後に列へ並べ直した馬と重なる */
+  private releaseLeaving() {
+    for (const walker of this.walkers.filter(w => w.onLeft)) this.release(walker);
   }
 
   /** 馬・引き手・綱を置く。local は周回路の座標（パドックの中心が原点） */
