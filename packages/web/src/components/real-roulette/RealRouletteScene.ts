@@ -632,7 +632,7 @@ export class RealRouletteScene {
       psi = reducedMotion && chase ? front : nearAngle(ahead + Math.PI / 2, psi);
       elevation = chase ? 1.02 : 0.98;
       width = chase ? 0.36 : 0.235;
-      // テロップと当選の名前が上に重なるので、球を画面の中央より少し下に置く
+      // 当選の名前が上に重なるので、球を画面の中央より少し下に置く
       const lower = chase ? 0.024 : 0.03;
       x -= Math.cos(psi) * lower;
       z -= Math.sin(psi) * lower;

@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { cryptoRandom } from "@tainakanchu/roulette-core";
 import { canvasToBlob } from "../../utils/imageUtils";
 import { BallGameSound } from "../ball-game/sound";
+import { preloadTelopFont } from "../ball-game/telopFont";
 import type { BallGameProps } from "../ball-game/types";
 import { useLaunchCharge } from "../ball-game/useLaunchCharge";
 import { useMuted } from "../ball-game/useMuted";
@@ -17,29 +18,8 @@ import { simulateSpin } from "./simulate";
 
 type Phase = "idle" | "spinning" | "finished" | "replaying";
 
-interface Telop {
-  id: number;
-  tone: Exclude<SpinCue["kind"], "capture">;
-  text: string;
-}
-
-const TELOP_MS = { stall: 1200, drop: 1100, reach: 1100, hop: 900, spill: 1300, hot: 1500 } as const;
-/** 出来事が続いても、前のテロップを読めるだけの間は待ってから次を出す（ミリ秒） */
-const TELOP_MIN_MS = 600;
 /** 当選の名前を盤の上に大きく出しておく時間（ミリ秒）。CSS の rrReveal と合わせる */
 const REVEAL_MS = 2400;
-
-/** テロップでは、長い名前より「こぼれた」が切れないことを優先する（全角 8 文字分まで） */
-const shorten = (name: string) => {
-  let width = 0;
-  let shown = "";
-  for (const { segment } of new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(name)) {
-    width += /^[\u0020-\u024f]/.test(segment) ? 1 : 2;
-    if (width > 16) return `${shown.trimEnd()}…`;
-    shown += segment;
-  }
-  return shown;
-};
 
 export const RealRoulette: FC<BallGameProps> = ({
   options: latestOptions,
@@ -54,7 +34,6 @@ export const RealRoulette: FC<BallGameProps> = ({
   const [muted, setMuted] = useMuted();
   const [phase, setPhase] = useState<Phase>("idle");
   const [winner, setWinner] = useState<{ name: string; color: PocketColor } | null>(null);
-  const [telop, setTelop] = useState<Telop | null>(null);
   const [isRevealing, setIsRevealing] = useState(false);
   const [isSlow, setIsSlow] = useState(false);
   const [sceneError, setSceneError] = useState(false);
@@ -73,8 +52,6 @@ export const RealRoulette: FC<BallGameProps> = ({
   /** 今の回に使っている盤（発射した時点の写し） */
   const boardRef = useRef<WheelLayout | null>(null);
   const launchFrameRef = useRef(0);
-  const telopIdRef = useRef(0);
-  const telopQueueRef = useRef({ timers: new Set<number>(), freeAt: 0 });
   const settledSlotRef = useRef(0);
 
   // 配列の中身が同じなら盤を作り直さない
@@ -93,49 +70,14 @@ export const RealRoulette: FC<BallGameProps> = ({
     plateNameRef.current.textContent = slot < 0 ? "" : board.options[board.pocketOptions[slot]];
   }, []);
 
-  const clearTelops = useCallback(() => {
-    const queue = telopQueueRef.current;
-    queue.timers.forEach(id => window.clearTimeout(id));
-    queue.timers.clear();
-    queue.freeAt = 0;
-    setTelop(null);
-  }, []);
-  const queueTelop = useCallback((tone: Telop["tone"], text: string) => {
-    const queue = telopQueueRef.current;
-    const now = performance.now();
-    const at = Math.max(now, queue.freeAt);
-    queue.freeAt = at + TELOP_MIN_MS;
-    const next = { id: ++telopIdRef.current, tone, text };
-    if (at === now) {
-      setTelop(next);
-      return;
-    }
-    const id = window.setTimeout(() => {
-      queue.timers.delete(id);
-      setTelop(next);
-    }, at - now);
-    queue.timers.add(id);
-  }, []);
-  useEffect(() => clearTelops, [clearTelops]);
+  useEffect(() => preloadTelopFont(t("realRoulette.win") + optionsKey), [optionsKey, t]);
 
-  const handleCue = useCallback(
-    (cue: SpinCue, isReplay: boolean) => {
-      const board = boardRef.current;
-      if (!board) return;
-      const sound = soundRef.current;
-      if (cue.kind === "capture") {
-        clearTelops();
-        sound?.cue(isReplay ? "capture" : "jackpot");
-        return;
-      }
-      if (cue.kind === "spill") sound?.cue("spill");
-      if (isReplay) return;
-      if (cue.kind === "reach" || cue.kind === "hot") sound?.cue(cue.kind);
-      const name = cue.slot < 0 ? "" : board.options[board.pocketOptions[cue.slot]];
-      queueTelop(cue.kind, t(`realRoulette.${cue.kind}`, { name: shorten(name) }));
-    },
-    [clearTelops, queueTelop, t]
-  );
+  // 途中の出来事は、文字を出さずに音とスロー・カメラで見せる
+  const handleCue = useCallback((cue: SpinCue, isReplay: boolean) => {
+    const sound = soundRef.current;
+    if (cue.kind === "capture") sound?.cue(isReplay ? "capture" : "jackpot");
+    else if (cue.kind === "spill" || (!isReplay && (cue.kind === "reach" || cue.kind === "hot"))) sound?.cue(cue.kind);
+  }, []);
 
   const handleSettled = useCallback(
     (isReplay: boolean) => {
@@ -233,17 +175,10 @@ export const RealRoulette: FC<BallGameProps> = ({
     setPhase("idle");
     setWinner(null);
     setIsRevealing(false);
-    clearTelops();
     setIsSlow(false);
     onBusyChange(false);
-  }, [clearTelops, layout, onBusyChange, sceneVersion]);
+  }, [layout, onBusyChange, sceneVersion]);
 
-  useEffect(() => {
-    if (!telop) return;
-    // 消す瞬間に次のテロップが入っていたら、それは残す
-    const id = window.setTimeout(() => setTelop(current => (current === telop ? null : current)), TELOP_MS[telop.tone]);
-    return () => window.clearTimeout(id);
-  }, [telop]);
   useEffect(() => {
     if (!isRevealing) return;
     const id = window.setTimeout(() => setIsRevealing(false), REVEAL_MS);
@@ -261,7 +196,6 @@ export const RealRoulette: FC<BallGameProps> = ({
     setPhase("spinning");
     setWinner(null);
     setIsRevealing(false);
-    clearTelops();
     onBusyChange(true);
     soundRef.current?.cue("launch");
     // 計算（数十ミリ秒）でボタンの反応を遅らせないよう、押した直後の描画を済ませてから始める
@@ -292,7 +226,6 @@ export const RealRoulette: FC<BallGameProps> = ({
     soundRef.current?.unlock();
     soundRef.current?.cue("replay");
     setIsRevealing(false);
-    clearTelops();
     setPhase("replaying");
     sceneRef.current?.replay(plan);
   };
@@ -314,8 +247,7 @@ export const RealRoulette: FC<BallGameProps> = ({
     setPhase("idle");
     setWinner(null);
     setIsRevealing(false);
-    clearTelops();
-  }, [clearTelops, isCharging]);
+  }, [isCharging]);
 
   const getBlob = useCallback(async () => {
     const scene = sceneRef.current;
@@ -351,11 +283,6 @@ export const RealRoulette: FC<BallGameProps> = ({
             <p className="real-roulette-message">{t(sceneError ? "ballGame.webglError" : "ballGame.loading")}</p>
           )}
           {isReady && layout === null && <p className="real-roulette-message">{t("ballGame.needOptions")}</p>}
-          {telop && (
-            <div key={telop.id} className={`real-roulette-telop is-${telop.tone}`} aria-hidden="true">
-              {telop.text}
-            </div>
-          )}
           {/* 読み上げは下の当選の札がする */}
           {isRevealing && winner && phase === "finished" && (
             <div className="real-roulette-reveal" aria-hidden="true">

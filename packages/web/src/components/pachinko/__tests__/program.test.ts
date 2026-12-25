@@ -82,7 +82,7 @@ describe("buildProgram", () => {
           const until = (type: string) => (cues.slice(i + 1).find(c => c.type === type)?.time ?? Infinity) - cue.time;
           if (cue.type === "nearMiss") {
             nearMisses++;
-            // 激アツの終わりが後から来ると、「惜しい」を消してしまう
+            // 激アツの終わりは、外れた瞬間より後に来ない
             const hot = until("hot");
             if (until("hotEnd") < hot) expect(until("hotEnd")).toBe(Infinity);
           }

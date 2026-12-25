@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { cryptoRandom, getColorBrightness } from "@tainakanchu/roulette-core";
 import { canvasToBlob } from "../../utils/imageUtils";
 import { BallGameSound } from "../ball-game/sound";
+import { preloadTelopFont } from "../ball-game/telopFont";
 import type { BallGameProps } from "../ball-game/types";
 import { useMuted } from "../ball-game/useMuted";
 import { useSettledOptions } from "../ball-game/useSettledOptions";
@@ -11,12 +12,13 @@ import { optionColor } from "./colors";
 import { LaunchButton } from "./LaunchButton";
 import { createLayout, groupLeaves, MAX_PACHINKO_OPTIONS, type PachinkoLayout, REPLAY } from "./layout";
 import { buildProgram, type Cue } from "./program";
+import { PachinkoTelop } from "./PachinkoTelop";
 import type { DishSlot } from "./scene/dishMesh";
 import type { PachinkoScene } from "./scene/PachinkoScene";
 import { type DishSegment, simulatePachinko } from "./simulate";
 
 type Phase = "idle" | "playing" | "won" | "replaying";
-type TelopKind = "stage" | "reach" | "hot" | "near-miss" | "again";
+type TelopKind = "reach" | "hot";
 
 interface Telop {
   id: number;
@@ -85,6 +87,11 @@ export const PachinkoMode: FC<BallGameProps> = ({
     return names.length > 0 ? { names, layout: createLayout(names.length, cryptoRandom) } : null;
   }, [optionsKey]);
   const excluded = Math.max(0, options.length - MAX_PACHINKO_OPTIONS);
+
+  useEffect(() => {
+    const cues = ["reach", "hot", "jackpot"].map(key => t(`pachinko.${key}`));
+    preloadTelopFont([...cues, t("pachinko.streak", { count: 1234567890 }), optionsKey].join(""));
+  }, [optionsKey, t]);
 
   // ----- 音 -----
   useEffect(() => {
@@ -212,15 +219,6 @@ export const PachinkoMode: FC<BallGameProps> = ({
             // もう一球のときは、2 段目の札を伏せ直す
             if (cue.ball > 0) hideNames(scene, field);
             break;
-          case "stage":
-            showTelop(
-              "stage",
-              tRef.current(cue.final && layout.stages.length > 1 ? "pachinko.finalStage" : "pachinko.stage")
-            );
-            break;
-          case "nearMiss":
-            showTelop("near-miss", tRef.current("pachinko.nearMiss"));
-            break;
           case "reach":
             showTelop("reach", tRef.current("pachinko.reach"));
             break;
@@ -244,9 +242,6 @@ export const PachinkoMode: FC<BallGameProps> = ({
             setSurvivors([...counts].map(([option, count]) => ({ ...labelOf(option), count })));
             break;
           }
-          case "again":
-            showTelop("again", tRef.current("pachinko.again"));
-            break;
           case "win": {
             const name = names[cue.option];
             const last = lastWinRef.current;
@@ -360,11 +355,7 @@ export const PachinkoMode: FC<BallGameProps> = ({
           )}
         </div>
 
-        {telop && (
-          <div key={telop.id} className={`pachinko-telop pachinko-telop--${telop.kind}`} aria-hidden="true">
-            <span data-text={telop.text}>{telop.text}</span>
-          </div>
-        )}
+        {telop && <PachinkoTelop key={telop.id} kind={telop.kind} text={telop.text} />}
         {telop?.kind === "hot" && <div className="pachinko-heat" aria-hidden="true" />}
 
         {/* 目まぐるしく変わるので読み上げの対象にしない */}
@@ -381,7 +372,12 @@ export const PachinkoMode: FC<BallGameProps> = ({
               <span className="pachinko-win__title">{t("pachinko.jackpot")}</span>
               <span
                 className={`pachinko-win__name${win.name.length > 8 ? " is-long" : ""}`}
-                style={{ "--win": win.color } as React.CSSProperties}
+                style={
+                  {
+                    "--win": win.color,
+                    color: getColorBrightness(win.color) > 128 ? "#1a0f2e" : "#fff",
+                  } as React.CSSProperties
+                }
               >
                 {win.name}
               </span>
