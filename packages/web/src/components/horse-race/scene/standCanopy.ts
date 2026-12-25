@@ -63,9 +63,10 @@ const visibility = `
   }
 `;
 
+// Three only reads the shadow map for a light that is visible.
 const lights = THREE.ShaderChunk.lights_fragment_begin.replace(
   "getDirectionalLightInfo( directionalLight, directLight );",
-  "$&\n directLight.color *= standSun;"
+  "$&\n directLight.color *= standSun;\n directLight.visible = standSun > 0.0;"
 );
 const receivers = new WeakSet<THREE.Material>();
 
