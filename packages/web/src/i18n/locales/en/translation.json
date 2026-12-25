@@ -99,8 +99,6 @@
   },
   "pachinko": {
     "launch": "Launch",
-    "reach": "Closing in",
-    "hot": "So hot!",
     "again": "One more ball!",
     "jackpot": "JACKPOT",
     "streak": "{{count}} in a row!",

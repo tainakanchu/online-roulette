@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createSeededRng } from "../../../physics/rng";
 import type { SimEvent } from "../../../physics/types";
-import { createPlayback } from "../../ball-game/director";
 import { createWheelGeometry } from "../geometry";
 import { planSpin } from "../presentation";
 import { simulateSpin } from "../simulate";
@@ -16,7 +15,7 @@ const spinWith = (events: SimEvent[], captureTime: number) => ({
 
 describe("planSpin", () => {
   it("announces only what the ball really did", () => {
-    const { cues, slowZones } = planSpin(
+    const { cues } = planSpin(
       spinWith(
         [
           { type: "impact", time: 6.5, surface: "deflector", speed: 1 },
@@ -31,12 +30,9 @@ describe("planSpin", () => {
           { type: "capture", time: 10.5, slot: 5 },
         ],
         10.5
-      ),
-      false
+      )
     );
     expect(cues.map(({ kind, slot }) => `${kind}:${slot}`)).toEqual([
-      "stall:-1",
-      "drop:-1",
       "reach:2",
       "spill:2",
       "hot:3",
@@ -44,13 +40,10 @@ describe("planSpin", () => {
       "capture:5",
     ]);
     expect(cues.map(c => c.time)).toEqual(cues.map(c => c.time).sort((a, b) => a - b));
-    // 止まる回だけスローの具合が違うと、結果が先にわかってしまう
-    expect(new Set(slowZones.map(z => z.scale)).size).toBe(1);
-    expect(slowZones).toHaveLength(3);
   });
 
   it("does not call it a spill when the ball lands back in the same pocket", () => {
-    const { cues, slowZones } = planSpin(
+    const { cues } = planSpin(
       spinWith(
         [
           { type: "enter", time: 8, slot: 5 },
@@ -61,11 +54,9 @@ describe("planSpin", () => {
           { type: "capture", time: 9, slot: 5 },
         ],
         9
-      ),
-      false
+      )
     );
-    expect(cues.map(c => c.kind)).toEqual(["stall", "drop", "reach", "hop", "capture"]);
-    expect(slowZones).toHaveLength(1);
+    expect(cues.map(c => c.kind)).toEqual(["reach", "capture"]);
   });
 
   it("asks before the ball goes in, and never reports a spill that did not happen", () => {
@@ -74,14 +65,10 @@ describe("planSpin", () => {
     for (let seed = 0; seed < 60; seed++) {
       const quickMode = seed % 2 === 0;
       const spin = simulateSpin({ geometry, power: (seed % 5) / 4, quickMode, rng: createSeededRng(seed) });
-      const { cues, slowZones } = planSpin(spin, quickMode);
-      const playback = createPlayback(spin.trajectory.duration, slowZones);
+      const { cues } = planSpin(spin);
       const visits = spin.trajectory.events.flatMap(e => (e.type === "enter" ? [e] : []));
       const reach = cues.find(c => c.kind === "reach");
-      // スローは、入る 0.14 秒前から始まる
-      const lead = playback.wallTimeAt(slowZones[0].from + 0.14) - playback.wallTimeAt(reach?.time ?? Infinity);
-      // 溝から直接ポケットへ落ちたときだけは、落ち始めより前に出せないので短くなる
-      if (reach && reach.time > spin.dropTime) expect(lead).toBeGreaterThan(quickMode ? 0.4 : 0.75);
+      expect(visits.some(e => e.time >= (reach?.time ?? Infinity) && e.slot === reach?.slot)).toBe(true);
       for (const [i, cue] of cues.entries()) {
         if (cue.kind !== "spill") continue;
         spills++;
@@ -101,23 +88,18 @@ describe("planSpin", () => {
           { type: "capture", time: 8.01, slot: 5 },
         ],
         8.01
-      ),
-      true
+      )
     );
-    expect(cues.map(c => c.kind)).toEqual(["stall", "drop", "reach", "capture"]);
+    expect(cues.map(c => c.kind)).toEqual(["reach", "capture"]);
   });
 
-  it("keeps the whole playback within a bearable length", () => {
+  it("starts the replay before the ball settles", () => {
     const geometry = createWheelGeometry(37);
-    for (const quickMode of [true, false]) {
-      const extra = Array.from({ length: 30 }, (_, i) => {
-        const spin = simulateSpin({ geometry, power: 0.5, quickMode, rng: createSeededRng(i) });
-        const { slowZones, replayFrom } = planSpin(spin, quickMode);
-        expect(replayFrom).toBeLessThan(spin.captureTime);
-        return createPlayback(spin.trajectory.duration, slowZones).wallDuration - spin.trajectory.duration;
-      });
-      expect(Math.max(...extra)).toBeLessThan(quickMode ? 4 : 11);
-      expect(Math.min(...extra)).toBeGreaterThan(0);
+    for (let i = 0; i < 20; i++) {
+      const spin = simulateSpin({ geometry, power: 0.5, quickMode: i % 2 === 0, rng: createSeededRng(i) });
+      const { replayFrom } = planSpin(spin);
+      expect(replayFrom).toBeLessThan(spin.captureTime);
+      expect(spin.captureTime - replayFrom).toBeLessThanOrEqual(4);
     }
   });
 });

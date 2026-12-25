@@ -35,7 +35,6 @@ const DECK_HALF_WIDTH = 0.275;
 const FRONT = Math.PI / 2;
 /** 球が管から顔を出してから、軌跡の最初の位置に着くまでの距離 */
 const PORT_DEPTH = 0.03;
-const LINGER_SECONDS = 0.45;
 
 type Mood = "idle" | "play" | "reach" | "hot" | "win";
 
@@ -132,16 +131,12 @@ export class PachinkoScene {
   /** 皿ごとの、本番の角度へ合わせるための余り。段に入るまでに 0 へ減らす */
   private readonly alignment: { from: number; to: number; extra: number }[] = [];
   private mood: Mood = "idle";
-  /** 激アツが過ぎたら戻る先 */
-  private calmMood: "play" | "reach" = "play";
   private winColor = new THREE.Color("#ffd23f");
   private time = 0;
   private moodTime = 0;
   private near: number | null = null;
   private rolling = 0;
   private charge = 0;
-  /** 惜しい場面の直後も、少しの間は球に寄ったままにする */
-  private lingerUntil = 0;
 
   /** onContextGone: 描画が止まり、戻らなかった。シーンを作り直すこと */
   static async create(container: HTMLElement, sound: BallGameSound, onContextGone: () => void): Promise<PachinkoScene> {
@@ -386,8 +381,6 @@ export class PachinkoScene {
     this.charge = 0;
     this.dishes.forEach(dish => dish.highlight(null));
     this.board.setGate(false);
-    this.lingerUntil = 0;
-    this.calmMood = "play";
     this.setMood("idle");
   }
 
@@ -507,9 +500,7 @@ export class PachinkoScene {
       this.playImpacts(playing.impacts, time, scale);
       this.updateNear(clip.stage, handlers);
     }
-    this.sound.setTension(
-      this.mood === "hot" ? 1 : this.mood === "reach" ? Math.min(0.75, 0.35 + this.moodTime * 0.07) : 0
-    );
+    this.sound.setTension(this.mood === "reach" ? Math.min(1, 0.5 + this.moodTime * 0.2) : 0);
 
     for (const cue of playing.cues.advance(playing.wall)) {
       this.applyCue(cue);
@@ -694,22 +685,12 @@ export class PachinkoScene {
         break;
       case "reach":
         this.sound.cue("reach");
-        this.calmMood = "reach";
-        if (this.mood !== "hot") this.setMood("reach");
-        break;
-      case "hot":
-        this.sound.cue("hot");
-        this.setMood("hot");
-        break;
-      case "hotEnd":
-        this.lingerUntil = this.time + LINGER_SECONDS;
-        this.setMood(this.calmMood);
+        this.setMood("reach");
         break;
       case "capture":
         this.sound.cue("capture");
         this.sound.setTension(0);
         this.sound.setRolling(0, 0);
-        this.calmMood = "play";
         this.setMood("play");
         this.rig.shake(cue.final ? 0.6 : 0.3);
         this.sparks.burst({
@@ -922,10 +903,9 @@ export class PachinkoScene {
         this.rig.moveTo(this.view(target, 24, 0.27, 0.27), 3);
       } else if (clip.kind === "pipe") {
         this.rig.moveTo(this.dishView(clip.stage, 0), 4.5);
-      } else if (this.mood === "hot" || this.time < this.lingerUntil) {
-        this.rig.moveTo(this.dishView(clip.stage, 0.86), 6);
       } else if (this.mood === "reach") {
-        this.rig.moveTo(this.dishView(clip.stage, 0.22), 3);
+        // スローにしない代わりに、落ちるまでの最後の 1 周あまりは寄ったまま球を追う
+        this.rig.moveTo(this.dishView(clip.stage, 0.6), 3.5);
       } else {
         this.rig.moveTo(this.dishView(clip.stage, 0), 3.5);
       }

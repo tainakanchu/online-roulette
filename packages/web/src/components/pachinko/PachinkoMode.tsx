@@ -12,19 +12,11 @@ import { optionColor } from "./colors";
 import { LaunchButton } from "./LaunchButton";
 import { createLayout, groupLeaves, MAX_PACHINKO_OPTIONS, type PachinkoLayout, REPLAY } from "./layout";
 import { buildProgram, type Cue } from "./program";
-import { PachinkoTelop } from "./PachinkoTelop";
 import type { DishSlot } from "./scene/dishMesh";
 import type { PachinkoScene } from "./scene/PachinkoScene";
 import { type DishSegment, simulatePachinko } from "./simulate";
 
 type Phase = "idle" | "playing" | "won" | "replaying";
-type TelopKind = "reach" | "hot";
-
-interface Telop {
-  id: number;
-  kind: TelopKind;
-  text: string;
-}
 
 interface Win {
   name: string;
@@ -68,7 +60,6 @@ export const PachinkoMode: FC<BallGameProps> = ({
   const timerRef = useRef<number | undefined>(undefined);
   const lastWinRef = useRef<{ name: string; count: number } | null>(null);
   const decisiveRef = useRef<{ dish: DishSegment; stage: number } | null>(null);
-  const telopIdRef = useRef(0);
   const [muted, setMuted] = useMuted();
   const mutedRef = useRef(muted);
   const [sceneVersion, setSceneVersion] = useState(0);
@@ -77,7 +68,6 @@ export const PachinkoMode: FC<BallGameProps> = ({
   const [failed, setFailed] = useState(false);
   const [phase, setPhase] = useState<Phase>("idle");
   const [settled, setSettled] = useState(false);
-  const [telop, setTelop] = useState<Telop | null>(null);
   const [win, setWin] = useState<Win | null>(null);
   const [survivors, setSurvivors] = useState<{ name: string; color: string; count: number }[]>([]);
 
@@ -89,8 +79,7 @@ export const PachinkoMode: FC<BallGameProps> = ({
   const excluded = Math.max(0, options.length - MAX_PACHINKO_OPTIONS);
 
   useEffect(() => {
-    const cues = ["reach", "hot", "jackpot"].map(key => t(`pachinko.${key}`));
-    preloadTelopFont([...cues, t("pachinko.streak", { count: 1234567890 }), optionsKey].join(""));
+    preloadTelopFont(t("pachinko.jackpot") + t("pachinko.streak", { count: 1234567890 }) + optionsKey);
   }, [optionsKey, t]);
 
   // ----- 音 -----
@@ -174,7 +163,6 @@ export const PachinkoMode: FC<BallGameProps> = ({
     if (text !== null) nearRef.current.style.setProperty("--near", color);
   }, []);
   const clearPlay = useCallback(() => {
-    setTelop(null);
     setWin(null);
     setSurvivors([]);
     setSettled(false);
@@ -190,8 +178,6 @@ export const PachinkoMode: FC<BallGameProps> = ({
     setPhase("idle");
     if (field) sceneRef.current?.setDishes(idleDishes(field));
   }, [clearPlay, field, idleDishes, onBusyChange, sceneVersion]);
-
-  const showTelop = (kind: TelopKind, text: string) => setTelop({ id: ++telopIdRef.current, kind, text });
 
   // ----- 打ち出し -----
   const launch = (power: number) => {
@@ -214,23 +200,11 @@ export const PachinkoMode: FC<BallGameProps> = ({
         switch (cue.type) {
           case "launch":
             ball = run.balls[cue.ball];
-            setTelop(null);
             setSurvivors([]);
             // もう一球のときは、2 段目の札を伏せ直す
             if (cue.ball > 0) hideNames(scene, field);
             break;
-          case "reach":
-            showTelop("reach", tRef.current("pachinko.reach"));
-            break;
-          case "hot":
-            showTelop("hot", tRef.current("pachinko.hot"));
-            break;
-          case "hotEnd":
-            // 他の文字に替わった後なら消さない
-            setTelop(current => (current?.kind === "hot" ? null : current));
-            break;
           case "capture": {
-            setTelop(null);
             if (cue.final) break;
             const members = groupLeaves(layout, cue.slot);
             scene.setDishSlots(
@@ -251,7 +225,6 @@ export const PachinkoMode: FC<BallGameProps> = ({
               dish: decisive.dishes[decisive.dishes.length - 1],
               stage: decisive.dishes.length - 1,
             };
-            setTelop(null);
             showNear(null);
             setWin({ name, color: optionColor(cue.option), streak: names.length > 1 ? streak : 1 });
             setPhase("won");
@@ -354,9 +327,6 @@ export const PachinkoMode: FC<BallGameProps> = ({
             </div>
           )}
         </div>
-
-        {telop && <PachinkoTelop key={telop.id} kind={telop.kind} text={telop.text} />}
-        {telop?.kind === "hot" && <div className="pachinko-heat" aria-hidden="true" />}
 
         {/* 目まぐるしく変わるので読み上げの対象にしない */}
         <div ref={nearRef} className="pachinko-near" aria-hidden="true">

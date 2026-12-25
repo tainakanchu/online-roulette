@@ -99,8 +99,6 @@
   },
   "pachinko": {
     "launch": "Luncurkan",
-    "reach": "Hampir jatuh",
-    "hot": "Panas!",
     "again": "Satu bola lagi!",
     "jackpot": "JACKPOT",
     "streak": "{{count}} kali berturut-turut!",

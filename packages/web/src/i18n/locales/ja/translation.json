@@ -99,8 +99,6 @@
   },
   "pachinko": {
     "launch": "打ち出し",
-    "reach": "リーチ",
-    "hot": "激アツ",
     "again": "もう一球！",
     "jackpot": "大当たり",
     "streak": "{{count}}連チャン！",

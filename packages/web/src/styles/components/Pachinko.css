@@ -158,75 +158,6 @@
   color: #fff;
 }
 
-/* ----- テロップ ----- */
-.pachinko-telop {
-  position: absolute;
-  inset: 13% 0 auto;
-  font-family: var(--telop-font);
-  font-size: clamp(48px, 18vw, 104px);
-  /* 書体の太さは 1 つだけ。太字の合成で潰さず、代わりの書体では本物の太字を使う */
-  font-weight: 900;
-  font-synthesis: none;
-  pointer-events: none;
-}
-.pachinko-telop--reach {
-  animation: pachinkoFadeOut 0.16s 1.54s forwards ease-in;
-}
-/* 大きく出してから、穴を隠さないよう上の端で小さな札になる */
-.pachinko-telop--hot {
-  top: 12.5%;
-  transform: scale(0.4);
-  transform-origin: 50% 0;
-  animation: pachinkoHot 0.9s both;
-}
-/* 縁取りは使わず、画面の端を突き抜ける帯で読ませる */
-.pachinko-telop__band {
-  --band: #d9042b;
-  --line: #fff;
-  --ink: #fff;
-  position: relative;
-  container-type: inline-size;
-  text-align: center;
-  transform: rotate(-5deg);
-}
-.pachinko-telop--hot .pachinko-telop__band {
-  --band: #0b0610;
-  --line: #ff2338;
-  --ink: #ffdf3d;
-}
-.pachinko-telop__band::before {
-  position: absolute;
-  inset: 14% -12%;
-  content: "";
-  background: var(--band);
-  border-block: 0.05em solid var(--line);
-  transform-origin: 0 50%;
-  animation: pachinkoBand 0.22s backwards cubic-bezier(0.16, 1, 0.3, 1);
-}
-.pachinko-telop__text {
-  position: relative;
-  display: block;
-  /* 必ず 1 行に収め、文字を帯から少しはみ出させる */
-  font-size: min(1em, 84cqw / var(--width));
-  line-height: 1.04;
-  white-space: nowrap;
-  color: var(--ink);
-  text-shadow: 0.045em 0.055em 0 #23000b;
-  transform: skewX(-8deg);
-}
-.pachinko-telop__letter {
-  display: inline-block;
-  white-space: pre;
-  animation: pachinkoSlam 0.2s calc(0.08s + var(--i) * var(--step)) backwards cubic-bezier(0.2, 0, 0.2, 1);
-}
-.pachinko-heat {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  box-shadow: inset 0 0 90px 18px rgba(255, 40, 60, 0.75);
-  animation: pachinkoHeat 0.9s infinite alternate ease-in-out;
-}
-
 /* ----- 大当たり ----- */
 .pachinko-rays {
   position: absolute;
@@ -407,36 +338,6 @@
     transform: scale(0.4);
   }
 }
-@keyframes pachinkoFadeOut {
-  to {
-    opacity: 0;
-  }
-}
-@keyframes pachinkoBand {
-  from {
-    transform: scaleX(0);
-  }
-}
-@keyframes pachinkoSlam {
-  from {
-    opacity: 0;
-    transform: scale(2.4);
-  }
-}
-@keyframes pachinkoHot {
-  0%,
-  52% {
-    transform: translateY(12%);
-  }
-  100% {
-    transform: scale(0.4);
-  }
-}
-@keyframes pachinkoHeat {
-  from {
-    opacity: 0.45;
-  }
-}
 @keyframes pachinkoRays {
   from {
     transform: translateY(-22%) rotate(0);
@@ -477,10 +378,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pachinko-telop--hot,
-  .pachinko-telop__band::before,
-  .pachinko-telop__letter,
-  .pachinko-heat,
   .pachinko-rays,
   .pachinko-chip,
   .pachinko-win__title,

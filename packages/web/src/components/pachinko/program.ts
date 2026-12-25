@@ -2,38 +2,25 @@ import { SAMPLE_STRIDE } from "../../physics/types";
 import { createPlayback, type Playback, type SlowZone } from "../ball-game/director";
 import type { DishSegment, HoleEncounter, PachinkoRun } from "./simulate";
 
-// 計算済みの 1 ゲームを、どの順に・どの速さで見せ、いつ何を煽るか。three にも DOM にも依存しない。
+// 計算済みの 1 ゲームを、どの順に見せ、いつ何を鳴らすか。three にも DOM にも依存しない。
 //
-// 煽りはすべて軌跡にある事実から作る。「惜しい」は本当に縁へ沈んでから出てきた球、「激アツ」は本当に縁へ沈み始めた球、
-// 「リーチ」は本当に残りの周回がわずかな球にだけ出す。落ちるときも逃げるときも同じ扱いにして、
-// 演出の見た目の違いから結果が読めないようにする（ただし激アツの回数には上限があるので、上限まで外れた後の 1 回は必ず落ちる）。
+// 球の動きは計算どおりの速さで見せる。途中だけ遅くすると、球の重さや重力が変わったように見えてしまう。
+// スローは、本番とは別に決着を見直すリプレイでだけ使う。
 
-/** 釘の盤面を見せる速さ。実機と同じ速さの球は小さな画面では目で追えない */
-const BOARD_RATE = 0.62;
+/** 時短モードの早送り */
 const QUICK_BOARD_RATE = 1.15;
 const QUICK_DISH_RATE = 1.3;
 const PIPE_SECONDS = 1.05;
 const QUICK_PIPE_SECONDS = 0.6;
-/** 縁からこれだけ沈んだら「惜しい」 */
+/** 縁からこれだけ沈んだのに出てきたら、惜しい場面として音を鳴らす */
 export const NEAR_MISS_DEPTH = 0.0009;
-/** 1 段でスローにする、落ちなかった場面の上限（多すぎると間延びする）。0 にすると、激アツ = 当たりとばれる */
-const MAX_FALSE_ALARMS = 2;
-const QUICK_FALSE_ALARMS = 2;
-/** 決着ではない 1 段目では控えめに。それでも 0 にはしない（スロー = 落ちる、とばれる） */
-const FIRST_DISH_FALSE_ALARMS = 1;
-const SLOW_SCALE = 0.2;
 /** スロー 1 回の長さの上限（見ている時間、秒） */
 const MAX_SLOW_SECONDS = 3;
 /** 穴に差しかかる、どれだけ前からスローに入るか */
 const SLOW_LEAD = 0.16;
-/** 残りがこの周回を切ったらリーチ */
+/** 残りがこの周回を切ったら、カメラを寄せて音を高める */
 export const REACH_TURNS = 1.25;
 const MIN_REACH_LEAD = 0.9;
-/** リーチと「惜しい」を読めるよう、次の煽りまで空ける時間（見ている時間、秒） */
-const REACH_HOLD = 0.8;
-const NEAR_MISS_HOLD = 0.5;
-/** 激アツと重なるリーチは前へずらす。これより早めるくらいなら出さない（残りの周回が増えて、うそになる） */
-const MAX_REACH_SHIFT = 2.5;
 /** 穴に落ちてから、名前を大きく出すまでの間 */
 const REVEAL_DELAY = 0.75;
 
@@ -57,9 +44,6 @@ export type Cue = { time: number } & (
   /** 縁に沈んだのに出てきた */
   | { type: "nearMiss"; stage: number; slot: number }
   | { type: "reach" }
-  /** 縁に沈み始める直前。落ちるかどうかはまだ言わない */
-  | { type: "hot"; slot: number }
-  | { type: "hotEnd" }
   | { type: "capture"; ball: number; stage: number; slot: number; final: boolean }
   /** もう一球の穴だった */
   | { type: "again" }
@@ -80,18 +64,6 @@ const slowZone = ({ enter, exit }: HoleEncounter, scale: number): SlowZone => {
     scale: Math.min(0.75, Math.max(scale, (exit - from) / MAX_SLOW_SECONDS)),
     ramp: 0.12,
   };
-};
-
-/** スローで見せる場面。落ちた場面は必ず、落ちなかった場面は深く沈んだものから選ぶ */
-export const suspenseMoments = (
-  encounters: readonly HoleEncounter[],
-  falseAlarmLimit = MAX_FALSE_ALARMS
-): readonly HoleEncounter[] => {
-  const falseAlarms = encounters
-    .filter(e => !e.captured && e.depth >= NEAR_MISS_DEPTH)
-    .sort((a, b) => b.depth - a.depth)
-    .slice(0, falseAlarmLimit);
-  return encounters.filter(e => e.captured || falseAlarms.includes(e));
 };
 
 /** 落ちるまでに皿の上を回る残りが REACH_TURNS を切る時刻。間が取れないほど早く落ちたら null */
@@ -115,15 +87,6 @@ export const reachTime = ({ trajectory, captureTime }: DishSegment): number | nu
   return time > 0.7 ? time : null;
 };
 
-/** リーチを、激アツや「惜しい」と重ならない時刻へ前倒しする。空きがなければ null。moments は時刻順 */
-const placeReach = (reach: number, moments: readonly { from: number; to: number }[], earliest: number) => {
-  let time = reach;
-  for (const { from, to } of [...moments].reverse()) {
-    if (time < to + NEAR_MISS_HOLD && time + REACH_HOLD > from) time = from - REACH_HOLD;
-  }
-  return time >= earliest && reach - time <= MAX_REACH_SHIFT ? time : null;
-};
-
 export const buildProgram = (run: PachinkoRun, quick: boolean): Program => {
   const clips: Clip[] = [];
   const cues: Cue[] = [];
@@ -135,7 +98,7 @@ export const buildProgram = (run: PachinkoRun, quick: boolean): Program => {
 
   run.balls.forEach((ball, index) => {
     cues.push({ time: now, type: "launch", ball: index });
-    const boardRate = quick ? QUICK_BOARD_RATE : BOARD_RATE;
+    const boardRate = quick ? QUICK_BOARD_RATE : 1;
     const board = createPlayback(ball.board.trajectory.duration);
     add({
       kind: "board",
@@ -159,36 +122,15 @@ export const buildProgram = (run: PachinkoRun, quick: boolean): Program => {
       const start = now;
       cues.push({ time: start, type: "stage", stage, final });
 
-      const falseAlarms = !final ? FIRST_DISH_FALSE_ALARMS : quick ? QUICK_FALSE_ALARMS : MAX_FALSE_ALARMS;
-      const suspense = suspenseMoments(dish.encounters, falseAlarms);
-      const scale = final ? (quick ? 0.4 : SLOW_SCALE) : 0.5;
       const rate = quick ? QUICK_DISH_RATE : 1;
-      const playback = createPlayback(
-        dish.trajectory.duration,
-        suspense.map(moment => slowZone(moment, scale))
-      );
+      const playback = createPlayback(dish.trajectory.duration);
       const at = (simTime: number) => start + playback.wallTimeAt(simTime) / rate;
 
-      const shown: { from: number; to: number }[] = [];
-      let missedAt = -Infinity;
-      for (const { slot, enter, exit, depth, captured } of dish.encounters) {
-        if (final && suspense.some(moment => moment.enter === enter)) {
-          // 前の穴の「惜しい」を読む間は待つ。それでも、縁に差しかかる前には必ず出す
-          const from = Math.min(at(enter), Math.max(at(Math.max(0, enter - SLOW_LEAD)), missedAt + NEAR_MISS_HOLD));
-          shown.push({ from, to: at(exit) });
-          cues.push({ time: from, type: "hot", slot });
-          // 「惜しい」より先に終わらせる（同時刻なら積んだ順に出るので、逆だと消してしまう）
-          cues.push({ time: at(exit), type: "hotEnd" });
-        }
-        if (!captured && depth >= NEAR_MISS_DEPTH) {
-          missedAt = at(exit);
-          shown.push({ from: missedAt, to: missedAt });
-          cues.push({ time: missedAt, type: "nearMiss", stage, slot });
-        }
+      for (const { slot, exit, depth, captured } of dish.encounters) {
+        if (!captured && depth >= NEAR_MISS_DEPTH) cues.push({ time: at(exit), type: "nearMiss", stage, slot });
       }
-      const reachAt = final ? reachTime(dish) : null;
-      const reach = reachAt === null ? null : placeReach(at(reachAt), shown, start + REACH_HOLD);
-      if (reach !== null) cues.push({ time: reach, type: "reach" });
+      const reach = final ? reachTime(dish) : null;
+      if (reach !== null) cues.push({ time: at(reach), type: "reach" });
       const captureAt = at(dish.captureTime);
       cues.push({ time: captureAt, type: "capture", ball: index, stage, slot: dish.slot, final });
       if (final) {
@@ -200,7 +142,7 @@ export const buildProgram = (run: PachinkoRun, quick: boolean): Program => {
       add({ kind: "dish", ball: index, stage, duration: end, playback, rate });
     });
   });
-  // 安定な並べ替えなので、同時刻なら積んだ順（激アツの終わり → 落下）のまま
+  // 安定な並べ替えなので、同時刻なら積んだ順のまま
   cues.sort((a, b) => a.time - b.time);
   return { clips, cues, duration: now };
 };

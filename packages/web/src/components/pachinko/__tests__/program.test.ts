@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createSeededRng } from "../../../physics/rng";
 import { createLayout } from "../layout";
-import { buildProgram, buildReplay, clipAt, clipTime, NEAR_MISS_DEPTH, REACH_TURNS, reachTime } from "../program";
+import { buildProgram, buildReplay, clipTime, NEAR_MISS_DEPTH, REACH_TURNS, reachTime } from "../program";
 import { type PachinkoRun, simulatePachinko } from "../simulate";
 
 const play = (options: number, seed: number, quick = false): PachinkoRun => {
@@ -52,68 +52,25 @@ describe("buildProgram", () => {
   it("only hypes what the ball really does", () => {
     for (const run of [...single, ...double]) {
       const program = buildProgram(run, false);
-      const simulationTime = (time: number) => clipTime(clipAt(program, time), time);
-      const last = run.balls[0].dishes[run.balls[0].dishes.length - 1];
       const near = run.balls[0].dishes.flatMap(dish =>
         dish.encounters.filter(e => !e.captured && e.depth >= NEAR_MISS_DEPTH).map(e => e.slot)
       );
       expect(program.cues.flatMap(cue => (cue.type === "nearMiss" ? [cue.slot] : []))).toEqual(near);
-      for (const cue of program.cues) {
-        if (cue.type === "hot") {
-          // 直後に、本当にその穴の縁へ差しかかる
-          const time = simulationTime(cue.time);
-          const next = last.encounters.find(e => e.enter >= time - 0.01 && e.slot === cue.slot);
-          expect(next).toBeDefined();
-          expect((next?.enter ?? Infinity) - time).toBeLessThan(0.18);
-          expect(next?.captured || (next?.depth ?? 0) >= NEAR_MISS_DEPTH).toBe(true);
-        }
-      }
       expect(program.cues.filter(cue => cue.type === "reach").length).toBeLessThanOrEqual(1);
     }
   });
 
-  it("leaves every telop on screen long enough to read", () => {
-    let nearMisses = 0;
-    let reaches = 0;
-    for (const quick of [false, true]) {
-      for (const run of [...single, ...double]) {
-        const { cues } = buildProgram(run, quick);
-        cues.forEach((cue, i) => {
-          const until = (type: string) => (cues.slice(i + 1).find(c => c.type === type)?.time ?? Infinity) - cue.time;
-          if (cue.type === "nearMiss") {
-            nearMisses++;
-            // 激アツの終わりは、外れた瞬間より後に来ない
-            const hot = until("hot");
-            if (until("hotEnd") < hot) expect(until("hotEnd")).toBe(Infinity);
-          }
-          if (cue.type === "reach") {
-            reaches++;
-            expect(until("hot")).toBeGreaterThan(0.79);
-            // 激アツの最中ではない
-            expect(until("hot")).toBeLessThan(until("hotEnd"));
-          }
-          if (cue.type === "hotEnd") expect(cues[i + 1].type).toMatch(/nearMiss|capture/);
-        });
+  it("never slows the ball down on its first showing", () => {
+    for (const run of [...single, ...double, replayed]) {
+      for (const clip of buildProgram(run, false).clips) {
+        if (clip.kind === "pipe") continue;
+        // 画面の 1 秒が計算の 1 秒。軌跡が終わった後は、球が止まったまま待つ
+        const end = clip.playback?.simTimeAt(Infinity) ?? 0;
+        for (let t = 0; t < clip.duration; t += 0.1) {
+          expect(clipTime(clip, clip.start + t)).toBeCloseTo(Math.min(t, end), 6);
+        }
       }
     }
-    expect(nearMisses).toBeGreaterThan(20);
-    expect(reaches).toBeGreaterThan(15);
-  });
-
-  it("slows down for the drop, and treats misses the same way", () => {
-    let misses = 0;
-    for (const run of single) {
-      const program = buildProgram(run, false);
-      const dish = program.clips[program.clips.length - 1];
-      const scales = run.balls[0].dishes[0].encounters.flatMap(e => {
-        const scale = dish.playback?.scaleAt((e.enter + e.exit) / 2) ?? 1;
-        if (e.captured) expect(scale).toBeLessThan(0.76);
-        return !e.captured && scale < 0.76 ? [scale] : [];
-      });
-      misses += scales.length;
-    }
-    // 落ちる場面だけスローにすると結果がばれる
-    expect(misses).toBeGreaterThan(3);
   });
 
   it("is shorter in quick mode", () => {

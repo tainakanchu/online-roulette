@@ -72,7 +72,7 @@ export const RealRoulette: FC<BallGameProps> = ({
 
   useEffect(() => preloadTelopFont(t("realRoulette.win") + optionsKey), [optionsKey, t]);
 
-  // 途中の出来事は、文字を出さずに音とスロー・カメラで見せる
+  // 途中の出来事は、文字を出さずに音とカメラで見せる
   const handleCue = useCallback((cue: SpinCue, isReplay: boolean) => {
     const sound = soundRef.current;
     if (cue.kind === "capture") sound?.cue(isReplay ? "capture" : "jackpot");
@@ -207,7 +207,7 @@ export const RealRoulette: FC<BallGameProps> = ({
           quickMode,
           rng: cryptoRandom,
         });
-        const plan = planSpin(spin, quickMode);
+        const plan = planSpin(spin);
         planRef.current = plan;
         settledSlotRef.current = spin.slot;
         scene.start(spin, plan);

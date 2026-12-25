@@ -302,7 +302,7 @@ export class RealRouletteScene {
     const quarter = Math.PI / 2;
     const raw = this.idleAngle - start - natural;
     const turn = Math.round(raw / quarter) * quarter;
-    this.begin(spin, createPlayback(spin.trajectory.duration, plan.slowZones), plan, {
+    this.begin(spin, createPlayback(spin.trajectory.duration), plan, {
       from: 0,
       isReplay: false,
       turn,
@@ -439,8 +439,7 @@ export class RealRouletteScene {
     this.playEvents(playing);
     this.playRolling(playing, delta);
 
-    const scale = playback.scaleAt(playing.time);
-    this.setSlow(!playing.settled && (playing.isReplay || scale < 0.7));
+    this.setSlow(!playing.settled && playing.isReplay);
     if (!playing.settled) {
       const slot = this.pocketNow();
       const onRotor = playing.time >= spin.rotorTime;

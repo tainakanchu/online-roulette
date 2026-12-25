@@ -99,8 +99,6 @@
   },
   "pachinko": {
     "launch": "發射",
-    "reach": "叫糊",
-    "hot": "勁熱！",
     "again": "再嚟一球！",
     "jackpot": "中大獎",
     "streak": "連中 {{count}} 次！",
