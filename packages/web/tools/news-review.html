@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>ニューススタジオの全周確認</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        accent-color: #96e2d1;
+      }
+      body {
+        margin: 0;
+        background: #141d28;
+        color: #eaf0f5;
+        font: 14px system-ui;
+        display: flex;
+        flex-direction: column;
+        height: 100dvh;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        min-height: 0;
+        flex: 1;
+        cursor: grab;
+        touch-action: none;
+      }
+      canvas:active {
+        cursor: grabbing;
+      }
+      form {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px 16px;
+        align-items: center;
+        min-height: 44px;
+        padding: 10px 18px;
+      }
+      button,
+      select,
+      #cueText {
+        font: inherit;
+        padding: 6px;
+        color: inherit;
+        background: #273747;
+        border: 1px solid #516072;
+        border-radius: 6px;
+      }
+      #cueText {
+        width: 15.5em;
+        max-width: 57vw;
+      }
+      button {
+        cursor: pointer;
+      }
+      button:hover,
+      button[aria-expanded="true"] {
+        background: #344e61;
+      }
+      .wind {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px 14px;
+        width: 100%;
+        border-top: 1px solid #334155;
+        padding-top: 8px;
+      }
+      .wind input[type="range"] {
+        width: clamp(85px, 14vw, 245px);
+      }
+      .wind output {
+        width: 5.5em;
+      }
+      #gazePanel:not([hidden]) {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px 14px;
+        padding: 8px 12px;
+        background: #1c2a39;
+        border-radius: 8px;
+      }
+      #gazePanel input {
+        width: clamp(78px, 12vw, 168px);
+      }
+      #gazePanel button[aria-pressed="true"] {
+        border-color: #96e2d1;
+        color: #96e2d1;
+      }
+      #tissuePanel {
+        position: absolute;
+        inset: 12px auto auto 12px;
+        width: min(264px, calc(100vw - 24px));
+        box-sizing: border-box;
+        background: #101c29f2;
+        border: 1px solid #466071;
+        padding: 14px 16px;
+        border-radius: 12px;
+        box-shadow: 0 6px 22px #07121e38;
+        max-height: 47dvh;
+        overflow: auto;
+        font-size: 13px;
+        line-height: 1.5;
+      }
+      #tissuePanel header,
+      #tissuePanel .switches {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      #tissuePanel header {
+        font-size: 15px;
+        margin-bottom: 10px;
+      }
+      #tissuePanel table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 12px;
+        margin-top: 8px;
+        font-variant-numeric: tabular-nums;
+      }
+      #tissuePanel th,
+      #tissuePanel td {
+        padding: 3px 0;
+        text-align: right;
+        font-weight: 400;
+        border-top: 1px solid #334754;
+      }
+      #tissuePanel th:first-child {
+        text-align: left;
+      }
+      #tissuePanel td:nth-child(2) {
+        color: #9aebdb;
+      }
+      #tissuePanel td:nth-child(3) {
+        color: #ffda98;
+      }
+      #tissuePanel summary {
+        cursor: pointer;
+        margin-top: 7px;
+        color: #c6d8e3;
+        font-size: 12px;
+      }
+      #tissuePanel .scale {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 6px;
+        font-size: 11px;
+        border-top: 5px solid;
+        border-image: linear-gradient(90deg, #293a51, #27bfb8, #f9c64d, #fc5340) 1;
+      }
+      #tissuePanel .map {
+        margin-top: 7px;
+      }
+      #tissuePanel .map:has(input:not(:checked)) + .scale {
+        display: none;
+      }
+      #tissuePanel output {
+        color: #fff;
+        width: auto;
+        font-weight: 600;
+      }
+      #profiles {
+        position: absolute;
+        inset: 14px 14px auto auto;
+        max-height: calc(100dvh - 210px);
+        width: min(390px, calc(100vw - 28px));
+        box-sizing: border-box;
+        overflow: auto;
+        padding: 16px 20px;
+        background: #111b27f5;
+        border: 1px solid #425368;
+        border-radius: 12px;
+        box-shadow: 0 5px 24px #06101e38;
+        line-height: 1.58;
+      }
+      #profiles h2 {
+        margin: 0;
+        font-size: 15px;
+        letter-spacing: 0.08em;
+      }
+      #profiles section {
+        border-top: 1px solid #344455;
+        margin-top: 14px;
+        padding-top: 12px;
+      }
+      #profiles h3 {
+        margin: 2px 0;
+        font-size: 18px;
+      }
+      #profiles small {
+        color: #b3c6d7;
+        font-weight: 400;
+        font-size: 12px;
+      }
+      #profiles p {
+        margin: 6px 0 0;
+      }
+      #profiles .role {
+        color: #99e4d3;
+        font-size: 13px;
+      }
+      #profiles button {
+        float: right;
+        font-size: 12px;
+      }
+      label:not([hidden]) {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+        white-space: nowrap;
+      }
+      .angle {
+        flex: 1;
+        min-width: 135px;
+      }
+      #danceControl:not([hidden]) {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: min(255px, 100%);
+        flex: 1;
+      }
+      #danceControl label {
+        min-width: 0;
+        flex: 1;
+      }
+      #danceNumber {
+        width: 7.5ch;
+      }
+      input[type="range"] {
+        flex: 1;
+        min-width: 0;
+        width: 70px;
+      }
+      output {
+        width: 4ch;
+        font-variant-numeric: tabular-nums;
+        color: #aee6de;
+      }
+      @media (max-width: 850px) {
+        .angle {
+          order: 2;
+        }
+        form {
+          gap: 6px 8px;
+          font-size: 13px;
+          padding: 8px;
+        }
+      }
+      @media (max-width: 650px), (max-height: 500px) {
+        form {
+          max-height: 43dvh;
+          overflow-y: auto;
+        }
+        #tissuePanel {
+          order: -1;
+          position: static;
+          width: 100%;
+          padding: 8px 12px;
+          max-height: none;
+          box-shadow: none;
+        }
+        #tissuePanel header {
+          margin-bottom: 4px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas></canvas>
+    <aside id="profiles" aria-label="出演者の設定" hidden>
+      <button type="button" id="closeProfiles">閉じる</button>
+      <h2>NEWS R　人物設定</h2>
+      <div id="bios"></div>
+    </aside>
+    <form>
+      <select aria-label="被写体" id="subject">
+        <option value="AnchorM">メイン</option>
+        <option value="AnchorF">サブ</option>
+        <option value="AD">AD</option>
+        <option value="mainSingle">本番・メイン</option>
+        <option value="subSingle">本番・サブ</option>
+        <option value="twoShot">本番・二人</option>
+        <option value="sideTwoShot">本番・斜め</option>
+        <option value="blooper">本番・カンペ</option>
+        <option value="opening">本番・全景</option>
+        <option value="closing">本番・締め</option>
+        <option value="wall">本番・結果</option>
+      </select>
+      <select aria-label="画角" id="crop">
+        <option value="bust">上半身</option>
+        <option value="head">顔</option>
+        <option value="eyes">目元・眉</option>
+        <option value="lips">唇・肌</option>
+        <option value="shoulder">左肩・袖ぐり</option>
+        <option value="armL">左腕・肩から指先</option>
+        <option value="armR">右腕・肩から指先</option>
+        <option value="cuff">カフス・手首</option>
+        <option value="jacquard">スカートの織り目</option>
+        <option value="full">全身</option>
+        <option value="collar">襟元</option>
+        <option value="hands">左手・指</option>
+        <option value="handsR">右手・指</option>
+        <option value="handsBoth">両手・指の交差</option>
+        <option value="lap">腰・上着の裾</option>
+        <option value="trousers">パンツ</option>
+        <option value="shoes">靴</option>
+      </select>
+      <select aria-label="動作" id="action">
+        <option value="program">通常放送</option>
+        <option value="sequence">連続動作</option>
+        <option value="raise">手を上げる</option>
+        <option value="dance">ダンス・個人</option>
+        <option value="tpose">Tポーズ・360°</option>
+        <option value="stand">立ち姿</option>
+        <option value="walk">歩く</option>
+        <option value="sit">椅子に座る・立つ</option>
+        <option value="bow">お辞儀</option>
+        <option value="turn">左右を見る</option>
+        <option value="read">原稿を見る</option>
+        <option value="explain">手で説明</option>
+        <option value="cue">カンペを持つ</option>
+        <option value="shift">重心移動</option>
+      </select>
+      <div id="danceControl" hidden>
+        <button type="button" id="prevFrame" aria-label="前のコマ">−1</button>
+        <label title="スライダーを選択して左右キーで1/8コマずつ移動">
+          コマ <input id="danceFrame" type="range" min="0" step="0.125" value="0" /><output
+            id="danceNumber"
+            for="danceFrame"
+          ></output
+        ></label>
+        <button type="button" id="nextFrame" aria-label="次のコマ">+1</button>
+      </div>
+      <label id="gripControl" hidden><input type="checkbox" id="holdCard" />カンペを持つ</label>
+      <label id="holderControl" hidden
+        >カンペ
+        <select id="holder">
+          <option value="AD">AD・森下</option>
+          <option value="main">メイン・杉浦</option>
+          <option value="sub">サブ・藤沢</option>
+        </select>
+      </label>
+      <label id="cueControl" hidden
+        >紙面 <input id="cueText" type="text" maxlength="14" size="15" placeholder="秒数を自動表示"
+      /></label>
+      <label class="angle"
+        >方位
+        <input type="range" min="0" max="360" step="any" id="azimuth" value="0" />
+        <output id="az"></output
+      ></label>
+      <label class="angle"
+        >仰角
+        <input type="range" min="-75" max="75" id="elevation" value="0" />
+        <output id="el"></output
+      ></label>
+      <label><input type="checkbox" id="motion" />動きを再生</label>
+      <label><input type="checkbox" id="orbit" />自動回転</label>
+      <label id="trackingControl" hidden><input type="checkbox" id="tracking" checked />動画の首と視線</label>
+      <select aria-label="表情" id="expression">
+        <option value="auto">表情・自動</option>
+        <option value="reel">表情と発声を再生</option>
+        <option value="neutral">平常</option>
+        <option value="soft">微笑む</option>
+        <option value="smile">歯を見せて笑う</option>
+        <option value="laugh">声を上げて笑う</option>
+        <option value="surprise">驚く</option>
+        <option value="concern">心配する</option>
+        <option value="focus">真剣に聞く</option>
+        <option value="brow">眉を上げる</option>
+        <option value="open">発声・あ</option>
+        <option value="wide">発声・い</option>
+        <option value="round">発声・う</option>
+      </select>
+      <label id="strengthControl" hidden
+        >表情の強さ
+        <input type="range" id="strength" min="0" max="100" value="100" />
+        <output id="strengthValue" for="strength"></output>
+      </label>
+      <label><input type="checkbox" id="talk" />発話</label>
+      <label><input type="checkbox" id="blink" />閉眼</label>
+      <button id="gazeShow" type="button" aria-controls="gazePanel" aria-expanded="false">視線・自動</button>
+      <div id="gazePanel" role="group" aria-label="正面から見た視線の向き" hidden>
+        <label
+          >左 <input id="gazeX" type="range" min="-100" max="100" value="0" aria-label="視線の左右" /> 右
+          <output id="gazeHorizontal" for="gazeX"></output>
+        </label>
+        <label
+          >下 <input id="gazeY" type="range" min="-100" max="100" value="0" aria-label="視線の上下" /> 上
+          <output id="gazeVertical" for="gazeY"></output>
+        </label>
+        <button type="button" id="gazeCenter">中央</button>
+        <button type="button" id="gazeAuto">自動</button>
+        <button type="button" id="gazeEyes">目元を拡大</button>
+      </div>
+      <label><input type="checkbox" id="joints" />関節</label>
+      <label><input type="checkbox" id="clothes" checked />衣装</label>
+      <label title="藤沢のブラウスとスカートの三角形を重ねて表示"
+        ><input type="checkbox" id="clothWire" />衣装メッシュ</label
+      >
+      <label><input type="checkbox" id="jacket" checked />上着</label>
+      <label><input type="checkbox" id="hair" checked />髪</label>
+      <select id="hairView" aria-label="髪の表示">
+        <option value="beauty">髪・仕上がり</option>
+        <option value="mesh">髪・メッシュ</option>
+        <option value="cap">髪・土台</option>
+        <option value="locks">髪・毛束</option>
+        <option value="guides">髪・ガイド線</option>
+        <option value="fibers">髪・繊維のみ</option>
+      </select>
+      <label><input type="checkbox" id="mic" checked />マイク</label>
+      <label><input type="checkbox" id="equipment" checked />小物</label>
+      <div class="wind">
+        <label
+          >風速 <input type="range" min="0" max="12" step="0.1" id="wind" value="0.6" />
+          <output id="windSpeed" for="wind"></output
+        ></label>
+        <label
+          >風向き
+          <select id="from">
+            <option value="0">左から</option>
+            <option value="45">左前から</option>
+            <option value="90">正面から</option>
+            <option value="135">右前から</option>
+            <option value="180">右から</option>
+            <option value="225">右後ろから</option>
+            <option value="270">背中から</option>
+            <option value="315">左後ろから</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="gusts" checked />強弱をつける</label>
+        <button type="button" id="burst">突風</button>
+        <button type="button" id="calm">無風</button>
+        <button type="button" id="tissueShow" aria-controls="tissuePanel" aria-expanded="false">筋肉・皮下脂肪</button>
+        <a href="../news-dance.html" style="color: inherit">3人でダンス</a>
+        <button type="button" id="cast" aria-controls="profiles" aria-expanded="false">人物設定</button>
+      </div>
+      <aside id="tissuePanel" aria-label="体の変形" hidden>
+        <header>
+          <strong id="tissuePerson">体の変形</strong>
+          <button type="button" id="tissueClose">閉じる</button>
+        </header>
+        <div class="switches">
+          <label><input type="checkbox" id="muscle" checked />筋肉</label>
+          <label><input type="checkbox" id="fat" checked />皮下脂肪</label>
+        </div>
+        <label class="map"><input type="checkbox" id="tissueColor" />インナーを変位で色分け</label>
+        <div class="scale"><span>0</span><span>1.5</span><span>3</span><span>4.5 mm 以上</span></div>
+        <details id="tissueDetails">
+          <summary>最大変位 <output id="tissueMax">―</output> mm</summary>
+          <table aria-label="骨の動きに加わる各部の最大変位（mm）">
+            <thead>
+              <tr>
+                <th>部位</th>
+                <th>筋肉</th>
+                <th>皮下脂肪</th>
+              </tr>
+            </thead>
+            <tbody id="tissueParts"></tbody>
+          </table>
+          <small>各部の値は別々の頂点で最大になるため、合計と最大変位は異なります。</small>
+        </details>
+      </aside>
+    </form>
+    <script type="module" src="./newsReview.ts"></script>
+  </body>
+</html>

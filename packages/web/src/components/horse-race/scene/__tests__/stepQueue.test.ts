@@ -16,6 +16,23 @@ function journal() {
   return { done, work };
 }
 
+it("置き換えや破棄で結果を返せなくなった作業だけ一度ずつ通知する", () => {
+  const queue = new StepQueue();
+  const { work } = journal();
+  const discarded = vi.fn();
+  queue.add("studio", work("old", 2), () => discarded("old"));
+  queue.step();
+  queue.add("studio", work("new", 1), () => discarded("new"));
+  queue.step();
+  queue.add("actor", work("lead", 3), () => discarded("lead"));
+  queue.step();
+  queue.add("crew", work("crew", 1), () => discarded("crew"));
+  queue.clear();
+  queue.clear();
+  expect(discarded.mock.calls).toEqual([["old"], ["lead"], ["crew"]]);
+  expect(queue.isEmpty).toBe(true);
+});
+
 it("頼まれた順に、1 歩で 1 つずつ進める", () => {
   const { done, work } = journal();
   const queue = new StepQueue();

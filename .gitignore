@@ -72,6 +72,9 @@ web_modules/
 # TypeScript cache
 *.tsbuildinfo
 
+# News model generator
+packages/web/tools/news/__pycache__/
+
 # Optional npm cache directory
 .npm
 

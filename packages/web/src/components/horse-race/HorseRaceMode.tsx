@@ -98,10 +98,9 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
   const [bet, setBet] = useState<number | null>(null);
   const [showHorseNames, setShowHorseNames] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
-  // レース後のニュース。index は今のカット
+  // 追加演出を含む実際の放送尺を、画面と録画で共有する。
   const [news, setNews] = useState<{
-    segments: NewsSegment[];
-    index: number;
+    segment: NewsSegment;
     startedAt: number;
     shoulder: HTMLCanvasElement | null;
     title: string;
@@ -361,6 +360,7 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
             name: e.name,
             margin: rank === 0 ? "" : (summary.margins[rank - 1] ?? ""),
           })),
+        caption: line => t(line.key, line.params),
         cueCard: remaining => {
           const card = cueCardAt(remaining);
           return { lines: card.lines.map(line => t(line.key, line.params)), accent: card.accent };
@@ -376,8 +376,8 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
       setBlackout("in");
       later(() => {
         scene.startNews(segments, info, {
-          onSegment: index => {
-            setNews({ segments, index, startedAt: performance.now(), shoulder: photo, title: raceTitle });
+          onSegment: (index, segment) => {
+            setNews({ segment, startedAt: performance.now(), shoulder: photo, title: raceTitle });
             if (index === 0) fadeFromBlack();
           },
           // 締めのカットの最後は黒に溶暗しているので、競馬場は黒から明ける。録画は競馬場に戻った所まで
@@ -613,8 +613,8 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
     blackoutSinceRef.current = performance.now();
   }, [blackout]);
   const newsFrame = useMemo<RecorderNews | null>(() => {
-    const segment = news?.segments[news.index];
-    if (!news || !segment) return null;
+    if (!news) return null;
+    const { segment } = news;
     return {
       startedAt: news.startedAt,
       seconds: segment.seconds,
@@ -981,6 +981,10 @@ export const HorseRaceMode: FC<HorseRaceModeProps> = ({ options, onFinish, onNot
         {" / "}
         <a href="licenses/racing-textures.md" target="_blank" rel="noreferrer">
           {t("race.licenseTextures")}
+        </a>
+        {" / "}
+        <a href="licenses/GNM.txt" target="_blank" rel="noreferrer">
+          Google GNM
         </a>
       </p>
     </div>

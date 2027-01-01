@@ -61,7 +61,7 @@ interface Primitive {
   attributes: Record<string, number>;
   indices: number;
   material?: number;
-  targets?: unknown;
+  targets?: Record<string, number>[];
 }
 interface Gltf {
   asset: object;
@@ -196,9 +196,12 @@ const compress = (file: string) => {
     if (mesh === undefined) {
       const original = json.meshes[node.mesh]!;
       const primitives = original.primitives.map(primitive => {
-        if (primitive.targets) throw new Error(`${file}: morph targets`);
         return {
           ...primitive,
+          // 表情の NORMAL は単位ベクトルではなく差分。通常の法線の八面体符号化で長さを失わないようにする。
+          targets: primitive.targets?.map(target =>
+            Object.fromEntries(Object.entries(target).map(([name, index]) => [name, encode(index, `delta:${name}`)]))
+          ),
           attributes: Object.fromEntries(
             Object.entries(primitive.attributes).map(([name, index]) => [name, encode(index, name)])
           ),

@@ -1,67 +1,109 @@
+import { danceDepth, DanceDirector, type Choreography } from "./newsDance";
+import { MotionBudget } from "./newsMotionBudget";
+import { inShot, showPerformer } from "./newsInShot";
+import { directSegment } from "./newsDirection";
+import { cameraPose, greetingSeconds, studioView } from "./newsCameras";
+import { walkOn, walkOnSeconds, lastPoseSeconds } from "./newsWalkOn";
+import { neutral, sampleAction, type NewsAction, type NewsPose } from "./newsActions";
 import * as THREE from "three";
+import { skylineMaterial, windowMaterial } from "./newsWindows";
+import { studioRundown } from "./newsSetGraphics";
+import { newsSetMaterial } from "./newsSetMaterials";
+import { studioAir, type NewsWind } from "./newsWind";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { NewsLens } from "./newsLens";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { armJoints, deskFinish, deskShadows, deskSurface, scriptPads, scriptShadows } from "./newsDeskShading";
+import { StudioBounce, shoeContacts } from "./newsLighting";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { NewsSegment, NewsShot } from "../../../utils/raceNews";
 import { loadModel, takeNode, type ModelPart } from "./models";
 import { NewsAnchor, type AnchorRole } from "./newsAnchors";
+import { assemble, betweenFrames, complete, type Schedule } from "./newsAssembly";
+import { personMaterial } from "./newsPeopleMaterials";
+import type { Person, PersonMaterial } from "./newsHead";
 import { NewsCrew } from "./newsCrew";
-import { addDetail, addFloorReflection, PlanarReflection } from "./newsMaterials";
+import type { CastAssets } from "./newsWardrobe";
+import { addDetail, addPlanarReflection, PlanarReflection } from "./newsMaterials";
 import { createFloorMonitorScreen, createProgramLogo, createSideScreenBackground } from "./newsGraphicsTextures";
 import { NewsScreens, type NewsWallInfo } from "./newsScreens";
 import { ShaderWarmup } from "./shaderWarmup";
+import { loadPlate, loadTexturePlate, plateTexture, type Plate } from "./newsPlate";
 import { NEWS_VOLUMES, orderVolumes } from "./volumeStore";
 import { createVolumeTexture } from "./volumeTexture";
 
 // レースの後に流すニュース番組のスタジオ。競馬場とは別のシーン（単位はメートル）で、同じレンダラーで描く。
-// セット（news-studio.glb）とキャスター（news-anchors.glb）は Blender で作り、材質・照明・カメラワーク・画面の中身はここで付ける。
+// セットと人物・衣装・機材を組み合わせ、材質・照明・カメラワーク・画面の中身はここで付ける。
 
-export type NewsModels = [
-  studio: GLTF,
-  anchors: GLTF,
-  crew: GLTF | null,
-  portraits: HTMLImageElement,
-  wall: HTMLImageElement,
-  skyline: HTMLImageElement,
-  director: HTMLImageElement,
-];
+interface PortraitImages {
+  skin: Plate;
+  views: Plate;
+}
 
-const loadPlate = (name: string) =>
-  new THREE.ImageLoader().loadAsync(`${import.meta.env.BASE_URL}models/news/${name}.webp`);
+export interface NewsModels {
+  studio: GLTF;
+  anchors: GLTF;
+  wardrobe: GLTF;
+  fitting?: GLTF;
+  equipment: GLTF;
+  crew: { model: GLTF; images: PortraitImages } | null;
+  pendingCrew?: Promise<NewsModels["crew"]>;
+  wool: Plate[];
+  wall: HTMLImageElement;
+  skyline: Plate;
+  main: PortraitImages;
+  sub: PortraitImages;
+}
 
-const plateTexture = (image: HTMLImageElement) => {
-  const texture = new THREE.Texture(image);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  texture.needsUpdate = true;
-  return texture;
+const loadPortrait = async (name: string): Promise<PortraitImages> => {
+  // AD の顔はスタッフ証にも正立で転写する。
+  const skinLoader = name === "ad" ? loadPlate : loadTexturePlate;
+  const [skin, views] = await Promise.all([skinLoader(`${name}-skin`), loadTexturePlate(`${name}-views`)]);
+  return { skin, views };
 };
 
-/** スタジオのモデルを読み込む（レースが始まったら先に読み始めておく）。AD は読めなくてもニュースは流す */
-export const loadNewsModels = (): Promise<NewsModels> => {
+async function loadCrew(read: typeof loadModel) {
+  try {
+    const [model, images] = await Promise.all([read("news-ad.glb"), loadPortrait("ad")]);
+    return { model, images };
+  } catch (error) {
+    console.warn("Failed to load news crew", error);
+    return null;
+  }
+}
+
+/** 放送ではキャスターを先に返す。ダンスプレイヤーと試着用ビューアーは最初から3人を使う。 */
+export const loadNewsModels = async ({
+  read = loadModel,
+  deferCrew = false,
+  fittingRoom = false,
+} = {}): Promise<NewsModels> => {
   orderVolumes(NEWS_VOLUMES);
-  return Promise.all([
-    loadModel("news-studio.glb"),
-    loadModel("news-anchors.glb"),
-    loadModel("news-ad.glb").catch(error => {
-      console.warn("Failed to load news crew", error);
-      return null;
-    }),
-    loadPlate("presenters"),
+  const [studio, anchors, wardrobe, equipment, wall, skyline, main, sub, wool, fitting] = await Promise.all([
+    read("news-studio.glb"),
+    read("news-anchors.glb"),
+    read("news-wardrobe.glb"),
+    read("news-equipment.glb"),
     loadPlate("editorial-wall"),
-    loadPlate("skyline"),
-    loadPlate("floor-director"),
+    loadTexturePlate("skyline"),
+    loadPortrait("main"),
+    loadPortrait("sub"),
+    Promise.all(["wool-diff", "wool-nor_gl", "wool-rough", "jacquard"].map(loadTexturePlate)),
+    fittingRoom ? read("news-fitting.glb") : undefined,
   ]);
+  const desk = { studio, anchors, wardrobe, equipment, wall, skyline, main, sub, wool, fitting };
+  const pendingCrew = loadCrew(read);
+  if (deferCrew) return { ...desk, crew: null, pendingCrew };
+  return { ...desk, crew: await pendingCrew };
 };
 
 /** スタジオの画面。絵を描くのに時間がかかるので、セットとは別に、先に作れるようにする */
-export const createNewsScreens = ([, , , , wall, , director]: NewsModels) =>
+export const createNewsScreens = ({ wall }: NewsModels) =>
   new NewsScreens({
     wall,
-    director,
     logo: createProgramLogo().image as CanvasImageSource,
     side: createSideScreenBackground().image as CanvasImageSource,
     floor: createFloorMonitorScreen().image as CanvasImageSource,
@@ -105,76 +147,16 @@ export class StudioRoom {
 
 /** ステージ（円形の床）の上面の高さ */
 const STAGE_TOP = 0.08;
+const DESK_TOP = 0.82;
 const WALL_ASPECT = 16 / 9;
 /** キャスターの席（main は画面の左、sub は右） */
 const SEAT_X: Record<AnchorRole, number> = { main: -0.85, sub: 0.85 };
 
-// The portrait geometry only has a front face. The sky blocked by the two
-// cuffs and folded hands must shade the paper as well as the stone below it.
-const DESK_CONTACT = /* glsl */ `
-  float deskLight(vec2 position) {
-    vec2 p = vec2(abs(position.x) - ${SEAT_X.sub}, position.y + 0.13);
-    vec2 distanceToHands = vec2(max(abs(p.x) - 0.17, 0.0), p.y);
-    vec2 near = distanceToHands / vec2(0.075, 0.055);
-    vec2 far = distanceToHands / vec2(0.14, 0.15);
-    return 1.0 - 0.46 * exp(-dot(near, near)) - 0.32 * exp(-dot(far, far));
-  }
-`;
 /**
  * AD の立ち位置。左と正面のスタジオカメラ（x = -1.6, 0）の間で、キャスターの方を向く。
  * 正面の放送カメラと、その引きの画角から外れた位置でカンペを出す。
  */
 const CREW_POSITION = new THREE.Vector3(-0.75, 0, 4.3);
-
-interface CameraPose {
-  position: THREE.Vector3;
-  target: THREE.Vector3;
-  /** 縦の画角（度） */
-  fov: number;
-}
-
-const pose = (position: [number, number, number], target: [number, number, number], fov: number): CameraPose => ({
-  position: new THREE.Vector3(...position),
-  target: new THREE.Vector3(...target),
-  fov,
-});
-
-const lerpPose = (a: CameraPose, b: CameraPose, t: number, out: CameraPose) => {
-  out.position.lerpVectors(a.position, b.position, t);
-  out.target.lerpVectors(a.target, b.target, t);
-  out.fov = THREE.MathUtils.lerp(a.fov, b.fov, t);
-  return out;
-};
-
-const easeInOut = (t: number) => {
-  const x = THREE.MathUtils.clamp(t, 0, 1);
-  return x * x * (3 - 2 * x);
-};
-
-/**
- * カットごとのカメラ。スタジオカメラ（ペデスタル）の前から望遠で撮る。カットの間はゆっくり寄る・引く。
- * [始まり, 終わり, 動きにかける秒数]
- */
-const SHOTS: Record<Exclude<NewsShot, "vtr">, [CameraPose, CameraPose, number]> = {
-  // 番組の頭: クレーンで高い所から降りてくる
-  opening: [pose([0.14, 1.93, 4.72], [0, 1.36, -1.1], 40), pose([0, 1.57, 4.32], [0, 1.27, -0.92], 36), 3],
-  // メインキャスターを画面の左 1/3 に置き、右の空いた所に肩のパネル（HTML）を出す
-  mainSingle: [
-    pose([-0.92, 1.38, 3.95], [-0.6, 1.26, -0.32], 12.8),
-    pose([-0.92, 1.38, 3.8], [-0.6, 1.26, -0.32], 12.5),
-    6,
-  ],
-  subSingle: [pose([1.08, 1.3, 3.95], [0.6, 1.14, -0.55], 12.5), pose([1.06, 1.29, 3.75], [0.6, 1.14, -0.55], 12), 6],
-  // 2 人の頭が画面の上 1/3 に来るよう、少し上から
-  twoShot: [pose([0, 1.5, 4.5], [0, 1.18, -0.6], 24), pose([0, 1.48, 4.2], [0, 1.18, -0.6], 23), 5],
-  sideTwoShot: [pose([3.0, 1.6, 3.6], [-0.2, 1.2, -1], 30), pose([2.8, 1.55, 3.4], [-0.2, 1.2, -1], 29), 5],
-  // 背後の大型ビジョンを正面から（下の縁に 2 人の頭が少し入る）
-  wall: [pose([0, 2.1, 2.7], [0, 2.1, -3.2], 33), pose([0, 2.12, 2.3], [0, 2.12, -3.2], 31), 6],
-  // 切り替えの手違い: メインキャスターの左後ろから、スタジオカメラとカンペを掲げる AD を撮ってしまう（慌ててズームする）
-  blooper: [pose([-1.9, 1.72, -1.25], [-0.5, 1.2, 4.3], 30), pose([-1.86, 1.7, -1.2], [-0.7, 1.3, 4.3], 19), 2.3],
-  // 番組の終わり: ツーショットから引いて、スタジオ全体へ
-  closing: [pose([0, 1.48, 4.2], [0, 1.18, -0.6], 23), pose([0, 1.71, 4.72], [0, 1.31, -0.93], 37), 5],
-};
 
 /** 画面ごとのノード名 */
 const SCREEN_NODES = new Set([
@@ -193,36 +175,105 @@ export class NewsStudio {
   private readonly graphics = new THREE.Scene();
   private readonly graphicsCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 2);
   private readonly resultPanel: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private readonly lens = new NewsLens();
   private readonly bloom: UnrealBloomPass;
+  private readonly bounce = new StudioBounce();
+  private readonly feet: ReturnType<typeof shoeContacts>[] = [];
+  private readonly keys: THREE.SpotLight[] = [];
+  private readonly rims: THREE.SpotLight[] = [];
+  private depth = -0.55;
+  private readonly dimmers: ((progress: number) => void)[] = [];
   private readonly reflection = new PlanarReflection(STAGE_TOP);
-  private readonly anchors: Record<AnchorRole, NewsAnchor>;
-  private readonly crew: NewsCrew | null;
+  private anchors!: Record<AnchorRole, NewsAnchor>;
+  private crew: NewsCrew | null = null;
+  private standby: NewsCrew | null = null;
+  private assembleCrew?: Generator<void, NewsCrew>;
+  private disposed = false;
   private info: NewsWallInfo | null = null;
   /** カットの始まりの時点の、番組の残り時間（秒） */
   private remainingAtStart = 0;
-  private readonly floors: THREE.Object3D[] = [];
+  private readonly reflectors: THREE.Object3D[] = [];
   private readonly materials = new Map<string, THREE.Material>();
   private readonly disposables: Array<{ dispose: () => void }> = [];
-  private readonly pose = pose([0, 0, 0], [0, 0, 0], 30);
+  private shot: NewsShot = "opening";
+  private readonly pose = cameraPose([0, 0, 0], [0, 0, 0], 30);
   private segment: NewsSegment | null = null;
   private segmentTime = 0;
+  private direction?: ReturnType<typeof directSegment>;
+  private ending?: { score: Choreography; start: number };
+  private director?: DanceDirector;
+  private danceFocus?: number;
+  /** 動作確認画面での固定カメラ。 */
+  wideDance = false;
+  /** 自由カメラでは本番の画角外も描画する。 */
+  freeCamera = false;
+  /** 試着で一人を回すときは、隣の席から伸ばした腕や影を映さない。 */
+  previewSubject?: THREE.Object3D;
+  private readonly handPositions = Array.from({ length: 4 * armJoints.length }, () => new THREE.Vector3());
+  private contacts!: THREE.Object3D[];
   private readonly frameSize = new THREE.Vector2(1, 1);
   private onAir = false;
+  private readonly motion = new MotionBudget();
   /** 映す前に、シェーダーとテクスチャを少しずつ用意する（進めるのはシーン側） */
   readonly shaders: ShaderWarmup;
 
+  /** 中継の合間だけ進める。準備中の人物はまだカメラやシェーダーに渡さない。 */
+  static *assemble(renderer: THREE.WebGLRenderer, models: NewsModels, room: THREE.Texture) {
+    const screens = createNewsScreens(models);
+    // 完成するまでは RaceScene.studio から破棄できない。画面を閉じた時は
+    // 組み上がったところまでをここで片付け、デコード中の画像も解放する。
+    let pending: { dispose(): void } | undefined = screens;
+    try {
+      yield;
+      const work = assemble(defer => {
+        const item = new NewsStudio(renderer, models, screens, room, defer);
+        pending = item;
+        return item;
+      });
+      const studio = yield* betweenFrames(work);
+      pending = undefined;
+      return studio;
+    } finally {
+      pending?.dispose();
+    }
+  }
+
   constructor(
     private readonly renderer: THREE.WebGLRenderer,
-    [studio, anchors, crew, portraits, , skyline]: NewsModels,
+    models: NewsModels,
     private readonly screens: NewsScreens,
-    room: THREE.Texture
+    room: THREE.Texture,
+    schedule: Schedule = complete
   ) {
+    const { studio, skyline, wool } = models;
     this.scene.background = new THREE.Color("#04060b");
     this.scene.environment = room;
-    this.scene.environmentIntensity = 0.29;
+    this.scene.environmentIntensity = 0.18;
+    const lamps = this.addLights();
 
     const city = this.track(plateTexture(skyline));
-    const atlas = this.track(plateTexture(portraits));
+    const [albedo, normal, roughness, jacquard] = wool.map((image, index) => {
+      const cloth = this.track(plateTexture(image));
+      cloth.wrapS = cloth.wrapT = THREE.RepeatWrapping;
+      const data = index === 1 || index === 2;
+      if (data) cloth.colorSpace = THREE.NoColorSpace;
+      const woven = index === 3;
+      if (woven) cloth.wrapS = cloth.wrapT = THREE.MirroredRepeatWrapping;
+      return cloth;
+    });
+    const suiting = { albedo, normal, roughness, jacquard };
+    const dress = (role: Person, images: PortraitImages) => {
+      const views = this.track(plateTexture(images.views));
+      const skin = this.track(plateTexture(images.skin));
+      const portrait = { views, skin, suiting, lamps: lamps[role] };
+      return (part: ModelPart) =>
+        this.cached(
+          `${role}:${part.materialName}`,
+          () =>
+            personMaterial(role, part, portrait, this.detailTextures()) ??
+            this.createMaterial(part.materialName, part.color)
+        );
+    };
     this.disposables.push(screens);
     this.graphics.background = new THREE.Color("#0d1921");
     this.resultPanel = new THREE.Mesh(
@@ -232,36 +283,138 @@ export class NewsStudio {
     this.graphicsCamera.position.z = 1;
     this.graphics.add(this.resultPanel);
 
-    this.buildSet(studio, city);
-    this.anchors = {
-      main: new NewsAnchor(anchors, "main", atlas, part => this.material(part)),
-      sub: new NewsAnchor(anchors, "sub", atlas, part => this.material(part)),
-    };
-    this.scene.add(this.anchors.main.group, this.anchors.sub.group);
-    this.crew = crew ? new NewsCrew(crew, part => this.material(part)) : null;
-    if (this.crew) {
-      this.crew.group.position.copy(CREW_POSITION);
-      // モデルは +Z を向いているので、キャスター（-Z）の方へ回す
-      this.crew.group.rotation.y = Math.PI;
-      this.scene.add(this.crew.group);
-    }
-    this.addLights();
-
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    schedule(this.buildSet(studio, city));
+    const target = new THREE.WebGLRenderTarget(1, 1, {
+      type: THREE.HalfFloatType,
+      samples: 4,
+      depthTexture: new THREE.DepthTexture(1, 1),
+    });
     this.composer = new EffectComposer(renderer, target);
     this.composer.setPixelRatio(1);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(this.lens);
     // 光のライン・照明のレンズ・ハローだけがにじむ程度に（明るさ 1 を超える所だけ。画面全体が霞まないよう弱めに）
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.09, 0.3, 1.18);
     this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    this.composer.addPass(this.track(new OutputPass()));
     this.shaders = new ShaderWarmup(renderer, this.scene, this.camera, target);
+    schedule(this.assembleCast(models, dress));
+  }
+
+  private *assembleCast(
+    { anchors, wardrobe, fitting, equipment, crew, pendingCrew, main, sub }: NewsModels,
+    dress: (role: Person, images: PortraitImages) => PersonMaterial
+  ) {
+    const cast = { human: anchors, wardrobe, fitting, equipment };
+    // 2人が揃う前にも画面を閉じられる。完成した人から破棄の対象にする。
+    const lead = this.track(yield* NewsAnchor.assemble(cast, "main", dress("AnchorM", main)));
+    yield;
+    const partner = this.track(yield* NewsAnchor.assemble(cast, "sub", dress("AnchorF", sub)));
+    this.anchors = { main: lead, sub: partner };
+    this.scene.add(this.anchors.main.group, this.anchors.sub.group);
+    this.contacts = Object.values(this.anchors).flatMap(actor =>
+      ["L", "R"].flatMap(side => armJoints.map(name => actor.group.getObjectByName(name + side)!))
+    );
+    for (const anchor of Object.values(this.anchors)) this.feet.push(shoeContacts(anchor.group, false));
+    const makeCrew = ({ model, images }: NonNullable<NewsModels["crew"]>) =>
+      this.installCrew({ human: model, wardrobe, equipment }, () => dress("AD", images));
+    if (crew) this.crew = yield* makeCrew(crew);
+    // ネットワークの完了通知で重い組み立てを始めると、その瞬間のカットが止まる。
+    void pendingCrew?.then(data => {
+      if (!data || this.disposed) return;
+      this.assembleCrew = betweenFrames(makeCrew(data));
+    });
     this.shaders.add(this.scene);
+  }
+
+  private *installCrew(files: CastAssets, material: () => PersonMaterial) {
+    const actor = yield* NewsCrew.assemble(files, material());
+    actor.group.position.copy(CREW_POSITION);
+    actor.group.rotation.y = Math.PI;
+    this.scene.add(actor.group);
+    this.feet.push(shoeContacts(actor.group, true));
+    return actor;
+  }
+
+  lightDancers(depth: number, progress = 1) {
+    const mix = (start: number, end: number) => THREE.MathUtils.lerp(start, end, progress);
+    this.depth = mix(-0.55, depth);
+    // 卓の発光を残すと、前に出た出演者の靴の間に床の反射が白く浮く。
+    for (const dim of this.dimmers) dim(progress);
+    this.keys.forEach((light, i) => {
+      const main = i === 0;
+      const sign = main ? -1 : 1;
+      const seat = SEAT_X[main ? "main" : "sub"];
+      light.position.set(mix(main ? -2.94 : 2.32, 2.06 * sign), mix(main ? 3.32 : 3.44, 4.14), mix(3.59, depth + 3.38));
+      light.target.position.set(mix(seat, 0.51 * sign), mix(1.15, 1.04), mix(-0.55, depth - 0.06));
+      light.angle = THREE.MathUtils.degToRad(mix(20.4, 26));
+      light.penumbra = mix(0.6, 0.48);
+      light.intensity = mix(main ? 41 : 31, main ? 38 : 23);
+      light.shadow.radius = mix(3.75, 2.6);
+      light.shadow.camera.near = mix(2.7, 2.5);
+
+      // 着席中は反対側の耳と肩に当て、前に出る間は3人の後ろへ追従させる。
+      const rim = this.rims[i];
+      rim.position.set(mix(main ? 0.91 : -0.97, -sign * 1.45), mix(2.49, 3.55), mix(-2.83, depth - 2.65));
+      rim.target.position.set(mix(seat, 0.54 * sign), mix(1.3, 1.35), mix(-0.5, depth));
+      rim.angle = THREE.MathUtils.degToRad(mix(22, 30));
+      rim.intensity = mix(main ? 42 : 41, 46);
+    });
+  }
+
+  private clearDance() {
+    this.director?.close();
+    this.director = undefined;
+    this.danceFocus = undefined;
+  }
+
+  get performers() {
+    return [this.anchors.main, this.anchors.sub, this.crew] as const;
+  }
+
+  frameInterval(seconds: number) {
+    this.motion.advance(seconds);
+    for (const [index, actor] of this.performers.entries()) {
+      if (actor) actor.clothClock.requested = this.motion.detail(index);
+    }
   }
 
   /** 引っかからずに映せるか */
   get isReady() {
     return this.shaders.isIdle;
+  }
+
+  get preparingCrew() {
+    return !!this.assembleCrew || !!this.standby;
+  }
+
+  /** 画面外のADにも先にシェーダーを用意し、コンパイル中は出演者に含めない。 */
+  prepareStep() {
+    if (this.shaders.step()) return true;
+    const assembly = this.assembleCrew;
+    if (!this.standby && !assembly) return false;
+    if (!this.shaders.isIdle) return false;
+    if (assembly) {
+      try {
+        const step = assembly.next();
+        const preparing = !step.done;
+        if (preparing) return true;
+        this.standby = step.value;
+        this.standby.group.visible = false;
+        this.shaders.add(this.standby.group);
+      } catch (error) {
+        console.warn("Failed to prepare news crew", error);
+      }
+      this.assembleCrew = undefined;
+      return true;
+    }
+    // ADが間に合わず結果画面で始めたカットの途中で、映像をすり替えない。
+    const inFallback = this.onAir && this.segment?.shot === "blooper";
+    if (!this.standby || inFallback) return false;
+    this.crew = this.standby;
+    this.standby = null;
+    this.crew.group.visible = true;
+    return true;
   }
 
   /** 大型ビジョンに出す写真・結果 */
@@ -272,17 +425,20 @@ export class NewsStudio {
 
   /**
    * カットを切り替える。話す人・顔の向き・ビジョンの中身もカットに合わせる
-   * @param remaining 番組の残り時間（このカットを含む。AD のカンペに書く）
+   * @param remaining 番組の残り時間（このカットを含む。カンペに書く）
    */
-  setSegment(segment: NewsSegment, remaining: number) {
-    this.segment = segment;
+  setSegment(segment: NewsSegment, remaining: number, score?: Choreography): NewsSegment {
+    this.clearDance();
+    const dance = score && this.crew && segment.id === "closing" ? score : undefined;
+    this.ending = dance ? { score: dance, start: segment.seconds } : undefined;
+    this.segment = dance
+      ? { ...segment, seconds: segment.seconds + walkOnSeconds + dance.tracks.length / dance.fps + lastPoseSeconds }
+      : segment;
     this.segmentTime = 0;
     this.remainingAtStart = remaining;
-    const single = segment.shot === "mainSingle" || segment.shot === "subSingle";
-    this.screens.setMode(segment.shot === "blooper" ? "cue" : single ? "backdrop" : segment.wall);
+    const caption = segment.script ? this.info?.caption?.(segment.script) : undefined;
+    this.direction = directSegment(segment, caption);
     const { main, sub } = this.anchors;
-    main.setFrontCamera(segment.shot !== "blooper");
-    sub.setFrontCamera(segment.shot !== "blooper");
     main.setSpeaking(segment.speaker === "main" && segment.shot !== "vtr");
     sub.setSpeaking(segment.speaker === "sub" && segment.shot !== "vtr");
     // ひとことの場面は 2 人で顔を見合わせる。それ以外は正面のカメラを見る（聞いている人は少し相手の方へ）
@@ -291,41 +447,115 @@ export class NewsStudio {
     main.setLook(isTalk ? 0.32 : !closing && segment.speaker === "sub" ? 0.12 : 0);
     sub.setLook(isTalk ? -0.42 : !closing && segment.speaker === "main" ? -0.12 : 0);
     this.updateCamera(0);
+    return this.segment;
   }
 
-  update(shotTime: number) {
+  update(
+    shotTime: number,
+    action: NewsAction = "program",
+    actionTime = shotTime,
+    wind: NewsWind = studioAir,
+    subHead?: Pick<NewsPose, "yaw" | "pitch" | "roll">
+  ) {
     const dt = Math.max(0, shotTime - this.segmentTime);
     this.segmentTime = shotTime;
-    // 締めの挨拶のあとは、カメラが引く間、正面を向いて静かに待つ。
-    if (this.segment?.id === "closing" && this.segment.speaker && shotTime >= 1.9) {
-      this.anchors[this.segment.speaker].setSpeaking(false);
+    const isClosing = this.segment?.id === "closing";
+    const voice = isClosing && this.segment?.speaker;
+    if (voice) this.anchors[voice].setSpeaking(shotTime < greetingSeconds);
+    const finale = this.ending && shotTime >= this.ending.start ? this.ending : undefined;
+    if (finale) {
+      const { score, start } = finale;
+      // シークで挨拶から直接立ち上がる場合にも、寄り用の背景を残さない。
+      if (!this.director) {
+        this.updateCamera(start);
+        // 挨拶の寄りからシークしても、退場時に全員を定位置へ戻す。
+        for (const actor of this.performers) if (actor) showPerformer(actor, true);
+      }
+      const t = shotTime - start;
+      this.director ??= new DanceDirector(this, score);
+      const entering = t < walkOnSeconds;
+      if (entering) {
+        this.danceFocus = walkOn(this, t, dt, this.wideDance, this.director.first);
+      } else {
+        this.lightDancers(danceDepth);
+        this.danceFocus = this.director.pose((t - walkOnSeconds) * score.fps, dt, this.wideDance, true);
+      }
+      this.contacts.forEach((joint, i) => joint.getWorldPosition(this.handPositions[i]));
+      return;
     }
-    this.anchors.main.update(dt);
-    this.anchors.sub.update(dt);
-    if (this.info) {
-      const card = this.info.cueCard(Math.max(0, this.remainingAtStart - this.segmentTime));
-      this.crew?.setCard(card);
-      this.crew?.update(dt);
-      if (this.segment?.shot === "blooper") this.screens.setCueCard(card);
-    }
+    if (this.director) this.clearDance();
     this.updateCamera(this.segmentTime);
+    // 締めの挨拶のあと、カメラが引く間にお辞儀をする。
+    const closing = isClosing && shotTime >= greetingSeconds && shotTime < greetingSeconds + 3;
+    const anchors: NewsPose =
+      action !== "program"
+        ? sampleAction(action, actionTime)
+        : closing
+          ? sampleAction("bow", shotTime - greetingSeconds)
+          : neutral;
+    const preview = this.freeCamera || action !== "program";
+    const visibleInCut = (role: AnchorRole | "AD", group: THREE.Group) =>
+      this.previewSubject ? group === this.previewSubject : preview || inShot(this.shot, this.camera.aspect, role);
+    const card = this.info?.cueCard(Math.max(0, this.remainingAtStart - this.segmentTime));
+    const holder = action === "program" ? (this.info?.cueCardHolder ?? "AD") : "AD";
+    for (const role of ["main", "sub"] as const) {
+      const anchor = this.anchors[role];
+      const visible = showPerformer(anchor, visibleInCut(role, anchor.group));
+      if (!visible) continue;
+      const holding = holder === role || anchors.holdCard;
+      const trackHead = role === "sub" && action === "tpose" && subHead;
+      const direction = action === "program" ? this.direction?.(role, shotTime, this.camera.position) : undefined;
+      const active = direction && !holding;
+      const pose = active
+        ? { ...anchors, turn: anchors.turn + direction.turn, lean: anchors.lean + direction.lean }
+        : trackHead
+          ? { ...anchors, ...subHead }
+          : anchors;
+      if (card && holding) anchor.setCard(card);
+      anchor.update(dt, holding ? { ...pose, holdCard: true } : pose, wind, direction);
+    }
+    this.contacts.forEach((joint, i) => joint.getWorldPosition(this.handPositions[i]));
+    const crewVisible = this.crew && showPerformer(this.crew, visibleInCut("AD", this.crew.group));
+    if (this.crew && crewVisible) {
+      const crewPose = sampleAction(action, actionTime, true);
+      if (card && holder === "AD") this.crew.setCard(card);
+      this.crew.update(dt, holder === "AD" ? crewPose : { ...crewPose, holdCard: false }, wind);
+    }
   }
 
-  render() {
-    const insert = this.segment?.shot === "blooper";
-    if (this.segment?.shot === "wall" || insert) {
-      // A short motorized zoom onto the floor director's actual cue.
-      this.graphicsCamera.zoom = insert ? 1 + 0.065 * easeInOut(this.segmentTime / 1.9) : 1;
-      this.graphicsCamera.updateProjectionMatrix();
+  render(danceDistance?: number) {
+    const results = this.segment?.shot === "wall" || (this.segment?.shot === "blooper" && !this.crew);
+    if (results) {
       // Take the results graphics feed directly to air, at the actual screen resolution.
       this.renderer.render(this.graphics, this.graphicsCamera);
       return;
     }
+    // 試写は引数で、本番は歩き出しからダンス終了まで同じ画面を使う。
+    const danceFocus = danceDistance ?? this.danceFocus;
+    const dancing = danceFocus !== undefined;
+    if (dancing) this.screens.setMode("dance");
+    this.bounce.updateWall(this.screens.wall, this.depth);
     this.scene.updateMatrixWorld();
     // The mirror renders first, so it cannot rely on RenderPass to update
     // the main camera after the crane move or the first frame of a cut.
     this.camera.updateMatrixWorld();
-    this.reflection.render(this.renderer, this.scene, this.camera, this.floors);
+    // 人物の寄りでは床がほぼフレーム外。二つの鏡を毎コマ描かず、
+    // 同じ反射カメラをカット単位で天板へ移して手前の腕と原稿を映す。
+    const shot = this.shot;
+    const atDesk = shot === "mainSingle" || shot === "subSingle" || shot === "twoShot" || shot === "sideTwoShot";
+    const backstage = shot === "blooper";
+    if (backstage) this.reflection.clear();
+    else this.reflection.render(this.renderer, this.scene, this.camera, this.reflectors, atDesk ? DESK_TOP : STAGE_TOP);
+    this.expose(danceFocus ?? this.camera.position.distanceTo(this.pose.target), false);
+  }
+
+  expose(distance: number, preview = true) {
+    if (preview) {
+      this.reflection.clear();
+      this.bounce.updateWall(this.screens.wall, this.depth);
+    }
+    for (const foot of this.feet) foot.update();
+    this.lens.setCamera(this.camera, this.composer.readBuffer, distance, preview);
     this.composer.render();
   }
 
@@ -348,14 +578,33 @@ export class NewsStudio {
   setOnAir(onAir: boolean) {
     if (this.onAir === onAir) return;
     this.onAir = onAir;
+    if (!onAir) {
+      this.frameInterval(0);
+      this.clearDance();
+      this.ending = undefined;
+      // ダンスの立ち位置から次の放送の席への移動を、1コマ分の速度として
+      // 裾や髪に伝えない。画角外の出演者は再登場時の showPerformer に任せる。
+      for (const actor of this.performers) {
+        const visible = actor?.group.visible;
+        if (visible) actor.resume();
+      }
+    }
     this.sizeTargets();
   }
 
   dispose() {
+    this.disposed = true;
+    this.assembleCrew = undefined;
+    this.standby?.dispose();
+    this.standby?.group.removeFromParent();
+    this.standby = null;
+    this.clearDance();
     this.shaders.dispose();
-    this.anchors.main.dispose();
-    this.anchors.sub.dispose();
+    for (const foot of this.feet) foot.dispose();
+    const castReady = !!this.anchors;
+    if (castReady) this.scene.remove(this.anchors.main.group, this.anchors.sub.group);
     this.crew?.dispose();
+    this.crew?.group.removeFromParent();
     this.scene.traverse(object => {
       if (object instanceof THREE.Mesh) object.geometry.dispose();
       if (object instanceof THREE.SpotLight) object.dispose();
@@ -363,6 +612,7 @@ export class NewsStudio {
     this.materials.forEach(material => material.dispose());
     this.disposables.forEach(item => item.dispose());
     this.reflection.dispose();
+    this.lens.dispose();
     this.bloom.dispose();
     this.composer.dispose();
   }
@@ -382,20 +632,18 @@ export class NewsStudio {
   }
 
   private updateCamera(t: number) {
-    const shot = this.segment?.shot ?? "opening";
-    if (shot === "vtr") return;
-    const [from, to, seconds] = SHOTS[shot];
-    lerpPose(from, to, easeInOut(t / seconds), this.pose);
-    // 縦長の画面では横が狭くなるので、画角を広げて 2 人が収まるようにする
-    const narrow = this.camera.aspect < 1.2;
-    this.camera.fov = narrow ? Math.min(70, this.pose.fov * 1.7) : this.pose.fov;
+    this.shot = studioView(this.segment, t, this.camera.aspect, this.pose);
+    if (this.shot === "vtr") return;
+    const single = this.shot === "mainSingle" || this.shot === "subSingle";
+    if (this.segment) this.screens.setMode(single ? "backdrop" : this.segment.wall);
+    this.camera.fov = this.pose.fov;
     this.camera.position.copy(this.pose.position);
     this.camera.lookAt(this.pose.target);
     this.camera.updateProjectionMatrix();
   }
 
   /** セットのノードを並べる。画面は画面ごとのテクスチャ、それ以外はマテリアル名で材質を決める */
-  private buildSet(gltf: GLTF, city: THREE.Texture) {
+  private *buildSet(gltf: GLTF, city: THREE.Texture) {
     const screenTexture: Record<string, THREE.Texture> = {
       VideoWallScreen: this.screens.wall,
       SideScreenL: this.screens.side,
@@ -415,16 +663,12 @@ export class NewsStudio {
         if (SCREEN_NODES.has(child.name)) {
           material = this.screenMaterial(child.name, screenTexture[child.name]);
         } else if (part.materialName === "CityBackdrop") {
-          material = this.cached("CityBackdrop", () => {
-            const m = new THREE.MeshBasicMaterial({ map: city });
-            // 窓の外の夜景は自分で光っている（照明に左右されない）
-            m.toneMapped = false;
-            return m;
-          });
+          material = this.cached("CityBackdrop", () => skylineMaterial(city));
         } else if (part.materialName === "DeskLogo" || child.name === "DeskLogo") {
           material = this.cached("DeskLogo", () => {
             const m = new THREE.MeshBasicMaterial({ map: this.screens.logo });
             m.color.setScalar(1.4);
+            this.dimmers.push(progress => m.color.setScalar(THREE.MathUtils.lerp(1.4, 0.8, progress)));
             return m;
           });
         } else {
@@ -433,11 +677,13 @@ export class NewsStudio {
         const mesh = new THREE.Mesh(part.geometry, material);
         const isFloor = part.materialName === "StageFloor" || part.materialName === "StudioFloor";
         mesh.receiveShadow = true;
-        mesh.castShadow = !isFloor && !(material instanceof THREE.MeshBasicMaterial);
-        if (isFloor) this.floors.push(mesh);
+        mesh.castShadow = !isFloor && !material.transparent && !(material instanceof THREE.MeshBasicMaterial);
+        const reflector = isFloor || part.materialName === "DeskTop";
+        if (reflector) this.reflectors.push(mesh);
         group.add(mesh);
       }
       this.scene.add(group);
+      yield;
     }
   }
 
@@ -452,6 +698,20 @@ export class NewsStudio {
 
   private screenMaterial(node: string, texture: THREE.Texture) {
     return this.cached(`screen:${node}`, () => {
+      const tablet = node === "TabletScreen";
+      if (tablet) {
+        // 画素の自発光をガラス表面の照り返しから独立させる。
+        return new THREE.MeshPhysicalMaterial({
+          color: "#06080a",
+          emissive: 0xffffff,
+          emissiveMap: texture,
+          emissiveIntensity: 0.76,
+          roughness: 0.16,
+          ior: 1.51,
+          clearcoat: 0.55,
+          clearcoatRoughness: 0.12,
+        });
+      }
       const m = new THREE.MeshBasicMaterial({ map: texture });
       // LED の画面はまわりより明るい（トーンマップで沈まないよう 1 より大きく）
       m.toneMapped = false;
@@ -466,20 +726,33 @@ export class NewsStudio {
   }
 
   private createMaterial(name: string, color: THREE.Color): THREE.Material {
-    const glow = (hex: string, intensity: number) => {
+    const glow = (hex: string, intensity: number, stage?: number) => {
       const m = new THREE.MeshBasicMaterial({ color: hex });
+      const base = m.color.clone();
       m.color.multiplyScalar(intensity);
+      const dimmable = stage !== undefined;
+      if (dimmable) {
+        this.dimmers.push(progress =>
+          m.color.copy(base).multiplyScalar(THREE.MathUtils.lerp(intensity, stage, progress))
+        );
+      }
       return m;
     };
     const physical = (params: THREE.MeshPhysicalMaterialParameters) =>
       new THREE.MeshPhysicalMaterial({ color, ...params });
     const detail = this.detailTextures();
+    const prop = newsSetMaterial(name, physical, detail.stone, texture => this.track(texture));
+    if (prop) return prop;
     switch (name) {
       // ----- 床 -----
       case "StageFloor":
-      case "StudioFloor":
-        return addFloorReflection(
-          addDetail(physical({ roughness: 0.2, clearcoat: 0.4, clearcoatRoughness: 0.12, envMapIntensity: 0.25 }), {
+      case "StudioFloor": {
+        const floor = physical({ roughness: 0.2, clearcoat: 0.4, clearcoatRoughness: 0.12, envMapIntensity: 0.25 });
+        this.dimmers.push(progress => {
+          floor.roughness = THREE.MathUtils.lerp(0.2, 0.26, progress);
+        });
+        return addPlanarReflection(
+          addDetail(floor, {
             texture: detail.floor,
             period: 1.6,
             space: "world",
@@ -489,20 +762,38 @@ export class NewsStudio {
             bump: 0.003,
           }),
           this.reflection,
-          name === "StageFloor" ? 0.6 : 0.45
+          name === "StageFloor" ? 0.53 : 0.36,
+          STAGE_TOP
         );
+      }
       // ----- デスク -----
       case "DeskTop":
-        return addDetail(physical({ color: "#b0c2ce", roughness: 0.2, clearcoat: 0.55, clearcoatRoughness: 0.13 }), {
-          texture: detail.stone,
-          period: 0.8,
-          space: "world",
-          declarations: DESK_CONTACT,
-          color: `diffuseColor.rgb *= mix(1.0, 0.78, smoothstep(0.56, 0.86, detail.r)) * (0.97 + 0.06 * detail.g);
-            diffuseColor.rgb *= deskLight(vDetailPos.xz * 0.8);`,
-          roughness: `roughnessFactor = clamp(roughnessFactor + (detail.b - 0.2) * 0.2, 0.05, 1.0);`,
-          bump: 0.0008,
-        });
+        return addPlanarReflection(
+          addDetail(physical({ color: "#a3b4bf", roughness: 0.26, clearcoat: 0.36, clearcoatRoughness: 0.23 }), {
+            texture: detail.stone,
+            period: 0.8,
+            space: "world",
+            declarations: deskShadows,
+            uniforms: { uHands: { value: this.handPositions } },
+            color: deskSurface,
+            lighting: `vec3 desk=vDetailPos*.8;
+            float upper=smoothstep(.81,.819,desk.y);
+            float ambient=sleeveShadow(desk)*propShadow(desk.xz);
+            vec3 deskVisibility=mix(vec3(1.),vec3(ambient)+vec3(.004,.013,.021)*(1.-ambient),upper);
+            // 斜めから見た天板の光源反射は隣の袖まで白くにじむ。
+            // 拡散色を保ち、強いハイライトだけをブルーム前に丸める。
+            vec3 deskHighlight = max(outgoingLight-totalDiffuse,vec3(0.));
+            float intensity=dot(deskHighlight,vec3(.2126,.7152,.0722));
+            outgoingLight-=deskHighlight*(intensity/(1.45+intensity));
+            outgoingLight*=deskVisibility;`,
+            roughness: deskFinish,
+            bump: 0.00032,
+          }),
+          this.reflection,
+          0.486,
+          DESK_TOP,
+          true
+        );
       case "DeskWood":
       case "Hinoki":
         // 腰板は横に張った板（木目は横向き）、縦格子は縦の角材（木目は縦向き）
@@ -543,9 +834,9 @@ export class NewsStudio {
         return physical({ roughness: 0.4 });
       // ----- 光るもの（ブルームでにじむよう明るく） -----
       case "NeonLine":
-        return glow("#a8dcff", 3.2);
+        return glow("#a8dcff", 3.2, 0.67);
       case "StageRim":
-        return glow("#86c8ff", 3);
+        return glow("#86c8ff", 3, 0.96);
       case "Halo":
         return glow("#f4f8ff", 4);
       case "LightLens":
@@ -554,56 +845,13 @@ export class NewsStudio {
         return glow("#f6f8ff", 2.6);
       // ----- 窓 -----
       case "Glass":
-        return physical({
-          color: "#9fb7d4",
-          roughness: 0.04,
-          transparent: true,
-          opacity: 0.12,
-          depthWrite: false,
-          envMapIntensity: 1.2,
-        });
-      case "Prompter":
-        return physical({ color: "#1b2330", roughness: 0.05, transparent: true, opacity: 0.7, envMapIntensity: 1.5 });
-      // ----- 植栽 -----
-      case "Moss":
-        return addDetail(physical({ roughness: 0.95, sheen: 0.6, sheenColor: new THREE.Color("#a6c46a") }), {
-          texture: detail.skin,
-          period: 0.06,
-          space: "world",
-          color: `diffuseColor.rgb *= 0.7 + 0.6 * detail.g;`,
-          bump: 0.004,
-        });
-      case "Leaf":
-        return physical({ roughness: 0.6, side: THREE.DoubleSide });
+        return windowMaterial();
       // ----- 機材・椅子・小物 -----
       case "Truss":
       case "LightBody":
-      case "CameraBody":
-      case "Tablet":
         return physical({ roughness: 0.45, metalness: 0.35 });
       case "Ceiling":
         return new THREE.MeshBasicMaterial({ color: "#020305" });
-      case "ChairLeather":
-      case "Shoes":
-        return addDetail(physical({ roughness: 0.42, clearcoat: 0.3, clearcoatRoughness: 0.4 }), {
-          texture: detail.skin,
-          period: 0.03,
-          space: "object",
-          roughness: `roughnessFactor = clamp(roughnessFactor + (0.5 - detail.g) * 0.4, 0.2, 0.8);`,
-          bump: 0.002,
-        });
-      case "StaffShirt":
-      case "StaffPants":
-        return addDetail(
-          physical({ roughness: 0.85, sheen: 0.4, sheenColor: color.clone().lerp(new THREE.Color("#ffffff"), 0.3) }),
-          {
-            texture: detail.wool,
-            period: 0.04,
-            space: "object",
-            color: `diffuseColor.rgb *= 0.9 + 0.2 * detail.r;`,
-            bump: 0.0008,
-          }
-        );
       case "Sneakers":
       case "Headset":
       case "Radio":
@@ -619,86 +867,37 @@ export class NewsStudio {
       case "ChairMetal":
       case "Watch":
         return physical({ roughness: 0.15, metalness: 1 });
-      case "Paper":
-        return addDetail(physical({ roughness: 0.85, side: THREE.DoubleSide }), {
-          texture: detail.stone,
-          period: 1,
-          space: "world",
-          declarations: DESK_CONTACT,
-          color: `vec2 sheet = vDetailPos.xz;
-            float line = abs(fract(sheet.y * 120.0) - 0.5);
-            float ink = (1.0 - smoothstep(0.07, 0.23, line)) * (1.0 - smoothstep(0.3, 0.8, fwidth(sheet.y) * 120.0));
-            float margin = 1.0 - smoothstep(0.067, 0.086, abs(abs(sheet.x) - 0.85));
-            diffuseColor.rgb *= deskLight(sheet) * (1.0 - 0.48 * ink * margin);`,
-        });
-      // ----- キャスター -----
-      case "Skin":
-        return addDetail(
-          physical({ roughness: 0.55, sheen: 0.25, sheenColor: new THREE.Color("#ffc6a8"), sheenRoughness: 0.6 }),
+      case "Paper": {
+        const pads = Array.from({ length: 20 }, () => new THREE.Vector3());
+        const joints = Array.from({ length: 20 }, () => new THREE.Vector3());
+        const paper = addDetail(
+          physical({ roughness: 0.85, side: THREE.DoubleSide, map: this.track(studioRundown()) }),
           {
-            texture: detail.skin,
-            period: 0.04,
-            space: "object",
-            color: `diffuseColor.rgb *= 0.95 + 0.1 * detail.r;`,
-            roughness: `roughnessFactor = clamp(roughnessFactor + (detail.b - 0.5) * 0.2 + (0.5 - detail.g) * 0.3, 0.3, 0.9);`,
-            bump: 0.0012,
+            texture: detail.stone,
+            period: 0.023,
+            space: "world",
+            declarations: deskShadows + scriptShadows,
+            uniforms: {
+              uHands: { value: this.handPositions },
+              uPads: { value: pads },
+              uFingerJoints: { value: joints },
+            },
+            color: `diffuseColor.rgb *= 1. + .95 * (detail.g - .5);`,
+            lighting: `vec3 page = vDetailPos*.023;
+                     outgoingLight*=sleeveShadow(page)*scriptShadow(page);`,
           }
         );
-      case "Hair":
-      case "HairM":
-      case "HairF":
-      case "Brow":
-        // 毛束の筋は控えめに（強いと頭の上で毛の断面が編み目のように見える）。艶は髪の色のまま弱く（青い逆光で色が浮かないように）
-        return addDetail(
-          physical({ roughness: 0.45, sheen: 0.3, sheenColor: color.clone().multiplyScalar(2), sheenRoughness: 0.4 }),
-          {
-            texture: detail.hair,
-            period: 0.08,
-            space: "object",
-            color: `diffuseColor.rgb *= (0.85 + 0.25 * detail.r) * (0.82 + 0.18 * detail.g);`,
-            roughness: `roughnessFactor = clamp(roughnessFactor + (detail.b - 0.5) * 0.15, 0.25, 0.8);`,
-            bump: 0.0008,
-          }
-        );
-      case "EyeWhite":
-      case "Iris":
-      case "Pupil":
-        // 目は濡れているので、照明の映り込み（キャッチライト）が出るように艶を強く
-        return physical({ roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.03 });
-      case "Lips":
-        return physical({ roughness: 0.4, clearcoat: 0.3, clearcoatRoughness: 0.3 });
-      case "MouthInner":
-        return physical({ roughness: 0.7 });
-      case "Teeth":
-        return physical({ roughness: 0.3 });
-      case "SuitM":
-      case "JacketF":
-      case "SkirtF":
-        // 艶（sheen）は布の縁がわずかに光る程度に。強いと紺のスーツが灰色に見える
-        return addDetail(
-          physical({ roughness: 0.8, sheen: 0.12, sheenColor: color.clone().lerp(new THREE.Color("#ffffff"), 0.2) }),
-          {
-            texture: detail.wool,
-            period: 0.05,
-            space: "object",
-            color: `diffuseColor.rgb *= (0.84 + 0.28 * detail.r) * (0.94 + 0.12 * detail.b);`,
-            roughness: `roughnessFactor = clamp(roughnessFactor + (detail.g - 0.5) * 0.2, 0.5, 1.0);`,
-            bump: 0.001,
-          }
-        );
-      case "Shirt":
-      case "Blouse":
-      case "Tie":
-        return addDetail(
-          physical({ roughness: name === "Tie" ? 0.38 : 0.62, sheen: 0.5, sheenColor: new THREE.Color("#ffffff") }),
-          {
-            texture: detail.wool,
-            period: name === "Tie" ? 0.02 : 0.03,
-            space: "object",
-            color: `diffuseColor.rgb *= 0.95 + 0.1 * detail.r;`,
-            bump: 0.0006,
-          }
-        );
+        // 紙を組み立てる時点では出演者がいない。描画時にはボーンの行列も更新済み。
+        let press: ReturnType<typeof scriptPads>[] | undefined;
+        paper.onBeforeRender = () => {
+          press ??= [this.anchors.main, this.anchors.sub].map(actor =>
+            scriptPads(actor.group.getObjectByName("Skin") as THREE.SkinnedMesh)
+          );
+          press[0](pads, 0, joints);
+          press[1](pads, 10, joints);
+        };
+        return paper;
+      }
       default:
         return physical({ roughness: 0.6 });
     }
@@ -728,32 +927,59 @@ export class NewsStudio {
    * 向きを持つ光と広く柔らかいスポットで代える
    */
   private addLights() {
-    this.scene.add(new THREE.HemisphereLight("#9fb4d6", "#0b1220", 0.35));
+    this.bounce.intensity = 0.96;
+    this.scene.add(this.bounce);
     for (const role of ["main", "sub"] as const) {
-      const x = SEAT_X[role];
-      const key = new THREE.SpotLight("#fff2e2", 39, 14, THREE.MathUtils.degToRad(22), 0.6, 2);
-      key.position.set(x + Math.sign(x) * 0.8, 4.4, 4.2);
-      key.target.position.set(x, 1.15, -0.55);
+      const main = role === "main";
+      const key = new THREE.SpotLight(main ? "#fff0de" : "#fff5ea", 36, 14);
       key.castShadow = true;
-      key.shadow.mapSize.set(1024, 1024);
+      key.shadow.mapSize.set(1536, 1536);
       key.shadow.bias = -0.0002;
-      key.shadow.normalBias = 0.02;
+      key.shadow.normalBias = 0.00145;
+      key.shadow.camera.far = 9;
+      this.keys.push(key);
       this.scene.add(key, key.target);
 
-      const rim = new THREE.SpotLight("#dfe9ff", 40, 10, THREE.MathUtils.degToRad(26), 0.7, 2);
-      rim.position.set(x - Math.sign(x) * 1.2, 4.3, -3.0);
-      rim.target.position.set(x, 1.3, -0.5);
+      const rim = new THREE.SpotLight(main ? "#add3ff" : "#bddcff", 40, 10, THREE.MathUtils.degToRad(22), 0.7, 2);
+      this.rims.push(rim);
       this.scene.add(rim, rim.target);
     }
+    // 放送開始時と追加演出からの復帰に同じ照明位置を使う。
+    this.lightDancers(danceDepth, 0);
     // カメラ側からのフィル（顔の影を浅くする）
-    const fill = new THREE.DirectionalLight("#f3f6ff", 0.55);
+    const fill = new THREE.DirectionalLight("#eaf0ff", 0.31);
     fill.position.set(0, 2.2, 4.6);
     fill.target.position.set(0, 1.2, -0.5);
     this.scene.add(fill, fill.target);
+    // AD はキーライトの外でセットの方を向く。プロンプターの脇から柔らかく照らす。
+    const cue = new THREE.SpotLight("#fff4e9", 23, 6, THREE.MathUtils.degToRad(22), 0.8, 2);
+    cue.position.set(-1.8, 2.55, 1.55);
+    cue.target.position.set(CREW_POSITION.x, 1.42, CREW_POSITION.z);
+    cue.castShadow = true;
+    cue.shadow.mapSize.set(1024, 1024);
+    cue.shadow.bias = -0.00012;
+    cue.shadow.normalBias = 0.0015;
+    // マイクの風防から顎下まで約10 cm離れている。狭い光源のままだと
+    // ブームと風防の影が一つにつながり、首に深い溝があるように見える。
+    cue.shadow.radius = 4.3;
+    cue.shadow.intensity = 0.91;
+    cue.shadow.camera.near = 0.3;
+    cue.shadow.camera.far = 6;
+    this.scene.add(cue, cue.target);
+    const back = new THREE.SpotLight("#c9ddff", 7.5, 3.8, THREE.MathUtils.degToRad(28), 0.62, 2);
+    back.position.set(0.48, 2.8, 5.67);
+    back.target.position.set(CREW_POSITION.x, 1.45, CREW_POSITION.z);
+    this.scene.add(back, back.target);
     // LED ビジョンの照り返し（背中と髪の後ろがうっすら青くなる）
-    const spill = new THREE.SpotLight("#4f86ff", 7, 9, THREE.MathUtils.degToRad(70), 1, 2);
+    const spill = new THREE.SpotLight("#4f86ff", 8, 9, THREE.MathUtils.degToRad(70), 1, 2);
     spill.position.set(0, 2.15 + STAGE_TOP, -3.0);
     spill.target.position.set(0, 1.2, 0);
     this.scene.add(spill, spill.target);
+    const frontal = fill.position.clone().sub(fill.target.position).normalize();
+    return {
+      AnchorM: { key: this.keys[0].position, rim: this.rims[0].position, fill: frontal },
+      AnchorF: { key: this.keys[1].position, rim: this.rims[1].position, fill: frontal },
+      AD: { key: cue.position, rim: back.position, fill: new THREE.Vector3(0.04, 0.134, -1) },
+    };
   }
 }

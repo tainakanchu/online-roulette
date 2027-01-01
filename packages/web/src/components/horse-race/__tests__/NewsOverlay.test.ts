@@ -102,6 +102,19 @@ it("締めのカットは、終わりの札と溶暗の間も描き直す", () =
   expect(play(4.25, 5)).toBeGreaterThan(10);
 });
 
+it("ダンス中は締めの字幕も終わりの札も出さず、最後の2.35秒だけ札を出す", () => {
+  const ending: RecorderNews = { ...cut, shot: "closing", isClosing: true, seconds: 33, telop: "" };
+  const words = (t: number) => {
+    drawing.length = 0;
+    drawNews(ctx, ending, 960, 540, ending.startedAt + t * 1000);
+    return drawing.filter(s => s.startsWith("fillText(")).join();
+  };
+  expect(words(1)).toContain(ending.caption);
+  expect(words(4)).not.toContain(ending.caption);
+  expect(words(22)).not.toContain(ending.endCard);
+  expect(words(31)).toContain(ending.endCard);
+});
+
 it("字幕の折り返しは大きさごとに 1 度だけ測り、使い回しても同じ絵になる", () => {
   const picture = (w: number, h: number) => {
     drawing.length = 0;

@@ -1,93 +1,110 @@
+import { neutral, type NewsPose } from "./newsActions";
+import { NewsSkeleton } from "./newsSkeleton";
+import { assemble, complete } from "./newsAssembly";
+import { ClothClock } from "./newsClothClock";
+import { NewsDynamics } from "./newsDynamics";
+import { bindRadioContact, bindStrapShadow } from "./newsEquipment";
+import { NewsTissue } from "./newsTissue";
 import * as THREE from "three";
-import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { takeNode, type ModelPart } from "./models";
-import { createCueCardTexture } from "./newsCueCardTextures";
+import { newsCast } from "./newsCast";
+import { stillAir, type NewsWind } from "./newsWind";
+import { dressBody, type CastAssets } from "./newsWardrobe";
+import { blinkWeight, NewsHead, type PersonMaterial } from "./newsHead";
+import { NewsCueCard, type CueCardText } from "./newsCueCard";
 
-// スタジオカメラの横に立つ AD。キャスターに向けてスケッチブックのカンペを掲げる（news-ad.glb）。
-//   AD_Body: 頭以外。原点は床
-//   AD_Head: 首から上。原点は首の回転の中心
-//   AD_Card: スケッチブック。原点は白いページの中心
-//   AD_CardPage: 文字を貼るページの面（UV 0..1、前から読める向き）
-
-export interface CueCardText {
-  lines: string[];
-  accent: number[];
+function* fitCrew(files: CastAssets, material: PersonMaterial) {
+  const group = new THREE.Group();
+  const origin = dressBody(files, "AD", group, material);
+  group.name = "AD";
+  yield;
+  bindStrapShadow(group);
+  yield;
+  const head = yield* assemble(defer => new NewsHead(files, "AD", origin, material, defer));
+  yield;
+  const dynamics = yield* assemble(defer => new NewsDynamics("AD", group, head, defer));
+  const card = new NewsCueCard(files, "AD", material);
+  card.position.copy(card.restOrigin).sub(origin);
+  group.add(card);
+  yield;
+  const rig = yield* assemble(defer => new NewsSkeleton(files, "AD", group, head, card, defer));
+  yield;
+  const seatRadio = bindRadioContact(group);
+  yield;
+  const tissue = new NewsTissue(group, "AD");
+  return { group, head, dynamics, card, rig, seatRadio, tissue };
 }
 
 export class NewsCrew {
-  readonly group = new THREE.Group();
-  private readonly head = new THREE.Group();
-  private readonly card = new THREE.Group();
-  private readonly page: THREE.MeshBasicMaterial;
-  private pageTexture: THREE.CanvasTexture | null = null;
-  private pageKey = "";
-  /** カンペをめくった直後の揺れ（0..1） */
-  private flip = 0;
+  readonly group: THREE.Group;
+  private readonly head: NewsHead;
+  private readonly dynamics: NewsDynamics;
+  readonly clothClock = new ClothClock(false);
+  private readonly tissue: NewsTissue;
+  private readonly rig: NewsSkeleton;
+  private readonly card: NewsCueCard;
+  private readonly seatRadio?: (dt: number) => void;
+  private readonly cardHeight: number;
   private time = 0;
 
-  constructor(gltf: GLTF, material: (part: ModelPart) => THREE.Material) {
-    // 紙は照明で白飛びしないよう、照明の影響を受けない材質にして明るさを抑える
-    this.page = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.86, 0.86, 0.84) });
-    const addPart = (name: string, parent: THREE.Object3D, override?: THREE.Material) => {
-      const node = takeNode(gltf, name);
-      if (!node) return null;
-      for (const part of node.parts) {
-        const mesh = new THREE.Mesh(part.geometry, override ?? material(part));
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        parent.add(mesh);
-      }
-      return node.origin;
-    };
-    const bodyOrigin = addPart("AD_Body", this.group) ?? new THREE.Vector3();
-    // 原点（床）を基準に、頭とカンペを置く
-    const headOrigin = addPart("AD_Head", this.head);
-    if (headOrigin) {
-      this.head.position.copy(headOrigin).sub(bodyOrigin);
-      this.group.add(this.head);
-    }
-    const cardOrigin = addPart("AD_Card", this.card);
-    if (cardOrigin) {
-      this.card.position.copy(cardOrigin).sub(bodyOrigin);
-      this.group.add(this.card);
-      // ページの面はカンペと一緒に揺らす
-      const pageOrigin = new THREE.Group();
-      const origin = addPart("AD_CardPage", pageOrigin, this.page);
-      if (origin) {
-        pageOrigin.position.copy(origin).sub(cardOrigin);
-        this.card.add(pageOrigin);
-      }
-    }
+  static *assemble(files: CastAssets, material: PersonMaterial) {
+    const fitted = yield* fitCrew(files, material);
+    return new NewsCrew(files, material, fitted);
+  }
+
+  constructor(files: CastAssets, material: PersonMaterial, fitted = complete(fitCrew(files, material))) {
+    this.group = fitted.group;
+    this.head = fitted.head;
+    this.dynamics = fitted.dynamics;
+    this.card = fitted.card;
+    this.cardHeight = this.card.position.y - 0.038;
+    this.rig = fitted.rig;
+    this.seatRadio = fitted.seatRadio;
+    this.tissue = fitted.tissue;
   }
 
   /** カンペに書くこと。変わったときだけ描き直し、めくった勢いで少し揺らす */
   setCard(text: CueCardText) {
-    const key = `${text.lines.join("\n")}|${text.accent.join(",")}`;
-    if (key === this.pageKey) return;
-    const first = this.pageKey === "";
-    this.pageKey = key;
-    this.pageTexture?.dispose();
-    this.pageTexture = createCueCardTexture(text.lines, { accent: text.accent });
-    this.page.map = this.pageTexture;
-    this.page.needsUpdate = true;
-    if (!first) this.flip = 1;
+    this.card.setText(text);
   }
 
-  update(dt: number) {
+  resume() {
+    this.clothClock.reset();
+    this.dynamics.resume();
+    this.tissue.resume();
+  }
+
+  update(dt: number, pose: NewsPose = neutral, wind: NewsWind = stillAir) {
     this.time += dt;
-    this.flip = Math.max(0, this.flip - dt * 2.2);
     const t = this.time;
+    const performance = newsCast.AD.performance;
     // キャスターの方を見ながら、時計（番組の残り）を気にして少し体を揺らす
-    this.head.rotation.set(Math.sin(t * 0.9) * 0.03, Math.sin(t * 0.4) * 0.08, 0);
-    const shake = Math.sin(this.flip * 18) * this.flip;
-    this.card.rotation.set(-0.12 * this.flip + Math.sin(t * 1.3) * 0.012, 0, shake * 0.08 + Math.sin(t * 0.8) * 0.01);
-    this.card.position.y += Math.sin(t * 1.1) * 0.004 - (this.card.userData.bob ?? 0);
-    this.card.userData.bob = Math.sin(t * 1.1) * 0.004;
+    this.head.rotation.set(pose.pitch + Math.sin(t * 0.9) * 0.03, pose.yaw + Math.sin(t * 0.4) * 0.08, 0);
+    const blink = blinkWeight((t + 0.85) % performance.blinkInterval);
+    this.head.setGaze(pose.yaw - performance.glance * Math.sin(0.9 * t), pose.down + pose.cue);
+    const [speech, closure, cornerLift] = pose.dance?.expression ?? [];
+    const smile = cornerLift ?? 0.54 * pose.raise;
+    const brows = pose.dance ? 0.31 * smile : 0.33 * pose.raise - 0.66 * pose.cue;
+    this.head.setExpression(speech ?? 0, closure ?? blink, smile, { brows });
+    const shake = this.card.move(dt, t, pose.cue, pose.raise);
+    const breath = Math.sin(t * performance.breathRate);
+    this.card.position.y = this.cardHeight + Math.sin(t * 1.1) * 0.004 - 0.146 * pose.cue - 0.066 * pose.raise;
+    this.card.visible = !pose.dance;
+    this.rig.update(breath, pose);
+    const step = this.clothClock.sample(dt, pose, wind, this.card.visible);
+    const simulate = step !== undefined;
+    if (simulate) {
+      const detail = this.clothClock.detail;
+      const follow = detail === "follow";
+      if (!follow) this.tissue.update(step);
+      this.dynamics.update(step, breath, shake + pose.raise + pose.cue, wind, follow);
+      this.rig.settleHem(detail);
+    }
+    this.seatRadio?.(dt);
   }
 
   dispose() {
-    this.pageTexture?.dispose();
-    this.page.dispose();
+    this.rig.dispose();
+    this.card.dispose();
     this.group.traverse(object => {
       if (object instanceof THREE.Mesh) object.geometry.dispose();
     });

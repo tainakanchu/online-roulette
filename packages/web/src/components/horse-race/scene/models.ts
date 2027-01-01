@@ -19,28 +19,45 @@ export const expandNormals = (gltf: GLTF): GLTF => {
     const normal = geometry.getAttribute("normal");
     if (!normal || normal.array instanceof Float32Array) return;
     const expanded = new Float32Array(normal.count * 3);
-    for (let i = 0; i < normal.count; i++) expanded.set([normal.getX(i), normal.getY(i), normal.getZ(i)], i * 3);
+    for (let i = 0; i < normal.count; i++) {
+      const offset = i * 3;
+      expanded[offset] = normal.getX(i);
+      expanded[offset + 1] = normal.getY(i);
+      expanded[offset + 2] = normal.getZ(i);
+    }
     geometry.setAttribute("normal", new THREE.BufferAttribute(expanded, 3));
   });
   return gltf;
 };
 
-/** src/assets/models/<file> を読み込む。同じファイルは 1 回だけ読む */
-export const loadModel = (file: string): Promise<GLTF> => {
-  let pending = cache.get(file);
-  if (!pending) {
-    // 配信する名前には中身のハッシュが付くので、コードと違う版のモデルを読むことがない
-    const url = new URL(`../../../assets/models/${file}`, import.meta.url).href;
-    pending = loader.loadAsync(url).then(expandNormals);
-    // 失敗したら次回また読み直せるようにする
-    pending.catch(() => cache.delete(file));
-    cache.set(file, pending);
-  }
+// 配信名には内容のハッシュが付く。先にバイト列だけ取る場合も同じURLを使う。
+const modelURL = (file: string) => new URL(`../../../assets/models/${file}`, import.meta.url).href;
+
+function cachedModel(file: string, read: () => Promise<GLTF>) {
+  const known = cache.get(file);
+  if (known) return known;
+  const pending = read().then(expandNormals);
+  pending.catch(() => cache.delete(file));
+  cache.set(file, pending);
   return pending;
-};
+}
+
+/** src/assets/models/<file> を読み込む。同じファイルは 1 回だけ読む */
+export const loadModel = (file: string) => cachedModel(file, () => loader.loadAsync(modelURL(file)));
+
+/** 中継中はバイト列だけ受け取り、入線後に展開する。待機中の処理を共有キャッシュに
+ * 入れると、待ち元の画面を閉じたときに次のシーンまで展開できなくなる。 */
+export async function fetchModel(file: string) {
+  const ready = cache.get(file);
+  if (ready) return () => ready;
+  const url = modelURL(file);
+  const source = await new THREE.FileLoader().setResponseType("arraybuffer").loadAsync(url);
+  return () => cachedModel(file, () => loader.parseAsync(source, THREE.LoaderUtils.extractUrlBase(url)));
+}
 
 export interface ModelPart {
   geometry: THREE.BufferGeometry;
+  morphTargetDictionary?: Record<string, number>;
   /** Blender 側で付けたマテリアル名（シーン側でこの名前を見て独自のマテリアルに差し替える） */
   materialName: string;
   /** Blender 側で付けたベースカラー（差し替えたマテリアルの色に使う） */
@@ -73,6 +90,7 @@ export const takeNode = (gltf: GLTF, nodeName: string): ModelNode | null => {
       | undefined;
     parts.push({
       geometry,
+      morphTargetDictionary: object.morphTargetDictionary,
       materialName: material?.name ?? "",
       color: material?.color?.clone() ?? new THREE.Color("#ffffff"),
     });

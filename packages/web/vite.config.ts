@@ -110,6 +110,7 @@ export default defineConfig(({ mode }) => ({
       mode === "benchmark"
         ? { input: "renderer-benchmark.html" }
         : {
+            input: ["index.html", "news-dance.html"],
             output: {
               // three core only; addons under examples/jsm stay with the scenes that use them.
               codeSplitting: { groups: [{ name: "three", test: /[\\/]node_modules[\\/]three[\\/]build[\\/]/ }] },

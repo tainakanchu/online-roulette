@@ -53,6 +53,11 @@ for (const file of readdirSync(compressed).filter(name => name.endsWith(".glb"))
     if (!(b instanceof THREE.Mesh)) return fail(`${where}: mesh lost`);
     const first = a.geometry as THREE.BufferGeometry,
       second = b.geometry as THREE.BufferGeometry;
+    const sameExpressions =
+      isDeepStrictEqual(a.morphTargetDictionary, b.morphTargetDictionary) &&
+      first.morphTargetsRelative === second.morphTargetsRelative &&
+      isDeepStrictEqual(first.morphAttributes, second.morphAttributes);
+    if (!sameExpressions) fail(`${where}: morph targets`);
     if ((a.material as THREE.Material).name !== (b.material as THREE.Material).name) fail(`${where}: material`);
     const ia = first.index!.array,
       ib = second.index!.array;

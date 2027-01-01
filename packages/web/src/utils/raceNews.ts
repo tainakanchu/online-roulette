@@ -97,7 +97,7 @@ export const newsTone = (input: Pick<RaceNewsInput, "photo" | "marginLengths" | 
 /** ニュースの長さの合計（秒） */
 export const rundownSeconds = (segments: NewsSegment[]) => segments.reduce((sum, s) => sum + s.seconds, 0);
 
-/** カンペの内容（行と、赤で書く行の番号） */
+/** カンペの内容（行と、下線を引く行の番号） */
 export interface CueCard {
   lines: NewsLine[];
   accent: number[];

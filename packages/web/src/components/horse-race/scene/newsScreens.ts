@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import type { NewsWall } from "../../../utils/raceNews";
-import type { CueCardText } from "./newsCrew";
+import type { NewsLine, NewsWall } from "../../../utils/raceNews";
+import type { CueCardText } from "./newsCueCard";
 
 // ニューススタジオの画面に映すもの。背後の大型 LED ビジョンは番組のロゴ・ゴールの瞬間の写真・レース結果の表を切り替え、
 // 左右の縦長モニターと床の返しモニターは番組の画面を映す。背景の絵柄（newsGraphicsTextures.ts）の上に文字と写真を重ねて描く。
@@ -31,14 +31,17 @@ export interface NewsWallInfo {
   resultTitle: string;
   corner: string;
   rows: NewsResultRow[];
-  /** 番組の残り時間（秒）から、AD のカンペに書くこと（翻訳済み）を決める */
+  /** 表示する字幕と同じ翻訳を口形にも使う。 */
+  caption?: (line: NewsLine) => string;
+  /** 通常放送でカンペを掲げる出演者。省略時は従来どおり AD。 */
+  cueCardHolder?: "main" | "sub" | "AD";
+  /** 番組の残り時間（秒）からカンペの内容（翻訳済み）を決める。 */
   cueCard: (remainingSeconds: number) => CueCardText;
 }
 
 /** 背景の絵柄（agy が描いたテクスチャの画像） */
 export interface NewsScreenArt {
   wall: CanvasImageSource;
-  director: CanvasImageSource;
   logo: CanvasImageSource;
   side: CanvasImageSource;
   floor: CanvasImageSource;
@@ -86,15 +89,19 @@ const fitText = (ctx: CanvasRenderingContext2D, text: string, size: number, maxW
   return font;
 };
 
+type ScreenMode = NewsWall | "backdrop" | "dance";
+
 export class NewsScreens {
   readonly wall: THREE.CanvasTexture;
   readonly side: THREE.CanvasTexture;
   readonly floor: THREE.CanvasTexture;
   readonly logo: THREE.CanvasTexture;
   private readonly wallCtx: CanvasRenderingContext2D;
+  private readonly sideCtx: CanvasRenderingContext2D;
+  private readonly floorCtx: CanvasRenderingContext2D;
+  private readonly logoCtx: CanvasRenderingContext2D;
   private info: NewsWallInfo | null = null;
-  private lastCue = "";
-  private mode: NewsWall | "backdrop" | "cue" = "logo";
+  private mode: ScreenMode = "logo";
 
   constructor(private readonly art: NewsScreenArt) {
     const wall = createCanvas(WALL_WIDTH, WALL_HEIGHT);
@@ -102,15 +109,18 @@ export class NewsScreens {
     this.wall = toTexture(wall.canvas);
 
     const side = createCanvas(540, 960);
-    side.ctx.drawImage(art.side, 0, 0, 540, 960);
+    this.sideCtx = side.ctx;
+    this.sideCtx.drawImage(art.side, 0, 0, 540, 960);
     this.side = toTexture(side.canvas);
 
     const floor = createCanvas(640, 360);
-    floor.ctx.drawImage(art.floor, 0, 0, 640, 360);
+    this.floorCtx = floor.ctx;
+    this.floorCtx.drawImage(art.floor, 0, 0, 640, 360);
     this.floor = toTexture(floor.canvas);
 
     const logo = createCanvas(1200, 320);
-    logo.ctx.drawImage(art.logo, 0, 0, 1200, 320);
+    this.logoCtx = logo.ctx;
+    this.logoCtx.drawImage(art.logo, 0, 0, 1200, 320);
     this.logo = toTexture(logo.canvas);
 
     this.draw();
@@ -118,33 +128,24 @@ export class NewsScreens {
 
   setInfo(info: NewsWallInfo) {
     this.info = info;
+    this.drawSide();
     this.draw();
   }
 
-  setMode(mode: NewsWall | "backdrop" | "cue") {
-    if (mode === this.mode) return;
+  setMode(mode: ScreenMode) {
+    const unchanged = mode === this.mode;
+    if (unchanged) return;
+    const changeSet = this.mode === "dance" || mode === "dance";
     this.mode = mode;
-    this.lastCue = "";
+    if (changeSet) {
+      this.drawSide();
+      // 歩く足の間からロゴの一文字だけが覗かないよう、デスクにも同じスタンドの遠景を送る。
+      const dancing = mode === "dance";
+      if (dancing) this.logoCtx.drawImage(this.art.wall, 0, -382, 2352, 1323);
+      else this.logoCtx.drawImage(this.art.logo, 0, 0, 1200, 320);
+      this.logo.needsUpdate = true;
+    }
     this.draw();
-  }
-
-  setCueCard(card: CueCardText) {
-    if (this.mode !== "cue") return;
-    const key = card.lines.join("\n") + "|" + card.accent.join(",");
-    if (key === this.lastCue) return;
-    this.lastCue = key;
-    const ctx = this.wallCtx;
-    ctx.drawImage(this.art.director, 0, 0, WALL_WIDTH, WALL_HEIGHT);
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    const midY = WALL_HEIGHT * 0.65;
-    const lineHeight = card.lines.length > 1 ? 95 : 125;
-    card.lines.forEach((line, index) => {
-      ctx.fillStyle = card.accent.includes(index) ? "#ad3027" : "#232321";
-      fitText(ctx, line, lineHeight * 0.82, WALL_WIDTH * 0.305);
-      ctx.fillText(line, WALL_WIDTH * 0.5, midY + (index - (card.lines.length - 1) / 2) * lineHeight);
-    });
-    this.wall.needsUpdate = true;
   }
 
   dispose() {
@@ -156,15 +157,94 @@ export class NewsScreens {
 
   private draw() {
     const ctx = this.wallCtx;
-    ctx.drawImage(this.art.wall, 0, 0, WALL_WIDTH, WALL_HEIGHT);
+    const single = this.mode === "backdrop";
+    const distant = single || this.mode === "dance";
+    if (distant) {
+      // 寄りの画角や3人が踊るときは、馬の鼻先やロゴが頭に重ならないようスタンド側の遠景を送る。
+      const scale = single ? 1.92 : 2.05;
+      const top = single ? 0.82 : 0.93;
+      ctx.drawImage(this.art.wall, 0, -WALL_HEIGHT * top, WALL_WIDTH * scale, WALL_HEIGHT * scale);
+      const shade = ctx.createLinearGradient(0, 0, 0, WALL_HEIGHT);
+      shade.addColorStop(0, single ? "rgba(21,42,64,.06)" : "rgba(78,131,181,.31)");
+      // 黒髪が空、紺の上着がスタンドの影に重なる高さだけ明るくする。
+      if (!single) shade.addColorStop(0.61, "rgba(95,139,176,.27)");
+      shade.addColorStop(1, "rgba(9,23,43,.39)");
+      ctx.fillStyle = shade;
+      ctx.fillRect(0, 0, WALL_WIDTH, WALL_HEIGHT);
+    } else ctx.drawImage(this.art.wall, 0, 0, WALL_WIDTH, WALL_HEIGHT);
     const info = this.info;
     if (this.mode === "photo" && info?.photo) this.drawPhoto(ctx, info, info.photo);
     else if (this.mode === "result" && info) this.drawResult(ctx, info);
-    else if (this.mode !== "backdrop") this.drawLogo(ctx);
+    else if (!distant) this.drawLogo(ctx);
     this.wall.needsUpdate = true;
+    // 返しモニターと卓上端末には、仮の時刻や別レースを残さず同じ映像を送る。
+    if (info) {
+      this.floorCtx.drawImage(ctx.canvas, 0, 0, 640, 360);
+      if (single) this.drawSlug(this.floorCtx, info);
+      this.floor.needsUpdate = true;
+    }
+  }
+
+  private drawSlug(ctx: CanvasRenderingContext2D, info: NewsWallInfo) {
+    ctx.fillStyle = "#e7be79";
+    ctx.fillRect(40, 134, 62, 4);
+    ctx.fillStyle = "#f9f8f3";
+    fitText(ctx, info.race, 46, 560);
+    ctx.fillText(info.race, 40, 206);
+    fitText(ctx, info.course, 25, 560, "500");
+    ctx.fillText(info.course, 42, 260);
+  }
+
+  // 発走ごとに更新する。サイドは斜めから小さく映るので、順位表の全行を
+  // 縮小せず写真・レース名・距離に絞る。
+  private drawSide() {
+    const ctx = this.sideCtx;
+    this.side.needsUpdate = true;
+    const dancing = this.mode === "dance";
+    if (dancing) {
+      // カメラが左右に振れると、縦位置のモニターにも床の反射にもレース名の一部だけが映る。
+      ctx.drawImage(this.art.side, 0, -360, 540, 1320);
+      ctx.save();
+      ctx.globalAlpha = 0.76;
+      ctx.drawImage(this.art.wall, -1020, 0, 1707, 960);
+      ctx.restore();
+      return;
+    }
+    ctx.drawImage(this.art.side, 0, 0, 540, 960);
+    const info = this.info;
+    if (!info) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 194, 540, 510);
+    ctx.clip();
+    if (info.photo) drawCover(ctx, info.photo, 0, 194, 540, 510);
+    else ctx.drawImage(this.art.wall, -428, 172, 1008, 567);
+    const shade = ctx.createLinearGradient(0, 194, 0, 704);
+    shade.addColorStop(0, "#061327");
+    shade.addColorStop(0.22, "rgba(8,17,32,.08)");
+    shade.addColorStop(0.62, "rgba(7,16,30,.12)");
+    shade.addColorStop(1, "#070f20");
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 194, 540, 510);
+    ctx.restore();
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#edca8b";
+    ctx.fillRect(224, 630, 92, 5);
+    ctx.fillStyle = "#f3f2ec";
+    fitText(ctx, info.race, 73, 456);
+    ctx.fillText(info.race, 270, 718);
+    ctx.fillStyle = "#bed2e4";
+    fitText(ctx, info.course, 36, 450, "500");
+    ctx.fillText(info.course, 270, 823);
   }
 
   private drawLogo(ctx: CanvasRenderingContext2D) {
+    // お辞儀の寄りでも、放送時刻のスーパーとセットの文字を重ねない。
+    ctx.save();
+    ctx.translate(299, 87);
+    ctx.scale(0.88, 0.88);
     ctx.textAlign = "left";
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = "#e6bd79";
@@ -177,6 +257,7 @@ export class NewsScreens {
     const width = ctx.measureText("NEWS").width;
     ctx.fillStyle = "#e6bd79";
     ctx.fillText("R", 135 + width, 646);
+    ctx.restore();
   }
 
   /**

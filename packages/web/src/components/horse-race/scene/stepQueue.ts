@@ -3,10 +3,11 @@
 
 /** 用意するもの 1 つ分の手順。重いものは途中で yield すると、続きは次の歩に回る */
 type Work = () => void | Iterator<void>;
+type Ticket = { work: Work; onDiscard?: () => void };
 
 export class StepQueue {
-  private readonly waiting = new Map<string, Work>();
-  private current: { name: string; rest: Iterator<void> } | null = null;
+  private readonly waiting = new Map<string, Ticket>();
+  private current: { name: string; rest: Iterator<void>; onDiscard?: () => void } | null = null;
 
   get isEmpty() {
     return !this.current && this.waiting.size === 0;
@@ -16,10 +17,13 @@ export class StepQueue {
    * 列の最後に加える。同じ名前のものが残っていれば、やりかけでも捨てて入れ替える。
    * 設定を続けて変えられても、最後の設定で 1 回だけ組めばよいため
    */
-  add(name: string, work: Work) {
-    if (this.current?.name === name) this.current = null;
+  add(name: string, work: Work, onDiscard?: () => void) {
+    const running = this.current?.name === name;
+    const replaced = running ? this.current : this.waiting.get(name);
+    if (running) this.current = null;
     this.waiting.delete(name);
-    this.waiting.set(name, work);
+    this.waiting.set(name, { work, onDiscard });
+    replaced?.onDiscard?.();
   }
 
   /** 1 歩進める。失敗したものは飛ばす（1 つ欠けても、ほかは仮の形のままにせず用意する） */
@@ -30,9 +34,10 @@ export class StepQueue {
     try {
       if (!this.current) {
         this.waiting.delete(name);
-        const rest = next[1]();
+        const { work, onDiscard } = next[1];
+        const rest = work();
         if (!rest) return;
-        this.current = { name, rest };
+        this.current = { name, rest, onDiscard };
       }
       // 自分を入れ替えた手順の続きは捨てる
       const { current } = this;
@@ -48,7 +53,12 @@ export class StepQueue {
   }
 
   clear() {
+    // 消したタスクの中でしか結果を返せない場合、キューを空にするだけでは呼び手が待ち続ける。
+    const pending = [...this.waiting.values()];
+    const current = this.current;
     this.waiting.clear();
     this.current = null;
+    current?.onDiscard?.();
+    for (const task of pending) task.onDiscard?.();
   }
 }

@@ -49,7 +49,9 @@ it("keeps the official board intact when next-race odds arrive, then advances on
   const root = createRoot(host);
   try {
     await act(async () => root.render(createElement(HorseRaceMode, { options: ["アオバ", "コハク"] })));
+    expect(mockScene.prepareNews).not.toHaveBeenCalled();
     act(() => host.querySelector<HTMLButtonElement>(".race-start-button")!.click());
+    expect(mockScene.prepareNews).toHaveBeenCalledTimes(1);
     act(() => {
       vi.advanceTimersByTime(2200);
     });

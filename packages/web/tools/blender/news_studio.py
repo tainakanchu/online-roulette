@@ -24,6 +24,7 @@ import time
 import bmesh
 import bpy
 from mathutils import Matrix, Vector
+from mathutils.geometry import interpolate_bezier
 
 ROOT = Path(__file__).resolve().parents[4]
 PREVIEW_DIR = Path(os.environ.get("BLENDER_PREVIEW_DIR", Path(tempfile.gettempdir()) / "online-roulette-blender")) / "news-studio"
@@ -110,7 +111,36 @@ class Mesh:
         faces.extend([tuple(reversed(range(sides))), tuple(range(sides, sides * 2))])
         self.add(vertices, faces, material, frame, [True] * sides + [False, False])
 
-    def sphere(self, center, radii, material, segments=20, rings=12, irregular=False, frame=None):
+    def tube(self, points, radius, material, frame, sides=7, closed=False):
+        # A continuous section avoids caps and hard seams at every bend.
+        path = [Vector(p) for p in points]
+        vertices, faces = [], []
+        previous = None
+        count = len(path)
+        for i, point in enumerate(path):
+            prev = (i - 1) % count if closed else max(i - 1, 0)
+            nxt = (i + 1) % count if closed else min(i + 1, count - 1)
+            tangent = (path[nxt] - path[prev]).normalized()
+            # Projecting the previous section through a right angle can
+            # collapse it. Carry the frame around sharp bends by rotation.
+            first = previous is None
+            if first:
+                reference = Vector((0, 1, 0)) if abs(tangent.y) < 0.95 else Vector((1, 0, 0))
+                normal = (reference - tangent * reference.dot(tangent)).normalized()
+            else:
+                normal = previous.rotation_difference(tangent) @ normal
+            previous = tangent
+            across = tangent.cross(normal)
+            has_next = i != nxt
+            for j in range(sides):
+                a = j * TAU / sides
+                vertices.append(point + radius * (normal * math.cos(a) + across * math.sin(a)))
+                if has_next:
+                    k = (j + 1) % sides
+                    faces.append((i * sides + j, i * sides + k, nxt * sides + k, nxt * sides + j))
+        self.add(vertices, faces, material, frame, True)
+
+    def sphere(self, center, radii, material, segments=20, rings=12, frame=None):
         bm = bmesh.new()
         bmesh.ops.create_uvsphere(bm, u_segments=segments, v_segments=rings, radius=1)
         bm.verts.ensure_lookup_table()
@@ -121,8 +151,7 @@ class Mesh:
         vertices = []
         for v in ordered:
             p = v.co
-            wave = 1 + 0.048 * math.sin(p.x * 19 + p.y * 7) * math.cos(p.z * 17) if irregular else 1
-            vertices.append(Vector(center) + Vector(tuple(p[i] * radii[i] * wave for i in range(3))))
+            vertices.append(Vector(center) + Vector(tuple(p[i] * radii[i] for i in range(3))))
         faces = []
         for face in bm.faces:
             face_indices = [indices[v] for v in face.verts]
@@ -211,10 +240,13 @@ def border(frame, width, height, trim, depth, material, z=-0.04, bevel=0.01):
         box((0, y, z), (width, trim, depth), material, bevel, frame)
 
 
-def curved_desk_band(low, high, depth, material, bevel=0):
-    n = 96
-    front = [(x, 0.32 - 0.36 * (x / 2.1) ** 2) for x in (-2.1 + 4.2 * i / n for i in range(n + 1))]
+def curved_desk_band(low, high, depth, material, bevel=0, offset=0):
+    n = 64
+    front = [(x, 0.32 + offset - 0.36 * (x / 2.1) ** 2) for x in (-2.1 + 4.2 * i / n for i in range(n + 1))]
     back = [(x, z - depth) for x, z in reversed(front)]
+    if material == "DeskTop":
+        # The upper edge must leave room for the presenters to bow without moving their papers.
+        back = [(x, z + (0.088 if x < 0 else 0.043) * max(0, 1 - ((abs(x) - 0.85) / 0.42) ** 2) ** 2) for x, z in back]
     outline = front + back
     vertices = [(x, y, z) for y in (low, high) for x, z in outline]
     count = len(outline)
@@ -252,12 +284,135 @@ def curved_desk_band(low, high, depth, material, bevel=0):
     bm.free()
 
 
+def script_pages(side):
+    # Keep a flat centre under both palms. The memo pad supports a few loose sheets,
+    # whose already turned outer edge lifts away from the desk.
+    paper = group("Paper")
+    stack = Frame((side * 0.85, 0.82, -0.12), yaw=math.radians(side * 5))
+    # Tiny offsets along the cut edge catch light without leaving air gaps
+    # or drawing the hidden faces of every sheet in the stack.
+    rng = random.Random(317 + side)
+    folds = 19
+    section, edges = [], [(3, 2, 1, 0)]
+    for layer in range(folds + 1):
+        dx = rng.uniform(-0.00008, 0.00008) + 0.00022 * math.sin(layer * 0.63 + side)
+        dz = rng.uniform(-0.00006, 0.00006) + 0.00019 * math.cos(layer * 0.47)
+        yaw = 0.0015 * math.sin(layer * 0.83) + rng.uniform(-0.0004, 0.0004)
+        is_top = layer == folds
+        inside = 0 < layer < folds
+        height = layer + (rng.uniform(-0.29, 0.29) if inside else 0)
+        for x, z in ((-1, -1), (-1, 1), (1, 1), (1, -1)):
+            px = dx + 0.105 * x + yaw * 0.1485 * z
+            pz = dz + 0.1485 * z - yaw * 0.105 * x
+            section.append((px, 0.00629 * height / folds, pz))
+        if is_top:
+            edges.append(tuple(range(layer * 4, layer * 4 + 4)))
+            break
+        for i in range(4):
+            a, b = layer * 4 + i, layer * 4 + (i + 1) % 4
+            edges.append((a, b, b + 4, a + 4))
+    paper.add(section, edges, "Paper", stack)
+    columns = (0, 0.032, 0.073, 0.145, 0.24, 0.76, 0.855, 0.927, 0.968, 1)
+    rows = (0, 0.03, 0.065, 0.13, 0.19, 0.81, 0.87, 0.935, 0.97, 1)
+    for layer in (1, 2, 3):
+        frame = Frame((side * 0.85 + 0.0017 * layer, 0.82630 + layer * 0.00015, -0.12 + layer * 0.0013),
+                      yaw=math.radians(side * 5 + layer * 0.52))
+        vertices, uv, faces = [], [], []
+        for v in rows:
+            for u in columns:
+                outer = u if side == 1 else 1 - u
+                corner = max(0, (outer - 0.76) / 0.24) ** 1.55
+                far = max(0, (v - 0.81) / 0.19) ** 1.52
+                near = max(0, (0.19 - v) / 0.19) ** 1.65
+                wave = 0.00089 + 0.00054 * math.cos(TAU * (u + 0.23 * side))
+                lift = (0.0035 * corner * far + wave * far + 0.00078 * near + 0.00021 * corner) * (layer / 3) ** 2
+                vertices.append(((u - 0.5) * 0.21, lift, (v - 0.5) * 0.297))
+                uv.append(((1 - u) * 0.5 + (0.5 if side > 0 else 0), v))
+        n = len(columns)
+        for j in range(len(rows) - 1):
+            for i in range(n - 1):
+                k = j * n + i
+                faces.append((k, k + n, k + n + 1, k + 1))
+        paper.add(vertices, faces, "Paper", frame, True, [[uv[i] for i in face] for face in faces])
+
+
+def pen(side):
+    # A capped ballpoint rests on the desk, beside the script packet.
+    near = Vector((side * 0.85 - 0.145, 0.8245, -0.21))
+    far = Vector((side * 0.85 - 0.13, 0.8245, -0.06))
+    axis = (far - near).normalized()
+    frame = Frame(near, normal=axis)
+    length = (far - near).length
+    pipe((0, 0, 0), (0, 0, length), 0.0044, "Tablet", 12, frame=frame)
+    pipe((0, 0, -0.014), (0, 0, 0), 0.00065, "ChairMetal", 12, 0.0044, frame)
+    for z in (0.034, length - 0.045, length):
+        pipe((0, 0, z), (0, 0, z + 0.0022), 0.0045, "ChairMetal", 12, frame=frame)
+    box((0, 0.005, length - 0.018), (0.003, 0.0012, 0.034), "ChairMetal", frame=frame)
+
+
+def rounded_outline(x, y, radius, steps=4):
+    for i, (dx, dy) in enumerate(((1, 1), (-1, 1), (-1, -1), (1, -1))):
+        for j in range(steps + 1):
+            angle = (i + j / steps) * TAU / 4
+            yield (dx * (x - radius) + radius * math.cos(angle),
+                   dy * (y - radius) + radius * math.sin(angle))
+
+
+def tablet_body(frame, half, thickness):
+    # Round the corners in the screen plane independently of the casing's thickness.
+    layers = [(-thickness, 0.0012), (0.0012 - thickness, 0), (-0.001, 0), (0, 0.0009)]
+    vertices, faces = [], []
+    for z, inset in layers:
+        vertices.extend((x, y, z) for x, y in rounded_outline(0.145 - inset, half - inset, 0.011 - inset))
+    n = len(vertices) // len(layers)
+    for i in range(len(layers) - 1):
+        for j in range(n):
+            a, b = i * n + j, i * n + (j + 1) % n
+            faces.append((a, b, b + n, a + n))
+    group("Tablet").add(vertices, faces + [tuple(reversed(range(n)))], "Tablet", frame,
+                        [True] * len(faces) + [False])
+    group("LightBody").add(vertices[-n:], [tuple(range(n))], "LightBody", frame)
+
+
+def tablet():
+    # Tilt the display towards the second seat. Its near lip and the foot of
+    # the folding folio both touch the stone instead of dangling from a single pivot.
+    normal = Vector((-0.288, 0.947, -0.143)).normalized()
+    height = 0.205
+    thickness = 0.0085
+    half = height / 2
+    base = 0.82
+    centre_y = base + half * math.sqrt(1 - normal.y ** 2) + thickness * normal.y
+    f = Frame((1.5, centre_y, -0.408), normal=normal)
+    tablet_body(f, half, thickness)
+    display = Frame(f.point((0, 0, 0.0006)), normal=normal)
+    screen("TabletScreen", display.center, 0.263, 0.174, display)
+    pipe((0, 0.095, 0.0002), (0, 0.095, 0.0007), 0.0022, "CameraLens", 12, frame=f)
+    # The bevel stops short of the ideal corner. The rubber lip fills that gap.
+    lip = f.point((0, -half + 0.002, -thickness + 0.001))
+    edge = f.rotation @ Vector((0.123, 0, 0))
+    pipe(lip - edge, lip + edge, lip.y - base, "LightBody", 12)
+    # The stand and the hinge span much of the back, supporting the full width.
+    top = f.point((0, 0.038, -thickness - 0.002))
+    foot = f.point((0, half + 0.018, -thickness))
+    foot.y = base + 0.002
+    support = top - foot
+    stand = Frame((top + foot) / 2, normal=support)
+    box((0, 0, 0), (0.172, 0.004, support.length), "Tablet", 0.0014, stand)
+    pipe((-0.093, 0.038, -thickness - 0.002), (0.093, 0.038, -thickness - 0.002), 0.004, "Truss", 12, frame=f)
+    edge = f.rotation @ Vector((0.086, 0, 0))
+    pipe(foot - edge, foot + edge, 0.002, "LightBody", 12)
+
+
 def build_desk():
     curved_desk_band(0.78, 0.82, 0.75, "DeskTop", bevel=0.015)
-    curved_desk_band(0.42, 0.77, 0.095, "DeskWood", bevel=0.008)
-    curved_desk_band(0.14, 0.42, 0.10, "DeskNavy", bevel=0.008)
-    curved_desk_band(0.12, 0.142, 0.103, "NeonLine")
-    curved_desk_band(0.756, 0.767, 0.098, "NeonLine")
+    # The diffusers have their own channels. Sharing the face of the wood
+    # or the plinth causes the LED strips to break up as the camera moves.
+    curved_desk_band(0.767, 0.78, 0.107, "DeskNavy", offset=-0.003)
+    curved_desk_band(0.42, 0.756, 0.095, "DeskWood", bevel=0.004)
+    curved_desk_band(0.142, 0.42, 0.10, "DeskNavy", bevel=0.004)
+    curved_desk_band(0.12, 0.142, 0.103, "NeonLine", offset=0.0015)
+    curved_desk_band(0.756, 0.767, 0.098, "NeonLine", offset=0.0015)
     for x in (-1.75, 1.75):
         box((x, 0.425, -0.365), (0.10, 0.69, 0.40), "DeskNavy", 0.025)
         box((x, 0.103, -0.37), (0.38, 0.046, 0.53), "ScreenFrame", 0.018)
@@ -265,50 +420,73 @@ def build_desk():
     border(logo_frame, 1.2, 0.32, 0.022, 0.035, "ScreenFrame", z=-0.012, bevel=0.007)
     screen("DeskLogo", (0, 0.494, 0.349), 1.2, 0.32, material="DeskLogo")
     for side in (-1, 1):
-        for layer in range(4):
-            frame = Frame((side * 0.85 + 0.006 * layer, 0.8215 + layer * 0.0015, -0.12 + layer * 0.004),
-                          yaw=math.radians(side * 5 + layer * 1.8))
-            box((0, 0, 0), (0.21, 0.0015, 0.297), "Paper", frame=frame)
-        pipe((side * 0.85 - 0.145, 0.831, -0.21), (side * 0.85 - 0.13, 0.831, -0.06), 0.0045, "Tablet", 10)
-        pipe((side * 0.85 - 0.145, 0.831, -0.216), (side * 0.85 - 0.146, 0.831, -0.231), 0.0045, "ChairMetal", 10, 0.001)
-    f = Frame((1.38, 0.96, -0.13), normal=(0, 0.82, -0.57))
-    box((0, 0, -0.014), (0.29, 0.205, 0.017), "Tablet", 0.009, f)
-    screen("TabletScreen", f.center, 0.263, 0.174, f)
-    # A rear kickstand shares the tablet's frame; a separate pedestal reads as a loose box.
-    attachment = f.point((0, 0.025, -0.020))
-    foot = Vector((1.38, 0.824, 0.025))
-    stand_axis = attachment - foot
-    stand_frame = Frame((attachment + foot) / 2, normal=stand_axis)
-    box((0, 0, 0), (0.095, 0.008, stand_axis.length), "Tablet", 0.003, stand_frame)
-    box((1.38, 0.823, 0.025), (0.10, 0.006, 0.032), "Tablet", 0.002)
+        script_pages(side)
+        pen(side)
+    tablet()
+
+
+def chair_cushion(mesh, frame):
+    # Contoured side bolsters leave the actual seat height at 0.48 m in
+    # the centre, where the seated skeleton and the back of the skirt rest.
+    layers = [(0.79, 0.400), (0.92, 0.406), (0.975, 0.419), (1, 0.440),
+              (0.997, 0.448), (0.983, 0.450), (0.994, 0.453), (0.978, 0.464),
+              (0.948, 0.475), (0.882, 0.480), (0.75, 0.48), (0.52, 0.48), (0.24, 0.48)]
+    sides = 44
+    vertices, faces = [], []
+    for r, y in layers:
+        for j in range(sides):
+            a = j * TAU / sides
+            u = r * math.copysign(abs(math.cos(a)) ** 0.4, math.cos(a))
+            v = r * math.copysign(abs(math.sin(a)) ** 0.4, math.sin(a))
+            top = max(0, (y - 0.45) / 0.03)
+            bolster = 0.019 * abs(u) ** 5
+            waterfall = 0.014 * max(v, 0) ** 4
+            vertices.append((0.26 * u, y + top * (bolster - waterfall), 0.24 * v))
+    for layer in range(len(layers) - 1):
+        for i in range(sides):
+            a, b = layer * sides + i, layer * sides + (i + 1) % sides
+            faces.append((a, a + sides, b + sides, b))
+    first = tuple(range(sides))
+    last = tuple(reversed(range(len(vertices) - sides, len(vertices))))
+    mesh.add(vertices, faces + [first, last], "ChairLeather", frame, True)
 
 
 def chair_backrest(mesh, frame):
     low, high = 0.45, 1.10
     seams = (0.61, 0.765, 0.92)
-    rows = {i / 32 for i in range(1, 32)}
+    rows = {i / 20 for i in range(1, 20)}
     for t in (0.001, 0.003, 0.007, 0.015, 0.025):
         rows.update((t, 1 - t))
     for seam in seams:
         rows.update((seam + offset - low) / (high - low)
                     for offset in (-0.012, -0.007, -0.003, 0, 0.003, 0.007, 0.012))
     vertices = [(0, low, -0.255)]
-    sides = 64
+    angles = {i * TAU / 48 for i in range(48)}
+    for inset in (0.786, 0.82, 0.856):
+        a = math.acos(inset ** (4 / 3))
+        angles.update((a, math.pi - a, math.pi + a, TAU - a))
+    angles = sorted(angles)
+    sides = len(angles)
     for t in sorted(rows):
         y = low + (high - low) * t
         profile = (1 - abs(2 * t - 1) ** 8) ** 0.125
         half_width = 0.235 * (0.92 + 0.08 * t)
-        for i in range(sides):
-            angle = i * TAU / sides
+        for angle in angles:
             c, s = math.cos(angle), math.sin(angle)
             x = half_width * profile * math.copysign(abs(c) ** 0.75, c)
             thickness = 0.038 * profile * math.copysign(abs(s) ** 0.40, s)
             wrap = 0.085 * (x / half_width) ** 2
             lumbar = 0.010 * math.exp(-((y - 0.60) / 0.12) ** 2)
-            front = max(0, s) ** 4
-            fade = max(0, 1 - (x / half_width) ** 8)
-            groove = 0.0035 * sum(math.exp(-((y - seam) / 0.0045) ** 2) for seam in seams)
-            z = -0.255 + wrap + lumbar + thickness - front * fade * groove
+            # The central pads stop at the two side seams. The bolsters
+            # continue round the corners, rather than ending in sharp steps.
+            panel = abs(c) ** 0.75
+            groove = 0.006 * sum(math.exp(-((y - seam) / 0.0045) ** 2) for seam in seams)
+            pad = 0.0048 * math.sin(math.pi * (y - seams[0]) / 0.155) ** 2
+            border = 0.005 * math.exp(-((panel - 0.82) / 0.025) ** 2)
+            bolster = 0.007 * math.exp(-((panel - 0.934) / 0.062) ** 2)
+            centre = min(1, max(0, (0.825 - panel) / 0.069))
+            relief = (pad - groove) * centre + bolster if s > 0 else 0
+            z = -0.255 + wrap + lumbar + thickness + profile ** 4 * (relief - math.copysign(border, s))
             vertices.append((x, y, z))
     top = len(vertices)
     vertices.append((0, high, -0.255))
@@ -330,7 +508,7 @@ def build_chairs():
         origin = (side * 0.85, 0.08, -0.55)
         f = Frame(origin)
         m = node(name, origin)
-        m.box((0, 0.44, 0), (0.52, 0.08, 0.48), "ChairLeather", 0.039, f, 5)
+        chair_cushion(m, f)
         m.box((0, 0.38, -0.02), (0.39, 0.045, 0.35), "LightBody", 0.018, f)
         chair_backrest(m, f)
         m.pipe((0, 0.12, 0), (0, 0.385, 0), 0.035, "ChairMetal", 20, frame=f)
@@ -431,7 +609,7 @@ def build_enclosure():
     group("DeskNavy").ring(8.07, 0.28, 5, 5.8, "DeskNavy", 160, start, end)
     group("NeonLine").ring(7.92, 0.022, 5.03, 5.052, "NeonLine", 160, start, end)
     # The opaque audience-side arc closes the reverse/crane shots without a black void.
-    cylinder_surface(group("DeskNavy"), 10.7, 0, 6, end, TAU + start, 112, "DeskNavy")
+    cylinder_surface(group("Acoustic"), 10.7, 0, 6, end, TAU + start, 112, "Acoustic")
     # Radial returns close the setback between the glass and the larger front wall radius.
     for angle in (start, end):
         f = Frame((9.35 * math.sin(angle), 3, -9.35 * math.cos(angle)), yaw=-angle)
@@ -450,36 +628,206 @@ def build_enclosure():
     box((0, 6.07, 0), (24, 0.14, 24), "Ceiling")
 
 
+def blade(f, rng, base, angle, reach, rise, arch, width, shade, potted=False):
+    direction = Vector((math.cos(angle), 0, math.sin(angle)))
+    across = Vector((-direction.z, 0, direction.x))
+    roll = rng.uniform(-0.86, 0.86)
+    curl = rng.uniform(-0.82, 0.82)
+    drift = rng.uniform(-0.48, 0.48) * width
+    vertices, coords = [], []
+    ribs = (-1, -0.46, 0, 0.46, 1)
+    # The tall, isolated blades show the complete silhouette against
+    # the window. The low ground cover hides most of the shorter blades.
+    rows = (0, 0.13, 0.32, 0.54, 0.75, 0.89, 0.963, 1)
+    if potted:
+        rows = (0, 0.07, 0.16, 0.28, 0.42, 0.57, 0.71, 0.82, 0.91, 0.97, 1)
+    for t in rows:
+        bow = 4 * t * (1 - t)
+        centre = base + direction * (reach * t ** 1.16) + across * (drift * bow)
+        centre.y += rise * t + arch * bow
+        # Roll each cross-section around the actual curved midrib. A fixed
+        # horizontal cross-section turns a drooping leaf into a flat paddle.
+        tangent = direction * (reach * 1.16 * t ** 0.16) + across * (4 * drift * (1 - 2 * t))
+        tangent.y = rise + 4 * arch * (1 - 2 * t)
+        normal = across.cross(tangent).normalized()
+        twist = roll + curl * t + 0.15 * math.sin(8 * t + angle)
+        rotation = Matrix.Rotation(twist, 3, tangent)
+        rib = rotation @ tangent.cross(normal).normalized()
+        normal = rotation @ normal
+        half = width * math.sin(t * math.pi) ** 0.68
+        for s in ((0,) if t in (0, 1) else ribs):
+            ripple = 0.19 * math.sin(15 * t + angle + s * 1.4)
+            fold = 0.83 * abs(s) - (0.76 + ripple) * s * s
+            vertices.append(centre + half * (rib * s + normal * fold))
+            # A gutter around each variety keeps neighbouring tiles out of the filtered edges.
+            coords.append(((shade + 0.5 + 0.46 * s) / 4, t))
+    n = len(ribs)
+    faces = [(0, j + 1, j) for j in range(1, n)]
+    tip = len(vertices) - 1
+    for k in range(1, tip - n, n):
+        faces.extend((j, j + 1, j + n + 1, j + n) for j in range(k, k + n - 1))
+    faces.extend((j, j + 1, tip) for j in range(tip - n, tip - 1))
+    group("Leaf").add(vertices, faces, "Leaf", f, True, [[coords[i] for i in face] for face in faces])
+
+
+def trough(f):
+    # A turned-in rim hides the edge of the soil and catches the studio lights.
+    profile = [(1.023, 0.448, 0, 0.035), (1.046, 0.471, 0.008, 0.048),
+               (1.05, 0.475, 0.021, 0.052), (1.05, 0.475, 0.337, 0.052),
+               (1.046, 0.471, 0.352, 0.048), (1.036, 0.461, 0.357, 0.038),
+               (0.994, 0.419, 0.357, 0.025), (0.987, 0.412, 0.351, 0.019),
+               (0.987, 0.412, 0.317, 0.019)]
+    vertices, faces = [], []
+    for x, z, y, radius in profile:
+        vertices.extend((px, y, 0.63 + pz) for px, pz in rounded_outline(x, z, radius))
+    n = len(vertices) // len(profile)
+    for i in range(len(profile) - 1):
+        for j in range(n):
+            a, b = i * n + j, i * n + (j + 1) % n
+            faces.append((a, a + n, b + n, b))
+    group("WhiteFrame").add(vertices, faces, "WhiteFrame", f, True)
+
+
+def soil(f, coords, faces, level, roots):
+    # Stems partially occlude even the fill light. Bake that broad falloff
+    # and the relief into the UVs; no additional shadow pass or texture.
+    rng = random.Random(5981)
+    vertices, uv = [], []
+    for x, z in coords:
+        gap = min(math.hypot(x - root.x, z - root.z) for root in roots)
+        light = 1 - 0.9 * math.exp(-(gap / 0.098) ** 2)
+        height = rng.uniform(0, 1)
+        vertices.append((x, level + height * 0.012, z))
+        uv.append((light, height))
+    group("Moss").add(vertices, faces, "Moss", f, True, [[uv[i] for i in face] for face in faces])
+
+
+def fill_trough(f, roots):
+    nx, nz = 31, 13
+    coords = [(1.988 * i / (nx - 1) - 0.994, 0.211 + 0.838 * j / (nz - 1))
+              for j in range(nz) for i in range(nx)]
+    faces = []
+    for j in range(nz - 1):
+        for i in range(nx - 1):
+            a = nx * j + i
+            faces.append((a, a + nx, a + nx + 1, a + 1))
+    soil(f, coords, faces, 0.325, roots)
+
+
+def planter(f, x, z):
+    profile = [(0.166, 0), (0.167, 0.015), (0.181, 0.021), (0.250, 0.419),
+               (0.248, 0.429), (0.243, 0.432), (0.231, 0.432), (0.227, 0.428), (0.226, 0.394)]
+    n = 32
+    circle = [(math.cos(i * TAU / n), math.sin(i * TAU / n)) for i in range(n)]
+    vertices = [(x + r * c, y, z + r * s) for r, y in profile for c, s in circle]
+    faces = []
+    for i in range(len(profile) - 1):
+        for j in range(n):
+            a, b = i * n + j, i * n + (j + 1) % n
+            faces.append((a, a + n, b + n, b))
+    group("Pot").add(vertices, faces, "Pot", f, True)
+    coords = [(x, z)] + [(x + r * c, z + r * s) for r in (0.061, 0.108, 0.158, 0.23) for c, s in circle]
+    faces = [(0, 1 + (j + 1) % n, 1 + j) for j in range(n)]
+    for i in range(3):
+        for j in range(n):
+            a, b = 1 + i * n + j, 1 + i * n + (j + 1) % n
+            faces.append((a, b, b + n, a + n))
+    soil(f, coords, faces, 0.412, [Vector((x, 0, z))])
+
+
+def ground_cover(f, rng, roots):
+    # Narrow, arched leaves fill the gaps between the taller crowns.
+    for clump in range(10):
+        x = -0.913 + 0.203 * clump + rng.uniform(-0.018, 0.018)
+        root = Vector((x, 0.321, rng.uniform(0.84, 0.98)))
+        roots.append(root)
+        phase = rng.uniform(0, TAU)
+        for k in range(13):
+            angle = phase + k * 2.4
+            axis = Vector((math.cos(angle), 0, math.sin(angle)))
+            across = Vector((-axis.z, 0, axis.x))
+            reach = rng.uniform(0.09, 0.29)
+            height = rng.uniform(0.048, 0.224)
+            bend = rng.uniform(0.044, 0.098)
+            width = rng.uniform(0.008, 0.025)
+            start = root + rng.uniform(0, 0.054) * axis
+            shade = rng.choice((0, 1, 2, 2))
+            vertices, coords, faces = [], [], []
+            for t in (0, 0.3, 0.59, 0.82):
+                centre = start + axis * (reach * t * t)
+                centre.y += height * t + 4 * bend * t * (1 - t)
+                # Grass turns along its length; aligned normals read as
+                # straight, uniformly lit strips against the darker soil.
+                rolled = across.copy()
+                rolled.y = 0.86 * t * math.sin(5.5 * t + angle)
+                for sign in (-1, 1):
+                    vertices.append(centre + rolled * (sign * width * (1 - t * t)))
+                    coords.append(((shade + 0.5 + sign * 0.46) / 4, t))
+            for i in (0, 2, 4):
+                faces.append((i, i + 1, i + 3, i + 2))
+            vertices.append(start + axis * reach + Vector((0, height, 0)))
+            coords.append(((shade + 0.5) / 4, 1))
+            faces.append((6, 7, 8))
+            group("Leaf").add(vertices, faces, "Leaf", f, True, [[coords[i] for i in face] for face in faces])
+
+
+def hinoki_slats(f):
+    # Only the long edges catch light; the endgrain is under the two rails.
+    # Extrude a rounded cross-section rather than tessellating hidden caps.
+    outline = list(rounded_outline(0.02, 0.02, 0.003, steps=2))
+    n = len(outline)
+    quads = [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)]
+    faces = quads + [tuple(range(n)), tuple(reversed(range(n, 2 * n)))]
+    smooth = [i % 3 != 2 for i in range(n)] + [False, False]
+    for i in range(27):
+        offset = -1.17 + i * 0.09
+        vertices = [(x + offset, y, z) for y in (0.08, 3.28) for x, z in outline]
+        group("Hinoki").add(vertices, faces, "Hinoki", f, smooth)
+
+
 def build_botanicals():
+    rng = random.Random(73017)
     for side in (-1, 1):
         f = Frame((side * 5.5, 0, -4.7), yaw=math.radians(-side * 45))
-        for i in range(27):
-            box((-1.17 + i * 0.09, 1.68, 0), (0.04, 3.2, 0.04), "Hinoki", 0.003, f)
+        hinoki_slats(f)
         for y in (0.105, 3.26):
             box((0, y, -0.025), (2.4, 0.05, 0.08), "Hinoki", 0.009, f)
-        box((0, 0.175, 0.63), (2.10, 0.35, 0.95), "WhiteFrame", 0.07, f)
-        for x, radius, dz in ((-0.61, 0.30, 0.0), (0.0, 0.38, -0.04), (0.62, 0.26, 0.06)):
-            group("Moss").sphere((x, 0.35 + radius * 0.84, 0.63 + dz),
-                                  (radius, radius * 0.85, radius * 0.9), "Moss", 24, 14, True, f)
+        trough(f)
+        roots = []
+        ground_cover(f, rng, roots)
+        # Offset crowns and turn successive leaves by the golden angle, so that
+        # neither camera sees rows of identical bushes.
+        turn = math.pi * (3 - math.sqrt(5))
+        for j, x in enumerate((-0.78, -0.49, -0.17, 0.15, 0.44, 0.77)):
+            tall = j in ((1, 2, 5) if side > 0 else (0, 2, 4))
+            z = rng.uniform(0.41, 0.56) if tall else rng.uniform(0.62, 0.81)
+            height = rng.uniform(0.51, 0.70) if tall else rng.uniform(0.27, 0.47)
+            base = Vector((x, 0.324, z))
+            roots.append(base)
+            angle = rng.uniform(0, TAU)
+            for k in range(13):
+                t = k / 12
+                radius = rng.uniform(0.34, 0.46) * (1 - 0.75 * t)
+                rise = height * (0.07 + 0.93 * t) * rng.uniform(0.84, 1.06)
+                a = angle + k * turn
+                root = base + rng.uniform(0.015, 0.069) * Vector((math.cos(a), 0, math.sin(a)))
+                blade(f, rng, root, a, radius, rise, radius * rng.uniform(0.31, 0.54),
+                      rng.uniform(0.045, 0.093) * (1 - t * 0.19), rng.randrange(2) + (0 if tall else 1))
+
+        fill_trough(f, roots)
         px, pz = side * 1.40, 0.65
-        pipe((px, 0.015, pz), (px, 0.42, pz), 0.18, "Pot", 32, 0.25, f)
-        pipe((px, 0.405, pz), (px, 0.424, pz), 0.239, "Moss", 32, frame=f)
-        for stem in range(7):
-            angle = stem * 2.4
-            end = Vector((px + 0.24 * math.cos(angle), 1.15 + 0.34 * (stem % 3) / 2,
-                          pz + 0.24 * math.sin(angle)))
-            pipe((px, 0.40, pz), end, 0.009, "Leaf", 8, 0.004, f)
-            for leaf_id in range(3):
-                a = angle + leaf_id * 2.2
-                base = end - Vector((0, leaf_id * 0.24, 0))
-                direction = Vector((math.cos(a), 0.32, math.sin(a))).normalized()
-                across = Vector((-math.sin(a), 0, math.cos(a)))
-                length = 0.42 - leaf_id * 0.035
-                vertices = [base, base + direction * length * 0.44 + across * 0.12,
-                            base + direction * length + Vector((0, -0.09, 0)),
-                            base + direction * length * 0.44 - across * 0.12,
-                            base + direction * length * 0.46 + Vector((0, 0.045, 0))]
-                group("Leaf").add(vertices, [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)], "Leaf", f, True)
+        planter(f, px, pz)
+        for k in range(15):
+            t = k / 14
+            angle = k * turn + side * 0.81
+            outward = Vector((math.cos(angle), 0, math.sin(angle)))
+            root = Vector((px, 0.407, pz)) + 0.055 * outward
+            base = root + rng.uniform(0.21, 0.32) * (1 - 0.72 * t) * outward
+            base.y += (0.14 + 0.82 * t) * rng.uniform(0.79, 1.03)
+            mid = root.lerp(base, 0.5) - outward * 0.025
+            group("Leaf").tube([root, mid, base], 0.0065, "Leaf", f, 5)
+            blade(f, rng, base, angle + rng.uniform(-0.48, 0.48), 0.38 - 0.15 * t, 0.38 * t - 0.052,
+                  rng.uniform(0.09, 0.14), rng.uniform(0.077, 0.122), 3 if k % 3 else 1, potted=True)
 
 
 def build_lighting():
@@ -519,10 +867,104 @@ def build_lighting():
         pipe(center, (x, 5.60, 2.7), 0.016, "Truss", 12)
 
 
+def camera_lens(mesh, frame):
+    # Lathe a recessed barrel. The upper rim clears the sloping glass, even
+    # where the glass passes closest to the objective.
+    rings = [(0.119, 0.080), (0.15, 0.080), (0.153, 0.085), (0.19, 0.085),
+             (0.193, 0.078), (0.218, 0.078), (0.221, 0.089), (0.26, 0.089),
+             (0.262, 0.083), (0.27, 0.083), (0.272, 0.085), (0.287, 0.085),
+             (0.29, 0.082), (0.29, 0.078), (0.286, 0.076), (0.278, 0.076),
+             (0.276, 0.073), (0.276, 0.071), (0.268, 0.068), (0.268, 0.061)]
+    sides = 28
+    vertices = [(radius * math.cos(j * TAU / sides), 1.2 + radius * math.sin(j * TAU / sides), z)
+                for z, radius in rings for j in range(sides)]
+    faces = []
+    for i in range(len(rings) - 1):
+        for j in range(sides):
+            a = i * sides + j
+            b = i * sides + (j + 1) % sides
+            faces.append((a, b, b + sides, a + sides))
+    mesh.add(vertices, faces, "LensBarrel", frame, True)
+    mesh.pipe((0, 1.2, 0.204), (0, 1.2, 0.211), 0.080, "Truss", sides, frame=frame)
+    mesh.sphere((0, 1.2, 0.266), (0.064, 0.064, 0.009), "Objective", sides, 8, frame=frame)
+
+
+def camera_shell(mesh, panels, f, number):
+    # The upper edge of the beamsplitter leans towards the presenters, so that
+    # their sightline reflects down to the monitor rather than up to the grid.
+    mesh.box((0, 1.029, 0.386), (0.43, 0.044, 0.346), "LightBody", 0.01, f, 2)
+    monitor = [(-0.197, 1.053, 0.239), (0.197, 1.053, 0.239), (0.197, 1.053, 0.533), (-0.197, 1.053, 0.533)]
+    panels.add(monitor, [(0, 3, 2, 1)], "PromptPanel", f, uvs=[[(0, 0), (0, 1), (1, 1), (1, 0)]])
+    mirror = [(-0.21, 1.061, 0.251), (0.21, 1.061, 0.251), (0.21, 1.34, 0.518), (-0.21, 1.34, 0.518)]
+    mesh.add(mirror, [(0, 1, 2, 3)], "Prompter", f)
+    mesh.box((0, 1.352, 0.331), (0.45, 0.018, 0.428), "LightBody", 0.005, f, 2)
+    mesh.box((0, 1.334, 0.529), (0.154, 0.024, 0.028), "CameraBody", 0.004, f, 2)
+    mesh.box((0, 1.335, 0.546), (0.128, 0.015, 0.007), "Tally", 0.002, f, 1)
+    mesh.box((0, 1.185, 0.127), (0.433, 0.325, 0.016), "LightBody", frame=f)
+    for side in (-1, 1):
+        x = side * 0.215
+        panel = [(x, 1.025, 0.12), (x, 1.025, 0.252), (x, 1.347, 0.532), (x, 1.347, 0.12)]
+        inside = [(px - side * 0.004, py, pz) for px, py, pz in panel]
+        faces = [(3, 2, 1, 0), (4, 5, 6, 7)]
+        faces.extend((j, (j + 1) % 4, (j + 1) % 4 + 4, j + 4) for j in range(4))
+        left_panel = side < 0
+        if left_panel:
+            faces = [tuple(reversed(face)) for face in faces]
+        mesh.add(panel + inside, faces, "LightBody", f)
+        mesh.tube([panel[j] for j in (0, 1, 2, 3)], 0.007, "CameraBody", f, 6, True)
+        mesh.pipe((x, 1.061, 0.251), (x, 1.34, 0.518), 0.008, "CameraBody", 8, frame=f)
+        mesh.pipe((side * 0.207, 1.061, 0.251), (side * 0.207, 1.34, 0.518), 0.002, "Truss", 6, frame=f)
+        mesh.pipe((x, 1.117, 0.193), (x + side * 0.015, 1.117, 0.193), 0.024, "CameraBody", 12, frame=f)
+        mesh.pipe((x, 1.117, 0.193), (x + side * 0.017, 1.117, 0.193), 0.009, "Truss", 8, frame=f)
+        sticker = [(x + side * 0.0006, 1.272 + dy * 0.092, 0.218 - side * dx * 0.092)
+                   for dx, dy in ((-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5))]
+        left, right = (number - 1) / 3, number / 3
+        # A single UV mesh avoids carrying blank coordinates on every camera part.
+        panels.add(sticker, [(0, 1, 2, 3)], "CameraLabel", f,
+                   uvs=[[(left, 0), (right, 0), (right, 1), (left, 1)]])
+
+
+def cable_plug(mesh, f, point, start, radius):
+    # A hex socket, locking collar and tapered rubber strain relief.
+    x, y, z = point
+    mesh.pipe((start, y, z), (x - 0.021, y, z), radius + 0.007, "Truss", 6, frame=f)
+    mesh.pipe((x - 0.021, y, z), (x - 0.013, y, z), radius + 0.006, "ChairMetal", 9, frame=f)
+    mesh.pipe((x - 0.013, y, z), point, radius + 0.004, "LightBody", 9, radius + 0.001, f)
+
+
+def camera_controls(mesh, f):
+    for side in (-1, 1):
+        mesh.box((side * 0.15, 1.22, -0.084), (0.017, 0.135, 0.29), "LightBody", 0.005, f, 2)
+        for j in range(6):
+            mesh.box((side * 0.159, 1.226, -0.083 + j * 0.023), (0.008, 0.087, 0.008), "Truss", frame=f)
+        for y, z, radius in ((1.251, -0.186, 0.028), (1.25, -0.124, 0.016), (1.186, -0.124, 0.017)):
+            mesh.pipe((side * 0.157, y, z), (side * 0.175, y, z), radius, "CameraBody", 10, frame=f)
+            mesh.pipe((side * 0.174, y, z), (side * 0.18, y, z), radius * 0.78, "LightBody", 10, frame=f)
+
+    # The prompter and return feed loop out to the side, clear of the pan handle.
+    for y, radius, wire in ((1.194, 0.006, "LightBody"), (1.147, 0.0045, "Truss")):
+        p = Vector((0.213, y, -0.194))
+        q = Vector((0.249, 1.023, y - 0.81))
+        # Offset the lower bends laterally so the two looms pass clear.
+        mid = Vector((0.25 + 16 * radius, y - 0.258, y - 1.071))
+        tangent = Vector((0, -0.024, 0.142))
+        cable = interpolate_bezier(p, p + Vector((0.15, 0, 0)), mid - tangent, mid, 13)
+        cable += interpolate_bezier(mid, mid + tangent, q + Vector((0.119, 0, 0)), q, 12)[1:]
+        mesh.tube(cable, radius, wire, f)
+        cable_plug(mesh, f, p, 0.152, radius)
+        cable_plug(mesh, f, q, 0.213, radius)
+
+
 def build_cameras():
-    for i, x in enumerate((-1.6, 0, 1.6), 1):
-        origin = (x, 0, 4.6)
-        f = Frame(origin, normal=(-x, 0, -4.6))
+    panels = node("StudioCameraLabels", (0, 0, 0))
+    # Keep all three pedestals on an arc around the desk. In a straight
+    # line the centre prompter cuts into the wider vertical phone framing.
+    lateral = 1.6
+    radius = math.hypot(lateral, 4.6)
+    for i, x in enumerate((-lateral, 0, lateral), 1):
+        z = math.sqrt(radius ** 2 - x ** 2)
+        origin = (x, 0, z)
+        f = Frame(origin, normal=(-x, 0, -z))
         m = node("StudioCamera" + str(i), origin)
         for leg in range(3):
             a = leg * TAU / 3
@@ -533,31 +975,20 @@ def build_cameras():
             m.pipe(wheel - tangent, wheel + tangent, 0.066, "LightBody", 16, frame=f)
         m.pipe((0, 0.135, 0), (0, 0.74, 0), 0.104, "CameraBody", 24, frame=f)
         m.pipe((0, 0.74, 0), (0, 1.073, 0), 0.064, "ChairMetal", 24, frame=f)
-        for k in range(64):
-            a, b = k * TAU / 64, (k + 1) * TAU / 64
-            m.pipe((0.235 * math.sin(a), 0.78, 0.235 * math.cos(a)),
-                   (0.235 * math.sin(b), 0.78, 0.235 * math.cos(b)), 0.013, "CameraBody", 6, frame=f)
+        steering = [(0.235 * math.sin(k * TAU / 48), 0.78, 0.235 * math.cos(k * TAU / 48)) for k in range(48)]
+        m.tube(steering, 0.013, "CameraBody", f, 8, True)
+        for point in steering[::16]:
+            m.pipe((0, 0.766, 0), point, 0.01, "CameraBody", 6, frame=f)
         m.box((0, 1.072, 0), (0.26, 0.11, 0.29), "CameraBody", 0.03, f)
         m.box((0, 1.20, -0.075), (0.29, 0.24, 0.41), "CameraBody", 0.032, f)
-        m.box((-0.16, 1.20, -0.10), (0.027, 0.12, 0.20), "LightBody", 0.009, f)
-        for j in range(6):
-            m.box((-0.178, 1.19, -0.17 + j * 0.027), (0.008, 0.069, 0.009), "Truss", frame=f)
-        m.pipe((0, 1.20, 0.115), (0, 1.20, 0.37), 0.078, "LightBody", 24, frame=f)
-        m.pipe((0, 1.20, 0.366), (0, 1.20, 0.378), 0.069, "Prompter", 24, frame=f)
+        camera_lens(m, f)
+        camera_controls(m, f)
         for dx in (-0.09, 0.09):
             m.pipe((dx, 1.1, -0.19), (dx, 1.05, -0.53), 0.012, "Truss", 10, frame=f)
             m.pipe((dx, 1.05, -0.49), (dx, 1.045, -0.58), 0.019, "LightBody", 10, frame=f)
         m.box((0, 1.378, -0.18), (0.21, 0.12, 0.035), "CameraBody", 0.009, f)
-        m.box((0, 1.378, -0.202), (0.179, 0.085, 0.008), "Screen", frame=f)
-        m.box((0, 1.029, 0.36), (0.43, 0.044, 0.34), "LightBody", 0.01, f)
-        # A sloped thin mirror stays separate from the surrounding opaque hood surfaces.
-        mirror = [(-0.2, 1.04, 0.49), (0.2, 1.04, 0.49), (0.2, 1.39, 0.27), (-0.2, 1.39, 0.27)]
-        m.add(mirror, [(0, 1, 2, 3)], "Prompter", f)
-        for side in (-1, 1):
-            m.add([(side * 0.217, 1.025, 0.12), (side * 0.217, 1.025, 0.51),
-                   (side * 0.217, 1.413, 0.29), (side * 0.217, 1.413, 0.12)],
-                  [(0, 1, 2, 3)] if side > 0 else [(3, 2, 1, 0)], "LightBody", f)
-        m.box((0, 1.414, 0.21), (0.45, 0.018, 0.22), "LightBody", 0.005, f)
+        m.box((0, 1.378, -0.202), (0.179, 0.085, 0.008), "CameraLens", frame=f)
+        camera_shell(m, panels, f, i)
 
 
 def create_materials():
@@ -565,6 +996,7 @@ def create_materials():
         "DeskTop": ((0.86, 0.90, 0.91), 0.05, 0.20),
         "DeskWood": ((0.65, 0.43, 0.22), 0, 0.44),
         "DeskNavy": ((0.012, 0.029, 0.065), 0.32, 0.31),
+        "Acoustic": ((0.034, 0.048, 0.073), 0.04, 0.78),
         "DeskLogo": ((0.018, 0.052, 0.095), 0.18, 0.32),
         "NeonLine": ((0.28, 0.69, 1.0), 0.1, 0.28, 3.5),
         "StageRim": ((0.24, 0.66, 1.0), 0.1, 0.25, 4.0),
@@ -577,7 +1009,7 @@ def create_materials():
         "Mullion": ((0.014, 0.029, 0.044), 0.65, 0.28),
         "CityBackdrop": ((0.007, 0.019, 0.039), 0, 0.85),
         "Hinoki": ((0.71, 0.49, 0.27), 0, 0.48),
-        "Moss": ((0.075, 0.19, 0.031), 0, 0.91),
+        "Moss": ((0.039, 0.022, 0.012), 0, 0.91),
         "Leaf": ((0.043, 0.17, 0.055), 0, 0.55),
         "Pot": ((0.67, 0.72, 0.70), 0, 0.62),
         "Truss": ((0.045, 0.063, 0.079), 0.75, 0.33),
@@ -585,6 +1017,12 @@ def create_materials():
         "LightLens": ((0.77, 0.87, 1), 0.05, 0.23, 2.5),
         "SoftPanel": ((0.90, 0.94, 1), 0, 0.30, 3.0),
         "Halo": ((0.79, 0.91, 1), 0, 0.24, 4.0),
+        "PromptPanel": ((0.018, 0.023, 0.033), 0.2, 0.11),
+        "LensBarrel": ((0.011, 0.015, 0.020), 0.35, 0.4),
+        "Objective": ((0.003, 0.007, 0.015), 0.4, 0.06),
+        "CameraLabel": ((0.9, 0.9, 0.89), 0, 0.61),
+        "Tally": ((0.46, 0.015, 0.019), 0.16, 0.24),
+        "CameraLens": ((0.006, 0.019, 0.031), 0.30, 0.08),
         "CameraBody": ((0.040, 0.055, 0.069), 0.45, 0.38),
         "Prompter": ((0.14, 0.24, 0.29), 0.20, 0.12),
         "ChairLeather": ((0.012, 0.016, 0.022), 0, 0.38),
@@ -907,7 +1345,7 @@ def main():
     review1 = {"chair_backrest_top_above_stage_m": 1.10, "chair_backrest_top_above_seat_m": 0.62,
                "chair_backrest_center_thickness_m": 0.076, "chair_backrest_seam_count": 3,
                "chair_armrest_top_world_m": 0.716, "desktop_underside_world_m": 0.78,
-               "tablet_support": "rear-centred attached kickstand; no pedestal box",
+               "tablet_support": "folio hinge and resting tablet lip",
                "floor_monitor_centres": [[-1.2, 0.293, 2.2], [1.2, 0.293, 2.2]],
                "exported_chair_height_and_floor_monitor_position_checks": "pass"}
     glb_sha256 = hashlib.sha256(output.read_bytes()).hexdigest()

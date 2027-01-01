@@ -94,13 +94,16 @@ const fillBlack = (ctx: Ctx, width: number, height: number, alpha: number) => {
 /** 同じカットの間に時刻で変わるもの。動くのはカットの出だしと締めだけで、残りの時間は同じ値が続く */
 const motionAt = (news: RecorderNews, now: number) => {
   const t = Math.max(0, (now - news.startedAt) / 1000);
-  const endCard = news.isClosing && t > 2.65;
+  const endAt = news.seconds - 2.35;
+  const endCard = news.isClosing && t > endAt;
+  const captionDone = news.isClosing && t > 2.65;
   const date = new Date();
   return {
     clock: [date.getHours(), date.getMinutes()].map(n => String(n).padStart(2, "0")).join(":"),
     shoulder: easeOut(clamp01(t / 0.35)),
     endCard,
-    card: easeOut(clamp01((t - (endCard ? 2.65 : 0.15)) / 0.55)),
+    captionDone,
+    card: easeOut(clamp01((t - (endCard ? endAt : 0.15)) / 0.55)),
     telop: easeOut(clamp01(t / 0.4)),
     fade: news.isClosing ? easeIn(clamp01((t - (news.seconds - 0.7)) / 0.7)) : 0,
   };
@@ -111,7 +114,7 @@ export const newsMotionKey = (news: RecorderNews, now: number) => Object.values(
 
 /** Shared on-air graphics. Use safe margins and keep the lower third clear of the results table. */
 export const drawNews = (ctx: Ctx, news: RecorderNews, width: number, height: number, now = performance.now()) => {
-  const { clock, shoulder, endCard, card, telop, fade } = motionAt(news, now);
+  const { clock, shoulder, endCard, captionDone, card, telop, fade } = motionAt(news, now);
   const u = Math.min(width / 1080, height / 620);
   const pad = Math.max(width * 0.035, 24 * u);
   const top = height * 0.045;
@@ -194,7 +197,7 @@ export const drawNews = (ctx: Ctx, news: RecorderNews, width: number, height: nu
   const lines = wrapCaption(ctx, news.caption, 20 * u, width - 2 * pad - 28 * u);
   const lineH = 26 * u;
   const captionTop = height - height * 0.036 - lines.length * lineH;
-  if (news.caption && !endCard) {
+  if (news.caption && !captionDone) {
     ctx.fillStyle = "rgba(6, 16, 21, .83)";
     ctx.fillRect(pad, captionTop - 4 * u, width - 2 * pad, lines.length * lineH + 8 * u);
     ctx.textAlign = "center";
